@@ -5636,7 +5636,7 @@ function pCasino(){if(!CZL&&Date.now()-czLiveAt>3e3)czLivePull();const n=me,mx=C
   game=table('dc',felt,acts);
   rule=`Under 7 and over 7 each come up about 42% of the time and return ${D_.hl}×. A seven comes up one roll in six and returns ${D_.seven}×.`}
  const hist=(cs.hist||[]).map(h=>`<div><time>${ago(h.t)}</time><span>${CZ_GN[h.g]||h.g}<i class="mu"> ${esc(h.d||'')}</i></span><span class="num">${moneyS(h.bet)}${h.nz&&h.nz.length?` <small class="czbn">${h.nz.map(z=>czfLink(z,h.g)).join(' ')}</small>`:''}</span><b class="num ${h.net>0?'gn':h.net<0?'rd':''}">${h.net>0?'+':''}${moneyS(h.net)}</b></div>`).join('');
- return`<div class="czhead"><div><h1 class="pg czt">World Casino</h1><p class="pgsub">Stakes come from your nation's treasury. The house keeps a small edge.</p></div>
+ return`<div class="czhead"><div><h1 class="pg czt">World Casino</h1><p class="pgsub">Stakes come from your nation's treasury. The house keeps a small edge.</p>${CFG.fresh?'<p class="motd" style="margin:6px 0 0">🏆 <b>No jackpots during the season.</b> The shared slots and tables jackpots and the weekly tournament are paused, and jackpot symbols on the machines pay like their best regular symbol. Everything else plays as usual.</p>':''}</div>
  <dl class="czstat"><div><dt>Treasury</dt><dd id="czcash" class="num ${czCashShown()<0?'rd':''}">${moneyS(czCashShown())}</dd></div><div><dt>Table limit</dt><dd class="num">${moneyS(mx)}</dd></div><div><dt>Your results</dt><dd id="cznet" class="num ${czNetShown()>0?'gn':czNetShown()<0?'rd':''}">${czNetShown()>0?'+':''}${moneyS(czNetShown())}</dd></div></dl></div>
  ${czFull?'':`<div class="czlive${czLiveBig?' big':''}" id="czlive">${czLiveInner()}</div>`}
  <div class="czstage${czFull?' czfull':''}">

@@ -2564,7 +2564,7 @@ function Core(PD, CARDS) {
   function slPick(R, w, tot) { let r = R() * tot; for (let i = 0; i < w.length; i++) { r -= w[i]; if (r < 0) return i; } return 0; }
   function slReel3(M, R) { const tot = M.w.reduce((a, b) => a + b, 0), r = [0, 1, 2].map(() => slPick(R, M.w, tot)), sy = r.map(i => M.sym[i]); return { reels: sy, ...slReel3Pay(M, sy) }; }
   function slReel3Pay(M, sy) { const wi = M.wild, nw = wi ? sy.filter(x => x === wi).length : 0, rest = sy.filter(x => x !== wi);
-    if (nw === 3) return { mult: M.three[M.sym.indexOf(wi)], kind: 'jackpot' };
+    if (nw === 3) return NOADM ? { mult: M.three[Math.max(0, M.sym.indexOf(wi) - 1)], kind: 'three', wilds: 3 } : { mult: M.three[M.sym.indexOf(wi)], kind: 'jackpot' }; // no jackpots during a season: three wilds pay like the best regular symbol
     if (rest.every(x => x === rest[0])) return { mult: M.three[M.sym.indexOf(rest[0])] * Math.pow(M.wildX || 1, nw), kind: 'three', wilds: nw };
     if (M.two) for (const k of Object.keys(M.two)) if (sy.filter(x => x === k).length === 2 && !nw) return { mult: M.two[k], kind: 'two' };
     return { mult: 0 }; }
@@ -2590,13 +2590,13 @@ function Core(PD, CARDS) {
   // hold and win: what a coin is worth (a number of stakes, or a jackpot name), and the coin symbol for it
   const slCoinVal = s => { const k = s.slice(1); return +k || 0; };
   function slCoin(M, R) { const H = M.hold, jk = Object.keys(H.jw), tw = H.w.reduce((a, b) => a + b, 0) + jk.reduce((a, k) => a + H.jw[k], 0); let x = R() * tw; for (let i = 0; i < H.val.length; i++) { x -= H.w[i]; if (x < 0) return 'c' + H.val[i]; } for (const k of jk) { x -= H.jw[k]; if (x < 0) return 'c' + k; } return 'c' + H.val[0]; }
-  const slCoinX = (M, s) => { const k = s.slice(1); return M.hold.jp[k] || +k || 0; };
+  const slCoinX = (M, s) => { const k = s.slice(1); return M.hold.jp[k] ? (NOADM ? Math.max(...M.hold.val) : M.hold.jp[k]) : +k || 0; }; // in a season a jackpot coin pays like the best regular coin
   function slHold(M, R, g) { const H = M.hold, held = {}, start = [], rounds = []; g.forEach((col, c) => col.forEach((v, r) => { if (v[0] === 'c') { held[c + ',' + r] = v; start.push([c, r, v]); } }));
     const cells = g.length * g[0].length; let left = H.spins;
     while (left > 0 && Object.keys(held).length < cells && rounds.length < 60) { const add = []; for (let c = 0; c < g.length; c++) for (let r = 0; r < g[0].length; r++) if (!held[c + ',' + r] && R() < H.q) { const v = slCoin(M, R); held[c + ',' + r] = v; add.push([c, r, v]); }
       left = add.length ? H.spins : left - 1; rounds.push({ add, left }); }
-    const full = Object.keys(held).length >= cells; let x = Object.values(held).reduce((t, v) => t + slCoinX(M, v), 0); if (full) x += H.grand;
-    return { type: 'hold', start, rounds, x: slR2(x), n: Object.keys(held).length, grand: full, jps: Object.values(held).map(v => v.slice(1)).filter(k => H.jp[k]) }; }
+    const full = Object.keys(held).length >= cells; let x = Object.values(held).reduce((t, v) => t + slCoinX(M, v), 0); if (full && !NOADM) x += H.grand;
+    return { type: 'hold', start, rounds, x: slR2(x), n: Object.keys(held).length, grand: full && !NOADM, jps: NOADM ? [] : Object.values(held).map(v => v.slice(1)).filter(k => H.jp[k]) }; }
   function slSeq(M, R, opt) { opt = opt || {}; let g = slGrid(M, R, opt), tot = 0; if (M.hold) g = g.map(col => col.map(v => R() < M.hold.p ? slCoin(M, R) : v)); const frames = [], sc = g.reduce((a, col) => a + col.filter(v => v === 'scatter').length, 0), copy = x => x.map(c => c.slice());
     if (M.xwild) { const held = new Set(); // a wild on the middle reels expands over its reel, stays, and the other reels spin again
       for (let step = 0; step < 4; step++) { const nw = []; for (let c = 1; c < g.length - 1; c++) if (!held.has(c) && g[c].includes('wild')) { nw.push(c); held.add(c); } for (const c of held) g[c] = g[c].map(() => 'wild');
@@ -2631,7 +2631,7 @@ function Core(PD, CARDS) {
   function casinoSettle(W, u, game, bet, pay, detail, nz, ex) { // pay = total returned to the player (0 = lost the bet)
     const n = W.A[u], cs = n.casino;
     // the tables jackpot: every game except slots (which has its own) feeds one pot with 1% of each stake; any settled bet can win it, with the same odds as the slots jackpot
-    if (game !== 'slots' && W.czJ2 && !n.ai && bet > 0) { const J = W.czJ2, GN = { bj: 'blackjack', roulette: 'roulette', dice: 'high-low dice', bac: 'baccarat', vp: 'video poker', craps: 'craps', crash: 'crash' }[game] || game; J.pot = Math.max(CASINO.jp.seed, J.pot || 0) + bet * CASINO.jp.feed;
+    if (game !== 'slots' && W.czJ2 && !n.ai && !NOADM && bet > 0) { const J = W.czJ2, GN = { bj: 'blackjack', roulette: 'roulette', dice: 'high-low dice', bac: 'baccarat', vp: 'video poker', craps: 'craps', crash: 'crash' }[game] || game; J.pot = Math.max(CASINO.jp.seed, J.pot || 0) + bet * CASINO.jp.feed;
       if (Math.random() < Math.min(CASINO.jp.maxP, bet / CASINO.jp.per)) { const jp = Math.floor(J.pot); J.pot = CASINO.jp.seed; J.last = { u, name: n.name, amt: jp, t: W.now, m: GN }; J.hits = (J.hits || 0) + 1; J.paid = (J.paid || 0) + jp; pay += jp; detail = `${detail} · JACKPOT`; ex = { ...(ex || {}), jp }; W.czHit = (W.czHit || 0) + jp;
         news(W, u, `💰 JACKPOT! ${n.name} just won the World Casino tables jackpot of ${moneyS(jp)} at ${GN}.`); note(W, u, 'economy', `💰 JACKPOT! You won the tables jackpot: ${moneyS(jp)} is in your treasury.`); } }
     const fr = !!(ex && ex.free), net0 = pay - bet; nz = nz || (W.fairNonce != null ? [W.fairNonce] : null); n.cash += net0; const net = fr ? pay : net0, bt = fr ? 0 : bet; cs.played++; cs.wagered += bt; cs.net += net; if (net > cs.best) cs.best = net; (W.casinoEv = W.casinoEv || []).push({ u, g: game, bet: bt, net, d: detail, t: W.now, m: ex && ex.m, jp: (ex && ex.jp) || 0, free: fr || undefined });
@@ -2640,7 +2640,7 @@ function Core(PD, CARDS) {
     touch(W, u); return net;
   }
   // the shared jackpot and the weekly tournament live with the server (W.czJ, W.czT); without them slots work exactly as before
-  function slPools(W, u, n, mk, bet, mult, R) { const J = W.czJ, T = W.czT, M = CASINO.machines[mk]; let jp = 0; if (n.ai) return 0;
+  function slPools(W, u, n, mk, bet, mult, R) { const J = W.czJ, T = W.czT, M = CASINO.machines[mk]; let jp = 0; if (n.ai || NOADM) return 0; // no shared jackpot or tournament during a season: season bets neither feed nor win them
     if (J) { J.pot = Math.max(CASINO.jp.seed, J.pot || 0) + bet * CASINO.jp.feed; if (R() < Math.min(CASINO.jp.maxP, bet / CASINO.jp.per)) { jp = Math.floor(J.pot); J.pot = CASINO.jp.seed; J.last = { u, name: n.name, amt: jp, t: W.now, m: M.n }; J.hits = (J.hits || 0) + 1; J.paid = (J.paid || 0) + jp; news(W, u, `💰 JACKPOT! ${n.name} just won the World Casino jackpot of ${moneyS(jp)} on ${M.n}.`); } }
     if (T) { T.top = T.top || {}; T.pool = Math.max(CASINO.tour.seed, T.pool || 0) + bet * CASINO.tour.feed; if (bet >= CASINO.tour.minBet && mult > ((T.top[u] || {}).x || 0)) T.top[u] = { x: mult, amt: Math.floor(bet * mult), m: M.n, t: W.now, name: n.name }; }
     return jp; }
