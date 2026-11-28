@@ -534,6 +534,10 @@ let ipUseT = 0, ipUse = new Map();
 const ipUsers = ip => { if (Date.now() - ipUseT > 60e3) { ipUse = new Map(); for (const m of Object.values(S.meta)) for (const x of new Set((m && m.ips) || [])) ipUse.set(x, (ipUse.get(x) || 0) + 1); ipUseT = Date.now(); } return ipUse.get(ip) || 0; };
 const SHARED_IP = 4;
 const sharesNetwork = (a, b) => { const A = (S.meta[a] || {}).ips || [], B = (S.meta[b] || {}).ips || []; return A.some(ip => B.includes(ip) && ipUsers(ip) < SHARED_IP); };
+// the owner's own accounts: the owner, plus every account that has used one of the owner's connections. They never appear as duplicates anywhere in the admin pages.
+let ownGrpT = 0, ownGrp = new Set();
+const ownerGroup = () => { if (Date.now() - ownGrpT < 30e3) return ownGrp; const own = Object.keys(S.users).filter(id => S.users[id] && S.users[id].admin), ips = new Set(); for (const id of own) for (const ip of (S.meta[id] || {}).ips || []) ips.add(ipNorm(ip));
+  ownGrp = new Set(own); for (const [id, m] of Object.entries(S.meta)) if (S.users[id] && ((m && m.ips) || []).some(ip => ips.has(ipNorm(ip)))) ownGrp.add(id); ownGrpT = Date.now(); return ownGrp; };
 const isMuted = uid => (S.users[uid] && S.users[uid].mutedUntil || 0) > Date.now();
 const nationName = uid => uid === 'helpdesk' ? 'Helpdesk' : (S.docs['nations/' + uid] || {}).name || (S.users[uid] ? 'New leader' : 'Unknown');
 // Leader (account) names are private. Other players only ever see the nation name, or "New leader" before someone founds one.
@@ -935,6 +939,16 @@ function sxFill(W, now) { let any = false;
       else { const gross = Math.floor(o.u * P), fee = Math.ceil(gross * SX.fee), net = Math.max(0, gross - fee); lateGive(W, n, net, 'stocks'); S.sx.fees += fee; S.sx.vol += gross; x.fee = (x.fee || 0) + fee; x.real = (x.real || 0) + net - (o.cost || 0); line = { t: now, s: o.s, side: 'sell', sh: o.u * (S.sx.F[o.s] || 1), px: sxShow(o.s), amt: net, fee, pl: Math.round(net - (o.cost || 0)) }; }
       x.done = [line, ...(x.done || [])].slice(0, 12); any = true; S.sx.tape = [{ t: now, u, name: n.name, s: o.s, side: o.side, amt: Math.round(line.amt), px: Math.round(line.px * 100) / 100, pl: line.pl }, ...(S.sx.tape || [])].slice(0, 150); }
     x.o = keep; for (const k of Object.keys(x.h || {})) if (!(x.h[k] > 1e-9)) { delete x.h[k]; if (x.cost) delete x.cost[k]; } core.touch(W, u); }
+  // standing sell orders ("sell if the price reaches X"): the shares stay in the portfolio until the price is reached, then they sell at that step's real price
+  for (const [u, n] of Object.entries(W.A)) { const x = n.sx; if (!x || !(x.c || []).length || (n.wgz || 0) > now) continue; const keep = []; let ch = false;
+    for (const c of x.c) { if (!SX_ALL.includes(c.s)) { ch = true; continue; } const have = (x.h || {})[c.s] || 0; if (!(have > 1e-9)) { ch = true; continue; } const P = sxBase(c.s); if (!(c.t < now) || !(c.dir === 'up' ? P >= c.pb : P <= c.pb)) { keep.push(c); continue; }
+      const su = Math.min(c.u, have), all = su >= have * .9999, cost = (x.cost[c.s] || 0) * (all ? 1 : su / have), gross = Math.floor(su * P), fee = Math.ceil(gross * SX.fee), net = Math.max(0, gross - fee);
+      if (all) { delete x.h[c.s]; delete x.cost[c.s]; } else { x.h[c.s] = have - su; x.cost[c.s] = (x.cost[c.s] || 0) - cost; }
+      lateGive(W, n, net, 'stocks'); S.sx.fees += fee; S.sx.vol += gross; x.fee = (x.fee || 0) + fee; x.real = (x.real || 0) + net - cost;
+      const line = { t: now, s: c.s, side: 'sell', sh: su * (S.sx.F[c.s] || 1), px: sxShow(c.s), amt: net, fee, pl: Math.round(net - cost), why: c.dir === 'up' ? 'tp' : 'sl' };
+      x.done = [line, ...(x.done || [])].slice(0, 12); ch = true; any = true; S.sx.tape = [{ t: now, u, name: n.name, s: c.s, side: 'sell', amt: Math.round(net), px: Math.round(line.px * 100) / 100, pl: line.pl }, ...(S.sx.tape || [])].slice(0, 150);
+      addNote(u, 'economy', `📈 ${c.dir === 'up' ? 'Take-profit' : 'Stop-loss'} order filled: sold ${c.s} at $${line.px.toFixed(2)} for ${WP.moneyS(net)} (${line.pl >= 0 ? 'a gain of ' : 'a loss of '}${WP.moneyS(Math.abs(line.pl))}).`); }
+    if (ch) { x.c = keep; core.touch(W, u); } }
   return any; }
 // the world loop notes what happened in the world; the next price step uses it
 let sxEvQ = [];
@@ -950,7 +964,7 @@ function sxFast() { if (SHUTTING) return; const now = Date.now(), X = S.sx, ev =
   if (r.why.length) { const mv = SXK.map(k => [k, r.mv[k]]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 2).map(([k, v]) => [k, Math.round(v * 1e4) / 1e4]); news.push({ t: now, ev: ev.map(e => [e[0], e[1]]), mv }); }
   if (news.length) X.news = [...news.reverse(), ...X.news].slice(0, 40);
   X.next = now + SX_STEP;
-  if (sxOn() && !chaosOn() && !(S.fresh && S.fresh.wait) && Object.values(S.docs).some(d => d && d.sx && d.sx.o && d.sx.o.length)) { const W = mkWorld(); if (sxFill(W, now)) commit(W); }
+  if (sxOn() && !chaosOn() && !(S.fresh && S.fresh.wait) && Object.values(S.docs).some(d => d && d.sx && ((d.sx.o && d.sx.o.length) || (d.sx.c && d.sx.c.some(c => !SX_ALL.includes(c.s) || !((d.sx.h || {})[c.s] > 1e-9) || (c.t < now && (c.dir === 'up' ? sxBase(c.s) >= c.pb : sxBase(c.s) <= c.pb))))))) { const W = mkWorld(); if (sxFill(W, now)) commit(W); }
   if (news.length || X.n % 6 === 0) persist(); broadcast('sx', { t: now, p, next: X.next, news: news.length ? X.news.slice(0, news.length) : null, h: X.chain, F: X.F }); return true; }
 setInterval(() => { try { sxFast(); } catch (e) { logErr('Exchange: ' + (e.stack || e)); } }, SX_STEP);
 function sxView(uid) { const X = S.sx, n = S.docs['nations/' + uid], now = Date.now();
@@ -972,6 +986,15 @@ function sxOrder(me, b) { const off = lateOff(); if (off) return { err: off }; i
       if (f < 1 && worth < SX.min) return { err: `The smallest order is ${WP.moneyS(SX.min)}. Sell everything, or a bigger part.` }; const cost = (x.cost[s] || 0) * f; x.h[s] = have - u; x.cost[s] = (x.cost[s] || 0) - cost; if (f === 1) { delete x.h[s]; delete x.cost[s]; }
       x.o.push({ id: crypto.randomBytes(5).toString('hex'), s, side: 'sell', u, cost, t: now }); msg = `Order placed: sell ${f === 1 ? 'all' : Math.round(f * 100) + '%'} of your ${s}. It fills at the next price.`; }
     x.rl.push(now); }
+  else if (op === 'limit') { const s = String(b.s || ''), dir = b.dir === 'dn' ? 'dn' : 'up'; if (!SX_ALL.includes(s)) return { err: 'Unknown company.' }; x.c = x.c || [];
+    const have = x.h[s] || 0; if (!(have > 0)) return { err: 'You hold no shares of that.' }; if (x.c.length >= SX.maxOrders) return { err: `You can have ${SX.maxOrders} standing sell orders at once.` };
+    x.rl = (x.rl || []).filter(t => t > now - HOUR); if (x.rl.length >= SX.perHour) return { err: `You can place ${SX.perHour} orders an hour. Try again a little later.` };
+    let f = Number(b.pct); if (!Number.isFinite(f) || !(f > 0)) return { err: 'Choose how much to sell.' }; f = Math.min(1, f); if (f > .995) f = 1;
+    const px = Number(b.px), cur = sxShow(s); if (!Number.isFinite(px) || !(px > 0)) return { err: 'Type the price to sell at.' }; if (px > cur * 5 || px < cur / 5) return { err: 'Choose a price between a fifth of and five times the current price.' };
+    if (dir === 'up' && !(px > cur)) return { err: `A take-profit price must be above the current price ($${cur.toFixed(2)}). To sell now, use Sell now.` }; if (dir === 'dn' && !(px < cur)) return { err: `A stop-loss price must be below the current price ($${cur.toFixed(2)}). To sell now, use Sell now.` };
+    x.c.push({ id: crypto.randomBytes(5).toString('hex'), s, dir, u: have * f, pb: px * (S.sx.F[s] || 1), t: now }); x.rl.push(now);
+    msg = `${dir === 'up' ? 'Take-profit' : 'Stop-loss'} order set: sell ${f === 1 ? 'all' : Math.round(f * 100) + '%'} of your ${s} if the price ${dir === 'up' ? 'rises to' : 'falls to'} $${px.toFixed(2)}.`; }
+  else if (op === 'climit') { x.c = x.c || []; const i = x.c.findIndex(c => c.id === String(b.id)); if (i < 0) return { err: 'That order has already been filled or cancelled.' }; x.c.splice(i, 1); msg = 'Standing order cancelled.'; }
   else return { err: 'Unknown order.' };
   core.touch(W, me.id); commit(W); return { msg, me: S.docs['nations/' + me.id] || null, view: sxView(me.id) }; }
 // closing the exchange hands every waiting order back untouched
@@ -2819,9 +2842,9 @@ function overview() {
   const W = core.world(Object.fromEntries(Object.entries(nations).map(([k, v]) => [k, core.normalize(v)])), effCfg(), now, S.event, S.council, S.blocs, S.crisis, extW());
   const online = Object.entries(S.docs).filter(([k, d]) => k.startsWith('online/') && !d.ai && !d.test && now - (d.t || 0) < 5 * 60e3).length;
   let reqs5 = 0; const m = Math.floor(now / 60000); for (let i = 0; i < 5; i++) reqs5 += health.reqs.get(m - i) || 0;
-  const flagCount = {}; for (const f of S.flags) flagCount[f.uid] = (flagCount[f.uid] || 0) + 1;
+  const flagCount = {}, OG0 = ownerGroup(); for (const f of S.flags) if (!(OG0.has(f.uid) && /same network|second account|same connection/i.test(f.r || ''))) flagCount[f.uid] = (flagCount[f.uid] || 0) + 1;
   const byIp = {}; for (const [id, mt] of Object.entries(S.meta)) if (S.users[id]) for (const ip of mt.ips || []) (byIp[ip] = byIp[ip] || []).push(id);
-  const shared = Object.entries(byIp).filter(([, ids]) => ids.length > 1).map(([ip, ids]) => ({ ip, ids }));
+  const OG = ownerGroup(); const shared = Object.entries(byIp).map(([ip, ids]) => [ip, ids.filter(x => !OG.has(x))]).filter(([, ids]) => ids.length > 1).map(([ip, ids]) => ({ ip, ids }));
   const players = Object.entries(S.users).map(([id, u]) => {
     const n = nations[id], mt = S.meta[id] || {};
     return { id, name: u.name, email: u.email, guest: !!u.guest, invitedBy: u.ref ? (S.users[u.ref] || {}).name || null : null, admin: !!u.admin, banned: !!u.banned, mutedUntil: u.mutedUntil || 0, created: u.created, lastSeen: mt.lastSeen || 0, ips: mt.ips || [], flags: flagCount[id] || 0, push: (S.push[id] || []).length,
@@ -2835,7 +2858,7 @@ function overview() {
     health: { uptime: now - START, memoryMB: Math.round(process.memoryUsage().rss / 1048576), heapMB: Math.round(process.memoryUsage().heapUsed / 1048576), dataBytes, lastSave: health.lastSave, loopMs: health.loopMs, saveMs: health.saveMs, saveError: health.saveError, dataDir: DATA_DIR,
       onVolume: volume ? path.resolve(DATA_DIR).startsWith(path.resolve(volume)) : null, volume, streams: clients.size, online, reqs5, cmds: health.cmds, pushes: health.pushes, errors24: health.errors.filter(e => now - e.t < 864e5).length,
       node: process.version, load: os.loadavg()[0], accounts: Object.keys(S.users).length, nations: Object.keys(nations).length, sessions: Object.keys(S.sessions).length, scenarios: SCENARIOS.length, lastBackup: S.lastBackupT || (S.lastBackup ? Date.parse(S.lastBackup + 'T09:00:00Z') : null), pushSubs: Object.values(S.push).reduce((a, s) => a + s.length, 0) },
-    players, bots, botTarget: botTarget(W), bossPanel: bossPanel(W), gamesPanel: { games: S.games, hist: S.gamesHist.slice(0, 10), cfg: gamesCfg(), next: S.nextGames }, disPanel: { list: S.dis.slice(0, 15), cfg: disCfg(), next: S.nextDis }, crisisPanel: { crisis: S.crisis, hist: S.crisisHist.slice(0, 15), cfg: crisisCfg(), next: S.nextCrisis, types: Object.fromEntries(Object.entries(WP.CRISES).map(([k, v]) => [k, { n: v.n, ic: v.ic, d: v.d }])), goals: Object.fromEntries(Object.keys(WP.CRISIS.diff).map(d => [d, core.crisisGoal(W, d)])), names: Object.fromEntries(Object.entries(W.A).map(([k, v]) => [k, v.name])) }, blocsAdmin: Object.values(S.blocs).map(b => ({ id: b.id, name: b.name, tag: b.tag, members: (b.members || []).map(m => (W.A[m] || {}).name || m), leader: (W.A[b.leader] || {}).name || '', bank: b.bank || 0, done: Object.keys(b.done || {}).length, created: b.created })), flags: S.flags.slice(0, 300), audit: S.audit.slice(0, 200), errors: health.errors.slice(0, 50), shared, config: S.config, nukes: S.nukes.slice(0, 50), resNames: Object.fromEntries(Object.entries(WP.RESOLUTIONS).map(([k, r]) => [k, r.n])),
+    players, bots, botTarget: botTarget(W), bossPanel: bossPanel(W), gamesPanel: { games: S.games, hist: S.gamesHist.slice(0, 10), cfg: gamesCfg(), next: S.nextGames }, disPanel: { list: S.dis.slice(0, 15), cfg: disCfg(), next: S.nextDis }, crisisPanel: { crisis: S.crisis, hist: S.crisisHist.slice(0, 15), cfg: crisisCfg(), next: S.nextCrisis, types: Object.fromEntries(Object.entries(WP.CRISES).map(([k, v]) => [k, { n: v.n, ic: v.ic, d: v.d }])), goals: Object.fromEntries(Object.keys(WP.CRISIS.diff).map(d => [d, core.crisisGoal(W, d)])), names: Object.fromEntries(Object.entries(W.A).map(([k, v]) => [k, v.name])) }, blocsAdmin: Object.values(S.blocs).map(b => ({ id: b.id, name: b.name, tag: b.tag, members: (b.members || []).map(m => (W.A[m] || {}).name || m), leader: (W.A[b.leader] || {}).name || '', bank: b.bank || 0, done: Object.keys(b.done || {}).length, created: b.created })), flags: S.flags.filter(f => !(OG.has(f.uid) && /same network|second account|same connection/i.test(f.r || ''))).slice(0, 300), audit: S.audit.slice(0, 200), errors: health.errors.slice(0, 50), shared, config: S.config, nukes: S.nukes.slice(0, 50), resNames: Object.fromEntries(Object.entries(WP.RESOLUTIONS).map(([k, r]) => [k, r.n])),
     analytics: analytics(), reports: S.reports.slice(0, 100), bugs: S.bugs.filter(x => x.kind !== 'idea').slice(0, 100), ideas: S.bugs.filter(x => x.kind === 'idea').slice(0, 150), schedule: S.schedule, boosts: BOOSTS, backups: backups(), snaps: listSnaps().map(({ name, t, tag }) => ({ name, t, tag })), event: S.event, nextEvent: S.nextEvent, events: Object.fromEntries(Object.entries(WP.EVENTS).map(([k, e]) => [k, e.n])), council: councilView(), war: warRoom(W, nations)
   };
 }
@@ -3295,9 +3318,9 @@ async function adminRoute(p, req, res, me) {
     }
     case '/api/admin/reset-nation': { if (chaosOn() && req.method === 'POST') return send(res, 423, CHAOS_LOCK); try { pkStandUser(b.id, null); } catch (e) {} if (!u) return send(res, 404, { error: 'Unknown player.' }); setDoc('nations', b.id, null); audit(me.name, 'Reset nation', target); return send(res, 200, { ok: true }); }
     case '/api/admin/ipbans': { // the block list, and (with an id) one player's networks with who else uses each
-      const others = ip => Object.entries(S.meta).filter(([k, m]) => m && (m.ips || []).some(x => ipNorm(x) === ipNorm(ip)) && S.users[k]).map(([k]) => ({ id: k, name: S.users[k].name, banned: !!S.users[k].banned }));
+      const OG = ownerGroup(), hideOwn = !me.admin; const others = ip => Object.entries(S.meta).filter(([k, m]) => m && (m.ips || []).some(x => ipNorm(x) === ipNorm(ip)) && S.users[k] && !(hideOwn && OG.has(k))).map(([k]) => ({ id: k, name: S.users[k].name, banned: !!S.users[k].banned }));
       const list = S.ipBans.map(x => ({ ...x, accounts: x.ip.endsWith('*') ? Object.entries(S.meta).filter(([k, m]) => m && S.users[k] && (m.ips || []).some(y => ipMatch(y, x.ip))).map(([k]) => S.users[k].name) : others(x.ip).map(o => o.name) }));
-      const mine = u ? ((S.meta[b.id] || {}).ips || []).map(ip => ({ ip, blocked: ipBlocked(ip), others: others(ip).filter(o => o.id !== b.id) })) : null;
+      const mine = u && hideOwn && OG.has(b.id) ? [] : u ? ((S.meta[b.id] || {}).ips || []).map(ip => ({ ip, blocked: ipBlocked(ip), others: others(ip).filter(o => o.id !== b.id) })) : null;
       return send(res, 200, { list, mine, myIp: ipOf(req) }); }
     case '/api/admin/ipblock': {
       const ips = (Array.isArray(b.ips) ? b.ips : [b.ip]).map(x => ipNorm(x)).filter(Boolean).slice(0, 20); if (!ips.length) return send(res, 400, { error: 'Type an address.' });
