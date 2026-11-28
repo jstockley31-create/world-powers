@@ -666,7 +666,10 @@ const bossBreatherH = () => { const h = +((S.config.boss || {}).breatherH); retu
 const extW = () => ({ games: S.games, dis: S.dis, mkt: S.mkt, camps: S.camps });
 // FAIR SCORING: every 10 minutes each nation's score is sampled; rankings use the average of the last 12 hours (core.score reads it as n.rs)
 S.scoreHist = S.scoreHist || {};
-function fairSample() { try { const W = mkWorld(); if (!core.fairOn(W)) return; const now = Date.now(), cut = now - core.FAIR.avgH * HOUR;
+// one-time: Season 2 began with the real world's score history still in place, so the 12-hour average mixed real-world scores into the season rankings. Keep only what was sampled in the season.
+if (!S.migSeasonRS && S.fresh) { S.migSeasonRS = 1; try { const t0 = (S.seasons && S.seasons.cur && S.seasons.cur.start) || S.fresh.t || Date.now(); for (const u of Object.keys(S.scoreHist)) { S.scoreHist[u] = (S.scoreHist[u] || []).filter(x => x[0] >= t0); if (!S.scoreHist[u].length) delete S.scoreHist[u]; }
+  for (const [k, d] of Object.entries(S.docs)) if (k.startsWith('nations/') && d) { const h = S.scoreHist[k.slice(8)]; d.rs = h && h.length ? Math.round(h.reduce((a, x) => a + x[1], 0) / h.length) : null; } } catch (e) { logErr('Season score fix: ' + (e.stack || e)); } }
+function fairSample() { try { S.scoreHist = S.scoreHist || {}; const W = mkWorld(); if (!core.fairOn(W)) return; const now = Date.now(), cut = now - core.FAIR.avgH * HOUR;
   for (const u of Object.keys(S.scoreHist)) if (!W.A[u]) delete S.scoreHist[u];
   for (const u of Object.keys(W.A)) { const h = S.scoreHist[u] = (S.scoreHist[u] || []).filter(x => x[0] >= cut); h.push([now, core.liveScore(W, u)]); const avg = Math.round(h.reduce((a, x) => a + x[1], 0) / h.length); if (W.A[u].rs !== avg) { W.A[u].rs = avg; W.changed.add(u); } }
   commit(W); persist(); } catch (e) { logErr('Fair score sample failed: ' + e.message); } }
@@ -1770,7 +1773,7 @@ setInterval(() => { const se = S.seasons && S.seasons.cur, now = Date.now(); if 
 // the real world comes back exactly as it was saved and the prizes are paid into each player's real nation.
 // Accounts, chat, mail, notes, the Hall of Fame, casino records and admin data are never touched.
 const FRESH_FILE = path.join(DATA_DIR, 'season-realworld.json');
-const FRESH_KEYS = ['council', 'blocs', 'crisis', 'crisisHist', 'games', 'gamesHist', 'dis', 'camps', 'nextCamp', 'nextGames', 'nextDis', 'nextCrisis', 'event', 'nextEvent', 'lastEventKey', 'fallen', 'nukes', 'strikes', 'strikeLog', 'ntests', 'ntestPending', 'burn', 'bm', 'freedQ', 'freedLast', 'freedAt', 'bossFell', 'bossAnn', 'bossRem', 'overPause', 'overPauseSet', 'mkt'];
+const FRESH_KEYS = ['council', 'blocs', 'crisis', 'crisisHist', 'games', 'gamesHist', 'dis', 'camps', 'nextCamp', 'nextGames', 'nextDis', 'nextCrisis', 'event', 'nextEvent', 'lastEventKey', 'fallen', 'nukes', 'strikes', 'strikeLog', 'ntests', 'ntestPending', 'burn', 'bm', 'freedQ', 'freedLast', 'freedAt', 'bossFell', 'bossAnn', 'bossRem', 'overPause', 'overPauseSet', 'mkt', 'scoreHist'];
 function freshSave(se) { wgFinishAll('The world changed.');
   const nations = {}; for (const [k, v] of Object.entries(S.docs)) if (k.startsWith('nations/')) nations[k.slice(8)] = v;
   const meta_ = {}; for (const [u, m] of Object.entries(S.meta)) if (m && (m.fallen || m.rem)) meta_[u] = { fallen: m.fallen || null, rem: m.rem || null };
@@ -1788,7 +1791,7 @@ function freshClear() {
   for (const k of Object.keys(S.docs)) if (k.startsWith('nations/')) delete S.docs[k];
   S.council = { props: [], active: {} }; S.blocs = Object.create(null); S.crisis = null; S.crisisHist = []; S.games = null; S.gamesHist = []; S.dis = []; S.camps = []; S.nextCamp = 0;
   S.nextGames = now + 12 * HOUR; S.nextDis = now + 3 * HOUR; S.nextCrisis = now + 36 * HOUR; S.event = null; S.nextEvent = now + 6 * HOUR; S.lastEventKey = null;
-  S.fallen = []; S.nukes = []; S.strikes = []; S.strikeLog = []; S.ntests = []; S.ntestPending = []; S.burn = {}; S.bm = { list: [] }; S.freedQ = 0; S.freedLast = []; S.freedAt = 0; S.bossFell = 0; S.overPause = 0; S.overPauseSet = 1;
+  S.scoreHist = {}; /* a season ranks only what is done in the season: the real world's score history is saved with it and comes back at the end */ S.fallen = []; S.nukes = []; S.strikes = []; S.strikeLog = []; S.ntests = []; S.ntestPending = []; S.burn = {}; S.bm = { list: [] }; S.freedQ = 0; S.freedLast = []; S.freedAt = 0; S.bossFell = 0; S.overPause = 0; S.overPauseSet = 1;
   for (const m of Object.values(S.meta)) if (m) { m.fallen = null; m.rem = {}; }
   S.mkt = { on: !!(S.mkt && S.mkt.on), sup: S.mkt ? S.mkt.sup : undefined }; // a fresh world gets a freshly primed market
   RH = []; rhGz = null; try { fs.writeFileSync(RANK_FILE, '[]'); } catch (e) {}
@@ -1812,7 +1815,7 @@ function freshRestore(by, why) {
   for (const k of Object.keys(S.docs)) if (k.startsWith('nations/')) delete S.docs[k];
   const gone = Object.keys(snap.nations).filter(id => !S.users[id] && !BOTS.isBot(id)); // players who deleted their account during the season
   for (const [id, n] of Object.entries(snap.nations)) { if (gone.includes(id)) continue; n.lastTick = now; if (n.nextCard && n.nextCard < now) n.nextCard = now + 10 * 60e3; if (gone.length && n.rel) for (const g of gone) delete n.rel[g]; S.docs['nations/' + id] = n; }
-  for (const k of FRESH_KEYS) S[k] = snap.keys[k] === null || snap.keys[k] === undefined ? (k === 'blocs' ? Object.create(null) : k === 'mkt' ? { on: !!(S.mkt && S.mkt.on), sup: S.mkt ? S.mkt.sup : undefined } : S[k]) : snap.keys[k];
+  for (const k of FRESH_KEYS) S[k] = snap.keys[k] === null || snap.keys[k] === undefined ? (k === 'scoreHist' ? {} : k === 'blocs' ? Object.create(null) : k === 'mkt' ? { on: !!(S.mkt && S.mkt.on), sup: S.mkt ? S.mkt.sup : undefined } : S[k]) : snap.keys[k];
   S.blocs = Object.assign(Object.create(null), S.blocs || {}); if (gone.length) for (const [bid, b] of Object.entries(S.blocs)) { b.members = (b.members || []).filter(m => !gone.includes(m)); if (!b.members.length) { delete S.blocs[bid]; continue; } b.co = (b.co || []).filter(m => !gone.includes(m) && b.members.includes(m)); if (gone.includes(b.leader)) { b.leader = b.co[0] || b.members[0]; b.co = b.co.filter(m => m !== b.leader); } } if (!S.council) S.council = { props: [], active: {} }; if (!S.bm || !Array.isArray(S.bm.list)) S.bm = { list: [] }; if (!S.burn) S.burn = {};
   for (const m of Object.values(S.meta)) if (m) { m.fallen = null; m.rem = {}; }
   for (const [u, x] of Object.entries(snap.meta || {})) { const m = meta(u); m.fallen = x.fallen || null; m.rem = x.rem || {}; }
@@ -1833,7 +1836,7 @@ function freshRestore(by, why) {
 // by the length of the event so nothing ran out while it was set aside. Accounts, chat, mail, Helpdesk, donations, moderation and
 // Cheat watch are never touched.
 const CHAOS_FILE = path.join(DATA_DIR, 'chaos-realworld.json');
-const CHAOS_KEYS = [...FRESH_KEYS, 'scoreHist', 'casino'];
+const CHAOS_KEYS = [...FRESH_KEYS, 'casino'];
 const CHAOS_OPT = { army: { troops: 5e5, air: 2000, ships: 300 }, mins: [15, 30, 60, 120, 180], speed: [4, 10, 20, 30], nukes: [1, 2], nukeMax: 2, chest: { small: 5e11, big: 5e12, huge: 5e13 }, res: { small: 2e5, big: 2e6, huge: 2e7 } };
 const CHAOS_XP = 12000; // the highest rank any weapon needs (Sovereign)
 const chaosOn = () => !!(S.chaos && S.chaos.on);
