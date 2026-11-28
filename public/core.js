@@ -3089,7 +3089,7 @@ function Core(PD, CARDS) {
     touch(W, u); return { msg: win ? `Victory! The ${L.n.toLowerCase()} fell: ${money(R.loot)} seized.` : `The rebels held. ${num(lossA)} troops lost.`, camp: R }; }
   // the server calls this now and then: a new camp on a random unclaimed province, and old camps pack up
   function campSpawn(W, rng) { const R = rng || Math.random; if (!W.CAMPS) return false; let ch = false; for (let i = W.CAMPS.length - 1; i >= 0; i--) if (W.CAMPS[i].until <= W.now || W.OWN[W.CAMPS[i].h]) { W.CAMPS.splice(i, 1); ch = true; }
-    const capN = Math.min(20, Math.max(CAMP.max, Object.values(W.A).filter(v => !v.ai).length + 2)); /* at least one camp for every player, up to 20 */ if (W.CAMPS.length < capN) { const free = []; for (let h = 0; h < P.length; h++) if (P[h] && !W.OWN[h] && !W.CAMPS.some(c => c.h === h)) free.push(h);
+    const capN = CAMP.perPlayer === false ? CAMP.max : Math.min(Math.max(20, CAMP.max), Math.max(CAMP.max, Object.values(W.A).filter(v => !v.ai).length + 2)); /* at least one camp for every player, up to 20 */ if (W.CAMPS.length < capN) { const free = []; for (let h = 0; h < P.length; h++) if (P[h] && !W.OWN[h] && !W.CAMPS.some(c => c.h === h)) free.push(h);
       if (free.length) { /* camps go where players are missing them: find the player with the fewest camps within reach of their capital, and put the new one on free land next to their territory */
         const pl = Object.keys(W.A).filter(v => !W.A[v].ai && W.A[v].cap != null && P[W.A[v].cap]); let pool = null;
         if (pl.length && R() < .8) { const cnt = v => W.CAMPS.filter(c => kmBetween(c.h, W.A[v].cap) <= CAMP.near).length, lo = Math.min(...pl.map(cnt)), want = pl.filter(v => cnt(v) === lo), v = want[Math.floor(R() * want.length)];
