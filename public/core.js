@@ -2993,7 +2993,7 @@ function Core(PD, CARDS) {
   }
   // ----- the trek: a route across the expedition's map with three stops, each with a situation and orders to give -----
   const trekNew = rng => { const R = rng || Math.random; return { seed: Math.floor(R() * 1e9), w: [0, 1, 2].map(() => Math.floor(R() * 3)), f: TREK.f.map(f => Math.round((f + (R() * 2 - 1) * TREK.jit) * 1000) / 1000), st: [], mo: 0 }; };
-  const trekP = x => clamp(TREK.p + TREK.mo.p * ((x.trek && x.trek.mo) || 0), .3, .9); // the odds of a gamble paying off, with the crew's morale
+  const trekP = x => clamp(TREK.p + TREK.mo.p * Math.max(0, (x.trek && x.trek.mo) || 0), .3, .9); // a confident crew gambles better, but a shaken one never drops below the base odds, so one bad stop does not snowball // the odds of a gamble paying off, with the crew's morale
   const trekMo = (x, d) => { const T = x.trek; T.mo = clamp((T.mo || 0) + d, -TREK.mo.max, TREK.mo.max); };
   const trekKind = (x, i) => { const M = EXMAP[x.k], w = x.trek && x.trek.w, p = M && w && M.c[i] && M.c[i][w[i]]; return (p && p[3]) || 'n'; };
   // every situation this expedition can meet: its own, the ones any expedition can meet, and the admins' additions
