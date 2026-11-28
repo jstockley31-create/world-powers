@@ -132,7 +132,7 @@ const GRAND_TIER = { 1: 'Starter', 2: 'Major', 3: 'Mega', 4: 'Legendary' };
 // - Each price step is a fair coin (no drift up or down), so no way of timing it wins on average, and every trade pays a fee.
 // - Prices come from fresh randomness drawn at the moment of the step (nobody, the owner included, can know the next one),
 //   and every step is chained to the one before by a fingerprint anyone can check.
-const SX = { tickMin: 5, stepS: 5, fee: .015, min: 1e6, capGdp: .3, capFloor: 5e7, maxOrders: 6, perHour: 20, rank: 1, base: 100, splitHi: 400, splitLo: 12, splitX: 4, sm: .0035, clip: .015, budget: .02, budgetTicks: 17280, compN: 17280, loot: .25,
+const SX = { tickMin: 5, stepS: 5, fee: .015, min: 2.5e5, capGdp: .3, capFloor: 5e7, maxOrders: 6, perHour: 20, rank: 1, base: 100, splitHi: 400, splitLo: 12, splitX: 4, sm: .0035, clip: .015, budget: .02, budgetTicks: 17280, compN: 17280, loot: .25,
   secs: { MOIL: { n: 'Meridian Oil', ic: '🛢', b: 1, s: .0048 }, TITN: { n: 'Titan Steel', ic: '🏗', b: 1, s: .0045 }, AEGS: { n: 'Aegis Defense', ic: '🛡', b: .8, s: .005 }, NOVA: { n: 'Nova Technologies', ic: '🛰', b: 1.2, s: .0055 }, HRVS: { n: 'Harvest Foods', ic: '🌾', b: .7, s: .004 } },
   idx: { k: 'WPX', n: 'World Powers Index', ic: '🌐' },
   // what world events do to each company (a share of the price, before a random size of half to one and a half times)
@@ -201,7 +201,7 @@ const BPROJ = {
 };
 // world crises: a threat to everyone. Each nation chooses to cooperate (pay into a shared world effort) or exploit (take an instant profit).
 // If the world effort is met in time, the threat is averted and the top contributors are rewarded; if not, disaster strikes.
-const CRISIS = { diff: { easy: .015, normal: .03, hard: .05 }, minGoal: 2e8, botShare: .45, minGive: 1e5, exploitGdp: .03, exploitAggr: 10 };
+const CRISIS = { diff: { easy: .015, normal: .03, hard: .05 }, minGoal: 2e7, botShare: .45, minGive: 1e5, exploitGdp: .03, exploitAggr: 10 };
 const CRISES = {
   pandemic: { n: 'Pandemic Z', ic: '🦠', d: 'A deadly new virus is spreading across every continent. A joint vaccine program can stop it — if the world funds it in time.',
     coop: 'Fund the vaccine program', coopD: 'Pay into the global vaccine fund. If it is fully funded in time, the pandemic is stopped and every contributor is rewarded.',
@@ -226,7 +226,7 @@ const DEV = { names: ['Undeveloped', 'Farms', 'Industry', 'City', 'Metropolis'],
 const GAMES = { cats: { sport: { n: 'Athletics', ic: '🏅', d: 'Healthier nations get more out of every dollar.' }, science: { n: 'Science Expo', ic: '🔬', d: 'Every tech level makes your money go further.' }, culture: { n: 'Culture Festival', ic: '🎭', d: 'Better-educated nations shine brighter.' } },
   prestige: [5, 3, 1], ap: [6, 4, 2], xp: [150, 100, 60], minGive: 1e5, botShare: .4 };
 // natural disasters hit real provinces; other nations can send relief and earn prestige
-const DISASTER = { quake: { n: 'Earthquake', ic: '🌋' }, storm: { n: 'Hurricane', ic: '🌀' }, fire: { n: 'Wildfire', ic: '🔥' }, flood: { n: 'Flood', ic: '🌊' }, h: 12, pop: .04, st: 5, needPct: .02, needMin: 5e6, minGive: 1e5 };
+const DISASTER = { quake: { n: 'Earthquake', ic: '🌋' }, storm: { n: 'Hurricane', ic: '🌀' }, fire: { n: 'Wildfire', ic: '🔥' }, flood: { n: 'Flood', ic: '🌊' }, h: 12, pop: .04, st: 5, needPct: .02, needMin: 5e5, minGive: 1e5 }; // relief needed: 2% of the nation's GDP, at least $500,000 (it was $5M, far too much for a new nation)
 // neglect: unstable empires risk outlying provinces declaring independence and becoming small AI nations
 const REBEL = { st: 35, minProv: 5, p: .0012, spyP: .004, maxNations: 6 };
 // a developed province is more loyal: each development level cuts its chance of breaking away by 15%, to at most 60% at Metropolis.
@@ -614,7 +614,7 @@ const EXMAP = {
 // where to head next. Rough ground pays more and is more dangerous, easy ground is a little safer; you must choose early in the leg.
 const TREK = { stops: 3, mo: { p: .05, max: 2 }, rt: { r: { m: 1.06, d: .03, n: 'Rough going', d2: 'richer ground, more danger' }, e: { m: 1, d: -.02, n: 'Easy going', d2: 'a little safer' }, n: { m: 1, d: 0, n: 'Steady going', d2: 'no surprises' } }, rtLate: .35, hist: 6, f: [.24, .5, .76], jit: .04, p: .65, good: 1.1, bad: .09, safeD: -.01, spend: { cost: .08, m: 1.04, d: -.03 }, back: { base: .35, per: .4, bad: .85 }, seen: 40 };
 // value unit: an expedition costs about 0.2% of GDP per hour away, so it matters at every size of nation
-const EXP = { unit: .002, min: 2e6, push: { m: 1.35, d: .1 }, evChance: .55, refund: .4, rich: .15, art: .06, leg: .02, legLvl: .004, legX: 6, lvlD: .08, lvlM: .05, artM: .01, maxLvl: 5 };
+const EXP = { unit: .002, min: 5e5, push: { m: 1.35, d: .1 }, evChance: .55, refund: .4, rich: .15, art: .06, leg: .02, legLvl: .004, legX: 6, lvlD: .08, lvlM: .05, artM: .01, maxLvl: 5 };
 const ARTS = Object.entries(EXPEDS).flatMap(([k, E]) => E.arts.map((a, i) => ({ id: k + i, k, n: a })));
 
 const MISSIONS = {
@@ -3771,6 +3771,7 @@ function Core(PD, CARDS) {
       case 'bloc': return blocCmd(W, u, String(c.op || ''), c);
       case 'uwonder': return uwonder(W, u, String(c.k), !!c.abandon);
       case 'grand': return grand(W, u, String(c.k));
+      case 'oplock': { const n = W.A[u]; if (!n) fail('Found a nation first.'); const ks = new Set(ACTS.map(x => x.k)); n.opl = [...new Set((Array.isArray(c.ks) ? c.ks : []).map(String))].filter(k => ks.has(k)).slice(0, 40); touch(W, u); return { msg: '' }; } // the operations a player locked out of Run all, kept with the account so every device uses them
       case 'pu': return prestigeUnit(W, u, String(c.k), !!c.sell);
       case 'cosmetic': return cosmetic(W, u, String(c.slot), c.k == null ? null : String(c.k));
       case 'crisis': return crisisCmd(W, u, String(c.op || ''), c.amt, rng);
