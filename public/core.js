@@ -153,7 +153,7 @@ const sxPrice = (p, k) => k === SX.idx.k ? sxIndex(p) : (p[k] || SX.base);
 // REBEL CAMPS: neutral camps that appear on unclaimed land. Any nation can attack one for loot and experience, without a war and
 // without angering anyone. A camp's garrison is sized to the attacker (a share of the army its people could support), so a camp is a
 // fair fight for a small nation and a large one alike. Lose and you lose troops; win and the camp is gone for everyone.
-const CAMP = { max: 6, everyH: 2, lifeH: 48, cdMin: 30, minX: 10, lv: [{ n: 'Rebel outpost', ic: '⛺', f: .1, loot: 1.5, xp: 25 }, { n: 'Rebel camp', ic: '🏕', f: .2, loot: 3.5, xp: 50 }, { n: 'Rebel stronghold', ic: '🏰', f: .35, loot: 8, xp: 100 }], lossA: .5, costF: .5 };
+const CAMP = { max: 12, everyH: 1, near: 2500, lifeH: 48, cdMin: 30, minX: 10, lv: [{ n: 'Rebel outpost', ic: '⛺', f: .1, loot: 1.5, xp: 25 }, { n: 'Rebel camp', ic: '🏕', f: .2, loot: 3.5, xp: 50 }, { n: 'Rebel stronghold', ic: '🏰', f: .35, loot: 8, xp: 100 }], lossA: .5, costF: .5 };
 // WAR GAMES: two nations agree to an hour of mock battles. Each mock attack uses the real battle rules against the real defenses, but
 // nothing is spent and nobody loses a soldier. Both sides see every result.
 const WARGAME = { h: 1, offerH: 12 };
@@ -3089,8 +3089,13 @@ function Core(PD, CARDS) {
     touch(W, u); return { msg: win ? `Victory! The ${L.n.toLowerCase()} fell: ${money(R.loot)} seized.` : `The rebels held. ${num(lossA)} troops lost.`, camp: R }; }
   // the server calls this now and then: a new camp on a random unclaimed province, and old camps pack up
   function campSpawn(W, rng) { const R = rng || Math.random; if (!W.CAMPS) return false; let ch = false; for (let i = W.CAMPS.length - 1; i >= 0; i--) if (W.CAMPS[i].until <= W.now || W.OWN[W.CAMPS[i].h]) { W.CAMPS.splice(i, 1); ch = true; }
-    if (W.CAMPS.length < CAMP.max) { const free = []; for (let h = 0; h < P.length; h++) if (P[h] && !W.OWN[h] && !W.CAMPS.some(c => c.h === h)) free.push(h);
-      if (free.length) { const near = free.filter(h => land(h).some(k => W.OWN[k])), pool = near.length >= 3 && R() < .7 ? near : free, h = pool[Math.floor(R() * pool.length)], r = R(); W.CAMPS.push({ h, lv: r < .5 ? 0 : r < .85 ? 1 : 2, t: W.now, until: W.now + tq(W, CAMP.lifeH * HOUR) }); ch = true; } }
+    const capN = Math.min(20, Math.max(CAMP.max, Object.values(W.A).filter(v => !v.ai).length + 2)); /* at least one camp for every player, up to 20 */ if (W.CAMPS.length < capN) { const free = []; for (let h = 0; h < P.length; h++) if (P[h] && !W.OWN[h] && !W.CAMPS.some(c => c.h === h)) free.push(h);
+      if (free.length) { /* camps go where players are missing them: find the player with the fewest camps within reach of their capital, and put the new one on free land next to their territory */
+        const pl = Object.keys(W.A).filter(v => !W.A[v].ai && W.A[v].cap != null && P[W.A[v].cap]); let pool = null;
+        if (pl.length && R() < .8) { const cnt = v => W.CAMPS.filter(c => kmBetween(c.h, W.A[v].cap) <= CAMP.near).length, lo = Math.min(...pl.map(cnt)), want = pl.filter(v => cnt(v) === lo), v = want[Math.floor(R() * want.length)];
+          const mine = new Set(hexesOf(W, v).map(Number)), next = free.filter(h => land(h).some(k => mine.has(+k))); if (next.length) pool = next; else { const cl = free.filter(h => kmBetween(h, W.A[v].cap) <= CAMP.near); if (cl.length) pool = cl; } }
+        if (!pool) { const near = free.filter(h => land(h).some(k => W.OWN[k])); pool = near.length >= 3 && R() < .7 ? near : free; }
+        const h = pool[Math.floor(R() * pool.length)], r = R(); W.CAMPS.push({ h, lv: r < .5 ? 0 : r < .85 ? 1 : 2, t: W.now, until: W.now + tq(W, CAMP.lifeH * HOUR) }); ch = true; } }
     if (ch) W.campch = true; return ch; }
 
   // ================= war games =================

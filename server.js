@@ -1028,7 +1028,7 @@ function sxCancelAll() { const W = mkWorld(); for (const [u, n] of Object.entrie
 // rebel camps: a new one appears on unclaimed land every couple of hours (up to the cap); old ones pack up after two days
 function campLoop(W) { const now = Date.now(); if (S.config.camps === false) { if (S.camps.length) { S.camps.length = 0; W.campch = true; } return; }
   for (let i = S.camps.length - 1; i >= 0; i--) if (S.camps[i].until <= now || W.OWN[S.camps[i].h]) { S.camps.splice(i, 1); W.campch = true; }
-  if (now < (S.nextCamp || 0)) return; const first = !S.nextCamp; S.nextCamp = now + WP.CAMP.everyH * HOUR * (.6 + rng() * .8); for (let i = 0; i < (first ? 3 : 1); i++) if (core.campSpawn(W, rng)) W.campch = true; } // the first time, three camps appear at once so there is something to fight straight away
+  if (now < (S.nextCamp || 0) && S.migCamps2) return; const first = !S.nextCamp; S.nextCamp = now + WP.CAMP.everyH * HOUR * (.6 + rng() * .8); for (let i = 0; i < (first ? 3 : !S.migCamps2 ? 20 : 1); i++) if (core.campSpawn(W, rng)) W.campch = true; S.migCamps2 = 1; } // one-time after the update: six more at once, placed near the players who have none // the first time, three camps appear at once so there is something to fight straight away
 function disLoop(W) {
   const now = Date.now(), c = disCfg();
   for (const d of S.dis) { if (d.until <= now || d.done || !W.A[d.u] || BOTS.isBot(d.u) && rng() > .5) continue; // AI nations chip in for others now and then (up to 40% of the appeal)
