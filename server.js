@@ -1996,6 +1996,18 @@ function freshBegin(W, se) {
   audit('System', 'Fresh season world started', `${se.name}: real world (${n} nations) saved to ${path.basename(FRESH_FILE)}`);
   setTimeout(() => broadcast('reload', { t: Date.now() }), 200);
 }
+// A fresh season gives everyone a brand-new nation, but past champions keep their champion perks (gold flag frame, champion colours):
+// their "Champion" badges and 1st-place titles are copied from the saved real world onto their season nation.
+let REAL_CH = null;
+function realChamps() { if (!S.fresh) return null; if (REAL_CH && REAL_CH.id === S.fresh.id) return REAL_CH.m; const m = {}; let snap = null;
+  try { snap = JSON.parse(fs.readFileSync(FRESH_FILE, 'utf8')); } catch (e) { try { const alt = path.join(BACKUP_DIR, `season-realworld-${S.fresh.id}.json`); snap = JSON.parse(fs.readFileSync(alt, 'utf8')); } catch (e2) {} }
+  for (const [id, n] of Object.entries((snap && snap.nations) || {})) { const b = (n.badges || []).filter(x => x && x.k === 'champion'), t = (n.titles || []).filter(x => x && x.r === 1); if (b.length || t.length) m[id] = { b, t }; }
+  REAL_CH = { id: S.fresh.id, m }; return m; }
+function champCarry(n, u) { const m = realChamps(), c = m && m[u]; if (!n || !c) return false; let ch = false;
+  for (const b of c.b) if (!(n.badges || []).some(x => x.k === 'champion' && x.t === b.t)) { n.badges = [...(n.badges || []), b].slice(-60); ch = true; }
+  for (const t of c.t) if (!(n.titles || []).some(x => x.r === 1 && x.t === t.t)) { n.titles = [...(n.titles || []), t].slice(-30); ch = true; }
+  return ch; }
+setImmediate(() => { try { if (!S.fresh) return; let k = 0; for (const [key, n] of Object.entries(S.docs)) if (key.startsWith('nations/') && champCarry(n, key.slice(8))) k++; if (k) { audit('System', 'Champion perks carried into the season', `${k} past champion${k > 1 ? 's' : ''}`); persist(); } } catch (e) { logErr('Champion carry: ' + (e.stack || e)); } });
 function freshRestore(by, why) {
   try { pkCashAll(null); } catch (e) {}
   let snap = null, src = FRESH_FILE;
@@ -3981,7 +3993,7 @@ async function handle(req, res) {
       if (fair) { if (r.casino) r.casino.fair = { nonce: fair.nonce, hash: W.fairHash }; fair.nonce++; }
       if (b.c === 'dip' && b.kind === 'peace' && typeof b.v === 'string' && S.users[b.v] && !BOTS.isBot(b.v) && r.msg !== undefined && core.atWar(W, me.id, b.v)) { const seen = (S.meta[b.v] || {}).lastSeen || 0, on = [...clients].some(c => c.uid === b.v); if (!on && Date.now() - seen >= PEACE_IDLE.awayH * 36e5) r.msg = `Peace offered. They haven't played for over a day, so if they don't answer within ${PEACE_IDLE.waitH} hours, peace is signed for them automatically.`; }
       actLog(me.id, W, b, true, r.msg); try { botRecord(me.id, b, readyAt, req, b.c === 'act' && W.A[me.id] ? Math.max(0, +((W.A[me.id].cd || {})[String(b.k)] || 0) - Date.now()) : 0); } catch (e) {} pactCheck(W); if (W.crch || (b.c === 'attack' && S.crisis)) crisisCheck(W);
-      if (b.c === 'found') { stat('nations'); if (!S.fresh) inviteReward(W, me.id); else if (S.seasons.cur && S.seasons.cur.fresh) { const pl = S.seasons.cur.played = S.seasons.cur.played || {}; pl[me.id] = 1; } }
+      if (b.c === 'found') { stat('nations'); if (!S.fresh) inviteReward(W, me.id); else if (S.seasons.cur && S.seasons.cur.fresh) { const pl = S.seasons.cur.played = S.seasons.cur.played || {}; pl[me.id] = 1; } } if (b.c === 'found' && S.fresh && W.A[me.id] && champCarry(W.A[me.id], me.id)) W.changed.add(me.id);
       if (!S.fresh && !chaosOn() && me.ref && !me.refRank) inviteRank(W, me.id);
       const pendFound = b.c === 'found' && !S.fresh && S.meta[me.id] && (S.meta[me.id].seasonPending || []).length;
       if (W.casinoEv) casinoRecord(W);
