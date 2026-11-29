@@ -2265,6 +2265,8 @@ function smartReminders(W) {
 // Kept in its own file so the main save stays small. Served gzipped to the Rankings page.
 const RANK_FILE = path.join(DATA_DIR, 'rankhist.json'); let RH = [], rhGz = null;
 try { RH = JSON.parse(fs.readFileSync(RANK_FILE, 'utf8')); if (!Array.isArray(RH)) RH = []; } catch (e) { RH = []; }
+// one-time: Season 2's first hours recorded scores inflated by real-world history (fixed around 1:30 PM Mountain on Nov 28). Drop those ranking points so the race starts clean.
+if (!S.migRHFix && S.fresh && S.fresh.id === '3fe332aa04') { S.migRHFix = 1; const a_ = S.fresh.t || 0, b_ = Date.parse('2026-11-28T20:45:00Z'), was = RH.length; RH = RH.filter(p => !(p.t >= a_ && p.t <= b_)); if (RH.length !== was) { try { fs.writeFileSync(RANK_FILE, JSON.stringify(RH)); } catch (e) {} } }
 // total money in the world (sums only, no single treasury is revealed)
 let WCASH = null;
 function worldCash(W) { let all = 0, players = 0; for (const [u, n] of Object.entries(W.A)) { const c = Math.round(n.cash || 0); all += c; if (!n.ai) players += c; } return { all, players, ai: all - players, t: Date.now() }; }
