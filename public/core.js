@@ -157,6 +157,19 @@ const CAMP = { max: 12, everyH: 1, near: 2500, lifeH: 48, cdMin: 30, minX: 10, l
 // WAR GAMES: two nations agree to an hour of mock battles. Each mock attack uses the real battle rules against the real defenses, but
 // nothing is spent and nobody loses a soldier. Both sides see every result.
 const WARGAME = { h: 1, offerH: 12 };
+// LEGEND LEVELS: after World Power, every 20,000 XP earns a Legend level and one perk point. Each perk takes at most 3 points and none adds attack strength,
+// so working hard makes a nation tougher and smoother to run, never unbeatable. More XP after the perks are full only raises the badge number.
+const LEGEND = { from: 100000, per: 20000, max: 3, respecH: 24, perks: {
+  logi: { n: 'Logistician', ic: '⏱', per: .03, d: 'operations come off cooldown faster', fmt: v => `−${Math.round(v * 100)}% cooldowns` },
+  surv: { n: 'Survivor', ic: '🛠', per: .1, d: 'troops you lose when attacked come back 6 hours later', fmt: v => `${Math.round(v * 100)}% of losses return` },
+  quart: { n: 'Quartermaster', ic: '🧾', per: .03, d: 'lower army upkeep', fmt: v => `−${Math.round(v * 100)}% upkeep` },
+  dipl: { n: 'Diplomat', ic: '🕊', per: .05, d: 'your attacks add less aggression', fmt: v => `−${Math.round(v * 100)}% aggression` },
+  expl: { n: 'Explorer', ic: '🧭', per: .02, d: 'better odds on expedition gambles', fmt: v => `+${Math.round(v * 100)} points on gambles` },
+  treas: { n: 'Treasurer', ic: '🏦', per: .01, d: 'more tax revenue', fmt: v => `+${Math.round(v * 100)}% tax` } } };
+const legendLvl = n => Math.max(0, Math.floor((((n && n.xp) || 0) - LEGEND.from) / LEGEND.per));
+const legendPts = (n, k) => Math.max(0, Math.min(LEGEND.max, ((n && n.lg) || {})[k] || 0));
+const legendF = (n, k) => legendPts(n, k) * ((LEGEND.perks[k] || {}).per || 0);
+const legendUsed = n => Object.keys(LEGEND.perks).reduce((t, k) => t + legendPts(n, k), 0);
 const GRANDC = { rank: 3, failCdH: 12, failAp: 5, pStep: .1, pMax: .9 };
 // each failure in a row on the same project adds 10 points to its next chance, up to 90%
 const grandP = (n, k) => { const G = GRAND[k]; if (!G) return 0; return Math.min(Math.max(G.p, GRANDC.pMax), G.p + GRANDC.pStep * ((n && n.gpn && n.gpn[k]) || 0)); };
@@ -976,7 +989,7 @@ function Core(PD, CARDS) {
   const hexesOf = (W, u) => { if (HXC && HXC.W === W) { let r = HXC.m.get(u); if (!r) { if (!HXC.all) { HXC.all = new Map(); for (const h of Object.keys(W.OWN)) { const o = W.OWN[h].u; let L = HXC.all.get(o); if (!L) HXC.all.set(o, L = []); L.push(+h); } } r = HXC.all.get(u) || []; HXC.m.set(u, r); } return r.slice(); }
     return Object.keys(W.OWN).filter(h => W.OWN[h].u === u).map(Number); };
   const rankOf = xp => { let i = 0; for (let j = 0; j < RANKS.length; j++) if ((xp || 0) >= RANKS[j][0]) i = j; return i; };
-  const rankName = n => RANKS[rankOf(n.xp)][1];
+  const rankName = n => { const r = RANKS[rankOf(n.xp)][1], L = legendLvl(n); return L > 0 ? `${r} ⭐${L}` : r; }; // past the top rank, the Legend level shows beside it
   const maxHex = n => !n ? 0 : (n.ai && n.ai.boss) ? Infinity : adminCap(n); // kept for older callers: now the administration capacity
   // fresh-start season worlds have no province limit (the server sets cfg.noAdmin while one runs); the real world always has one
   let NOADM = false;
@@ -1126,7 +1139,7 @@ function Core(PD, CARDS) {
   }
   // a tax rise only reaches tax collections after it has been in place for 30 minutes (a cut counts at once), so the rate can't be spiked just for one collection
   const TAX_RAISE_MIN = 30, effTax = (W, n) => n.taxUp && W.now - n.taxUp.at < TAX_RAISE_MIN * MIN ? Math.min(n.tax, n.taxUp.from) : n.tax;
-  function taxIncome(W, u) { const n = W.A[u], g = GOV[n.gov]; const trade = (1 + tradeVal(W, u) * .05 * (sanctioned(n) ? 0 : 1)) * (1 + rankOf(n.xp) * RANK_TAX) * adminF(W, u); return (n.gdp || gdpTarget(W, u)) * effTax(W, n) / 100 / 150 * (0.5 + n.approval / 100) * g.inc * trade * (1 + UPG.min.list.treasury.f * minL(n, 'treasury')) * (1 + rankOf(n.xp) * .1) * W.cfg.income * W.m.tax * (1 + devAid(W, u)) * (rogue(W, n) ? .8 : 1) * (nuked(W, n) && n.nuked.taxOk ? ((n.fallout || 0) > W.now ? .5 : (n.winter || 0) > W.now ? .85 : 1) : nukeF(W, n, 0, .5, .85)) * ((n.nukeTax || 0) > W.now ? 0 : 1) * fxMul(n, 'tax'); }
+  function taxIncome(W, u) { const n = W.A[u], g = GOV[n.gov]; const trade = (1 + tradeVal(W, u) * .05 * (sanctioned(n) ? 0 : 1)) * (1 + rankOf(n.xp) * RANK_TAX) * adminF(W, u); return (n.gdp || gdpTarget(W, u)) * effTax(W, n) / 100 / 150 * (0.5 + n.approval / 100) * g.inc * trade * (1 + UPG.min.list.treasury.f * minL(n, 'treasury')) * (1 + rankOf(n.xp) * .1) * W.cfg.income * W.m.tax * (1 + devAid(W, u)) * (rogue(W, n) ? .8 : 1) * (nuked(W, n) && n.nuked.taxOk ? ((n.fallout || 0) > W.now ? .5 : (n.winter || 0) > W.now ? .85 : 1) : nukeF(W, n, 0, .5, .85)) * ((n.nukeTax || 0) > W.now ? 0 : 1) * fxMul(n, 'tax') * (1 + legendF(n, 'treas')); }
   const spendPerTick = n => (n.gdp || 0) * budget(n).spend / 100 / TICKS_PER_YEAR * fxMul(n, 'spend');
   const overAt = n => maxHex(n);
   const bribeRecent = (n, now) => (n.bribes || []).filter(t => now - t < BRIBE.windowD * 864e5);
@@ -1140,7 +1153,7 @@ function Core(PD, CARDS) {
   const radClouds = (W, n) => { const out = (n.rads || []).filter(r => r.until > W.now); if (n.rad && n.rad.until > W.now && !out.some(r => r.h === n.rad.h)) out.push(n.rad); /* one cloud per province */ return out; };
   const RAD_MAX = 5; // at most this many clouds drain a nation at once
   const armyF = n => 1 + ARMYUP.max * clamp(((n.troops || 0) - ARMYUP.from) / (ARMYUP.to - ARMYUP.from), 0, 1);
-  const upkeep = (W, n) => ((n.troops || 0) * 8 * armyF(n) * (1 - UPG.infra.list.rail.f * infraF(n, 'rail')) + (n.reserve || 0) * UPG.reserve.upkeep + (n.ships || 0) * 120 + (n.air || 0) * 150 + (n.nuke ? NUKE.upkeep : 0) + 0) * W.m.upkeep;
+  const upkeep = (W, n) => ((n.troops || 0) * 8 * armyF(n) * (1 - UPG.infra.list.rail.f * infraF(n, 'rail')) + (n.reserve || 0) * UPG.reserve.upkeep + (n.ships || 0) * 120 + (n.air || 0) * 150 + (n.nuke ? NUKE.upkeep : 0) + 0) * W.m.upkeep * (1 - legendF(n, 'quart'));
   // one province's raw output before nation-wide bonuses (the same numbers production() adds up)
   function hexRaw(W, n, h) { const pr = P[h], q = { food: 0, oil: 0, steel: 0, goods: 0 }; let dk = 1 + DEV.prod * devLvl(n, h);
     if (h == n.cap) { for (const k in CAPP) q[k] += CAPP[k]; } else { const t = TYPE[pr.t] || TYPE.P; for (const k in t.p) q[k] += t.p[k]; }
@@ -1526,7 +1539,7 @@ function Core(PD, CARDS) {
   const nukeFlat = W => !!(W.cfg && (W.cfg.chaos || W.cfg.nukeTest));
   const incCost = (W, u, B) => nukeFlat(W) ? B.cash0 : Math.max(B.cash, W.A[u] ? Math.round(taxIncome(W, u) * B.inc / 1e6) * 1e6 : 0);
   const dirtyCost = (W, u) => incCost(W, u, DIRTY), warheadCost = (W, u) => incCost(W, u, WARHEAD);
-  const AI_AGGR_CAP = 34, addAggr = (W, me, v, x) => { const d = W.A[v]; if (!(x > 0)) return me.aggr || 0; x *= 1 - UPG.min.list.foreign.f * minL(me, 'foreign'); const a = me.aggr || 0; return Math.min(100, d && d.ai ? Math.max(a, Math.min(AI_AGGR_CAP, a + x)) : a + x); };
+  const AI_AGGR_CAP = 34, addAggr = (W, me, v, x) => { const d = W.A[v]; if (!(x > 0)) return me.aggr || 0; x *= (1 - UPG.min.list.foreign.f * minL(me, 'foreign')) * (1 - legendF(me, 'dipl')); const a = me.aggr || 0; return Math.min(100, d && d.ai ? Math.max(a, Math.min(AI_AGGR_CAP, a + x)) : a + x); };
   const aggrScale = (W, v) => { const d = W.A[v]; return !d ? 1 : d.ai ? (d.ai.boss ? 0 : 1 / 3) : NOADM ? 1 : 4 / 3; }; // in a season, attacking a player adds a quarter less aggression: a week of war should not make everyone a rogue state
   const PACT_CAUSE = { h: 24, noteH: 6 };
   // an attack on one is an attack on all: everyone in the victim's alliance (and its pact allies) gets a just cause against the attacker, and is told
@@ -1637,7 +1650,7 @@ function Core(PD, CARDS) {
     else if (k === 'rally') { const c = rallyCost(n); if (n.cash < c) fail(`Requires ${money(c)}.`); n.cash -= c; n.approval = clamp(n.approval + 6, 0, 100); msg = 'Your address was well received. Approval rose.'; }
     else if (k === 'campaign') { if (n.gov !== 'dem') fail('Only democracies hold elections.'); if (!n.nextElection || n.nextElection - W.now > 24 * HOUR) fail('Campaigning opens 24 hours before the election.'); if ((n.campaign || 0) >= 12) fail('Your campaign is already at full strength.'); const c = campaignCost(n); if (n.cash < c) fail(`Requires ${money(c)}.`); n.cash -= c; n.campaign = (n.campaign || 0) + 3; msg = `Campaign rallies held across the country. Projected vote +3% (total +${n.campaign}%).`; }
     else if (k === 'daily') { const st = n.streak && W.now - n.streak.t < 48 * HOUR ? n.streak.c + 1 : 1; n.streak = { c: st, t: W.now }; const sm = streakMult(st); const v = Math.round(dailyGrant(n) * sm); n.cash += v; if (st % 7 === 0) gainXP(W, u, 100); n.res.food += 100; n.res.oil += 60; n.res.steel += 60; n.res.goods += 30; msg = `Received a ${money(v)} grant and supplies.${st > 1 ? ` Day ${st} streak: ×${sm.toFixed(2)}${st % 7 === 0 ? ' — weekly bonus!' : '.'}` : ''}`; }
-    n.cd[k] = W.now + tq(W, a.cd * MIN * W.cfg.cd); n.cnt[k] = (n.cnt[k] || 0) + 1; gainXP(W, u, a.xp); log(n, msg, W); touch(W, u);
+    n.cd[k] = W.now + tq(W, a.cd * MIN * W.cfg.cd * (1 - legendF(n, 'logi'))); n.cnt[k] = (n.cnt[k] || 0) + 1; gainXP(W, u, a.xp); log(n, msg, W); touch(W, u);
     return { msg };
   }
 
@@ -1742,7 +1755,7 @@ function Core(PD, CARDS) {
     if (batK) result.bat = batK;
     const lossA = Math.min(X, Math.round(X * ra * .6 * (ARM ? AO.loss : 1))), lossD = Math.min(d.troops, Math.round(d.troops * .5 * (1 - ra) * .5 * (ARM ? AO.lossD : 1))); if (ARM) { const tl = Math.min(me.tanks || 0, Math.round(AO.tk * ra * ARMOR.tankLoss)); me.tanks = (me.tanks || 0) - tl; result.tanksLost = tl; }
     const airLostA = Math.min(AIR, Math.round(AIR * ra * .3)), airLostD = Math.min(d.air, Math.round(d.air * .5 * (1 - ra) * .3));
-    me.troops -= lossA; me.air -= airLostA; d.troops = Math.max(0, d.troops - lossD); d.air -= airLostD;
+    me.troops -= lossA; me.air -= airLostA; d.troops = Math.max(0, d.troops - lossD); d.air -= airLostD; if (!d.ai && lossD > 0 && legendF(d, 'surv') > 0) { const back = Math.round(lossD * legendF(d, 'surv')); if (back > 0) d.lgq = [...(d.lgq || []), { t: W.now + tq(W, 6 * HOUR), n: back }].slice(-20); } // Legend perk: part of the defenders' losses regroup and come back later
     let loot = 0;
     const isCap = !!(W.OWN[h] && W.OWN[h].cap);
     const sxLoot = f => { if (!d.sx) return; const h = d.sx.h = d.sx.h || {}; me.sx = me.sx || {}; me.sx.h = me.sx.h || {}; me.sx.cost = me.sx.cost || {}; for (const k of Object.keys(h)) { const q = (h[k] || 0) * f; if (!(q > 0)) continue; h[k] -= q; me.sx.h[k] = (me.sx.h[k] || 0) + q; if (d.sx.cost && d.sx.cost[k]) { d.sx.cost[k] *= 1 - f; } result.sx = 1; } /* shorts are part of the portfolio too: the same share of each one changes hands */ for (const k of Object.keys(d.sx.sh || {})) { const q = d.sx.sh[k]; if (!q || !(q.u > 0)) continue; me.sx.sh = me.sx.sh || {}; const t = me.sx.sh[k] = me.sx.sh[k] || { u: 0, n: 0 }; t.u += q.u * f; t.n += q.n * f; q.u *= 1 - f; q.n *= 1 - f; result.sx = 1; } };
@@ -2897,6 +2910,7 @@ function Core(PD, CARDS) {
     const n = W.A[u]; let changed = false; finSync(W, n);
     const k = Math.floor((W.now - n.lastTick) / TICK);
     if (k > 0) { if (active) for (let i = 0; i < Math.min(k, 12); i++) tickOnce(W, u, rng); else if ((n.aggr || 0) > 0) n.aggr = Math.max(0, n.aggr - k * W.m.aggrDecay); /* aggression keeps cooling while the leader is offline */ n.lastTick += k * TICK; changed = true; }
+    if ((n.lgq || []).length && n.lgq.some(q => q.t <= W.now)) { const due = n.lgq.filter(q => q.t <= W.now), back = due.reduce((t, q) => t + (q.n || 0), 0); n.lgq = n.lgq.filter(q => q.t > W.now); if (!n.lgq.length) delete n.lgq; if (back > 0) { n.troops = (n.troops || 0) + back; note(W, u, 'war', `🛠 Survivor: ${num(back)} troops who scattered in battle have made their way back to your army.`); } changed = true; }
     if (W.now - n.nextCard > 3 * HOUR) n.nextCard = W.now - 3 * HOUR;
     if (rogueCheck(W, u)) changed = true;
     if (n.nuke) { if (!n.iaeaAt) { n.iaeaAt = W.now + tq(W, INSPECT.everyH * HOUR); changed = true; } else if (W.now >= n.iaeaAt) { const fee = inspectFee(n), pay = Math.max(0, Math.min(fee, n.cash)); n.cash -= pay; if (fee > pay) n.debt = (n.debt || 0) + (fee - pay); n.iaeaAt = W.now + tq(W, INSPECT.everyH * HOUR); n.iaeaPaid = fee;
@@ -2993,7 +3007,7 @@ function Core(PD, CARDS) {
   }
   // ----- the trek: a route across the expedition's map with three stops, each with a situation and orders to give -----
   const trekNew = rng => { const R = rng || Math.random; return { seed: Math.floor(R() * 1e9), w: [0, 1, 2].map(() => Math.floor(R() * 3)), f: TREK.f.map(f => Math.round((f + (R() * 2 - 1) * TREK.jit) * 1000) / 1000), st: [], mo: 0 }; };
-  const trekP = x => clamp(TREK.p + TREK.mo.p * Math.max(0, (x.trek && x.trek.mo) || 0), .3, .9); // a confident crew gambles better, but a shaken one never drops below the base odds, so one bad stop does not snowball // the odds of a gamble paying off, with the crew's morale
+  const trekP = (x, n) => clamp(TREK.p + TREK.mo.p * Math.max(0, (x.trek && x.trek.mo) || 0) + legendF(n, 'expl'), .3, .9); // a confident crew gambles better, but a shaken one never drops below the base odds, so one bad stop does not snowball // the odds of a gamble paying off, with the crew's morale
   const trekMo = (x, d) => { const T = x.trek; T.mo = clamp((T.mo || 0) + d, -TREK.mo.max, TREK.mo.max); };
   const trekKind = (x, i) => { const M = EXMAP[x.k], w = x.trek && x.trek.w, p = M && w && M.c[i] && M.c[i][w[i]]; return (p && p[3]) || 'n'; };
   // every situation this expedition can meet: its own, the ones any expedition can meet, and the admins' additions
@@ -3008,7 +3022,7 @@ function Core(PD, CARDS) {
     return { id: S.id, ic: S.ic, at: trekPlace(x, i), in: intro, q: fill(S.q), a: fill(S.a), b: fill(S.b), c: S.c ? fill(S.c[0]) : null, cr: crew, nn: num_, t: W.now, pick: null }; }
   const trekFill = (st, t) => String(t).replace(/\{c\}/g, st.cr || 'the surveyor').replace(/\{n\}/g, st.nn || 3);
   function trekOrder(W, u, x, st, v, rng) { const S = trekDb(W, x.k).find(s => s.id === st.id) || { g: 'The gamble paid off.', x: 'It went badly.', s: 'They played it safe.', c: ['', 'The money was well spent.'] };
-    st.p = trekP(x);
+    st.p = trekP(x, W.A[u]);
     if (v === 'bold') { const good = rng() < st.p; st.pick = 'bold'; st.r = good ? 1 : -1; st.out = trekFill(st, good ? S.g : S.x); trekMo(x, good ? 1 : -1); }
     else if (v === 'spend') { st.pick = 'spend'; st.r = 0; st.out = trekFill(st, (S.c && S.c[1]) || 'The money was well spent.'); trekMo(x, 1); }
     else { st.pick = 'safe'; st.r = 0; st.out = trekFill(st, S.s); } st.mo = x.trek.mo || 0; }
@@ -3776,6 +3790,11 @@ function Core(PD, CARDS) {
       case 'bloc': return blocCmd(W, u, String(c.op || ''), c);
       case 'uwonder': return uwonder(W, u, String(c.k), !!c.abandon);
       case 'grand': return grand(W, u, String(c.k));
+      case 'legend': { const n = W.A[u]; if (!n) fail('Found a nation first.'); n.lg = n.lg || {}; const L = legendLvl(n);
+        if (c.op === 'reset') { if (!legendUsed(n)) fail('You have no perk points spent yet.'); if ((n.lgT || 0) > W.now) fail(`You can choose your perks again in ${fmtT(n.lgT - W.now)}.`); n.lg = {}; n.lgT = W.now + LEGEND.respecH * HOUR; touch(W, u); return { msg: 'Your perk points are free to spend again.' }; }
+        const k = String(c.k || ''); if (!has(LEGEND.perks, k)) fail('Unknown perk.'); if (L < 1) fail(`Legend levels start at ${num(LEGEND.from)} XP (the rank of World Power), with one every ${num(LEGEND.per)} XP after that.`);
+        if (legendUsed(n) >= L) fail(`All your points are spent. Your next Legend level comes at ${num(LEGEND.from + (L + 1) * LEGEND.per)} XP.`); if (legendPts(n, k) >= LEGEND.max) fail(`${LEGEND.perks[k].n} is already at its maximum of ${LEGEND.max} points.`);
+        n.lg[k] = legendPts(n, k) + 1; touch(W, u); const P_ = LEGEND.perks[k]; return { msg: `${P_.ic} ${P_.n} is now ${n.lg[k]} of ${LEGEND.max}: ${P_.fmt(legendF(n, k))}.` }; }
       case 'oplock': { const n = W.A[u]; if (!n) fail('Found a nation first.'); const ks = new Set(ACTS.map(x => x.k)); n.opl = [...new Set((Array.isArray(c.ks) ? c.ks : []).map(String))].filter(k => ks.has(k)).slice(0, 40); touch(W, u); return { msg: '' }; } // the operations a player locked out of Run all, kept with the account so every device uses them
       case 'pu': return prestigeUnit(W, u, String(c.k), !!c.sell);
       case 'cosmetic': return cosmetic(W, u, String(c.slot), c.k == null ? null : String(c.k));
@@ -3816,7 +3835,7 @@ function Core(PD, CARDS) {
   }
 
 
-  return { BOSSNUKE, whRestock, expedResolve, grandP, campAt, campPlan, campSpawn, campLoot, wgOn, WONDER_MAX, wonderCount, INFRA_LV, infraLv, infraF, infraDesc, progNeed, BOOST_CAP, boostSum, ARMOR, armorWhy, armorLv, armorOf, tankBatch, TANK, STEELUP, domeKm, domeCovers, STANDBY, sdOf, sdTroops, STORE, storeCaps, storeDeep, storeHours, storeUpkeep, popCap, gdpTarget, storeRoom, spoilSafe, spoilRate, storeOn, storeStep, MERC, HQ, SPACE, mercOn, hqLv, BATTER, batOf, batF, JOINT, jointSupport, supplyOn, OUTLV, SUPPLY, opLvl, supplyKm, supplyF, opUpCost, opUpCheck, provInfo, hexRaw, EXRISK, EXP, ARTS, expedCost, expedOdds, expLvl, trekMods, trekSpend, trekBack, trekDb, trekP, trekKind, FIN, finAdd, finSync, slVideo, vpRank, bacVal, crashPoint, crashAt, aidMissionMin, legacy, legacyCount, landCount, TALL, tallLvl, SLOT_LINES, DOMEFIX, domeFixCost, hasCoast, UPG, minL, lvlL, hasInfra, upCost, progCost, reserveCap, routesOf, routePay, routeCut, routeCost, routeOk, cdF, storeKeep, covertCheck, covertCost, covertLock, TAP, dirtyCost, warheadCost, PACT_CAUSE, RARE, rareCost, RES_SLOW, resSlow, TAXDRAG, taxDrag, fairOn, fairScore, liveScore, oldScore, keptAllies, FAIR, FAIR_FROM, covert, covertBegin, cipherIntel, nukeRogue, unrestF, spreadF, CONQ, garrison, conqList, AUTOBUY, autoUnit, autoBuyTick, MUN, munLeft, munRoom, gapF, hvScale, rName, ADMIN, VASSAL, COMEBACK, comebackTick, shieldOn, OUTPOST, outpostCheck, outpostCost, outpostDef, RUSH, CASINO, casinoMax, bjVal, rushTick, starterRoom, overPaused, adminCap, adminState, provAdmin, adminF, officeCost, vassalsOf, OVER, overTick, farLands, holdF, startStrict, startDist, ACH_TIER, ACH_XP, RANK_TAX, promoCash, achGrant, HEAVY, canHeavy, heavyCostTxt, domeLvl, domeMis, domeNuke, canDomeUp, nukeAccident, capMoveCost, canMoveCap, devLvl, devTotal, devCost, routeW, routeStart, tradeVal, gamesOn, gamesF, gamesRank, gamesEnd, disasterHit, foundRebel, breakAway, crisisOn, crisisGoal, crisisRank, crisisEnd, crisisGive, blocOf, sameBloc, blocCap, blocStageCost, blocGoalReward, blocGoalState, blocScore, blocTick, AIRBORNE, airborneOk, P, CN, land, sea, nbrs, pname, measure, pactWar, defending, hitRecently, maxMissiles, NTEST, oceanSite, oceanName, setLandTest, DOME, domeOn, domeEmp, canDome, getCard, orderMult, orderEdge, lawSlots, lawCost, wonderHolder, missionsFor, mReward, fxMul, fxAdd, tcap, STAGE_H, canDeal, bundleTxt, achCheck, rogue, ROGUE_AT, ROGUE_MIN, AI_AGGR_CAP, RELEASE, PROV_MAX, provCheck, BOOST_KEYS, boostTxt, DIRTY, canDirty, INSPECT, inspectFee, OVER, overAt, overstretch, BRIBE, bribeNeeded, bribePrice, bribeRecent, radOn, airBatch, navyBatch, aggrScale, rogueCheck, nuked, nukeF, canWarhead, canLaunch, warheadReady, WARHEAD, devAid, canStrike, bestGen, genF, streakMult, GARRISON, MISSILE, NUKE, GEN_TYPES, CHAINS, troopCap, soft, reach, attackPlan, kmBetween, world, mods, computeOwn, owner, hexesOf, rankOf, rankName, maxHex, R, atWar, warSince, pact, offered, others, wars, allies, traders, embargoed, sanctioned, oilF, cheap, power, score, isCoastal, hasCoast,
+  return { LEGEND, legendLvl, legendPts, legendF, legendUsed, BOSSNUKE, whRestock, expedResolve, grandP, campAt, campPlan, campSpawn, campLoot, wgOn, WONDER_MAX, wonderCount, INFRA_LV, infraLv, infraF, infraDesc, progNeed, BOOST_CAP, boostSum, ARMOR, armorWhy, armorLv, armorOf, tankBatch, TANK, STEELUP, domeKm, domeCovers, STANDBY, sdOf, sdTroops, STORE, storeCaps, storeDeep, storeHours, storeUpkeep, popCap, gdpTarget, storeRoom, spoilSafe, spoilRate, storeOn, storeStep, MERC, HQ, SPACE, mercOn, hqLv, BATTER, batOf, batF, JOINT, jointSupport, supplyOn, OUTLV, SUPPLY, opLvl, supplyKm, supplyF, opUpCost, opUpCheck, provInfo, hexRaw, EXRISK, EXP, ARTS, expedCost, expedOdds, expLvl, trekMods, trekSpend, trekBack, trekDb, trekP, trekKind, FIN, finAdd, finSync, slVideo, vpRank, bacVal, crashPoint, crashAt, aidMissionMin, legacy, legacyCount, landCount, TALL, tallLvl, SLOT_LINES, DOMEFIX, domeFixCost, hasCoast, UPG, minL, lvlL, hasInfra, upCost, progCost, reserveCap, routesOf, routePay, routeCut, routeCost, routeOk, cdF, storeKeep, covertCheck, covertCost, covertLock, TAP, dirtyCost, warheadCost, PACT_CAUSE, RARE, rareCost, RES_SLOW, resSlow, TAXDRAG, taxDrag, fairOn, fairScore, liveScore, oldScore, keptAllies, FAIR, FAIR_FROM, covert, covertBegin, cipherIntel, nukeRogue, unrestF, spreadF, CONQ, garrison, conqList, AUTOBUY, autoUnit, autoBuyTick, MUN, munLeft, munRoom, gapF, hvScale, rName, ADMIN, VASSAL, COMEBACK, comebackTick, shieldOn, OUTPOST, outpostCheck, outpostCost, outpostDef, RUSH, CASINO, casinoMax, bjVal, rushTick, starterRoom, overPaused, adminCap, adminState, provAdmin, adminF, officeCost, vassalsOf, OVER, overTick, farLands, holdF, startStrict, startDist, ACH_TIER, ACH_XP, RANK_TAX, promoCash, achGrant, HEAVY, canHeavy, heavyCostTxt, domeLvl, domeMis, domeNuke, canDomeUp, nukeAccident, capMoveCost, canMoveCap, devLvl, devTotal, devCost, routeW, routeStart, tradeVal, gamesOn, gamesF, gamesRank, gamesEnd, disasterHit, foundRebel, breakAway, crisisOn, crisisGoal, crisisRank, crisisEnd, crisisGive, blocOf, sameBloc, blocCap, blocStageCost, blocGoalReward, blocGoalState, blocScore, blocTick, AIRBORNE, airborneOk, P, CN, land, sea, nbrs, pname, measure, pactWar, defending, hitRecently, maxMissiles, NTEST, oceanSite, oceanName, setLandTest, DOME, domeOn, domeEmp, canDome, getCard, orderMult, orderEdge, lawSlots, lawCost, wonderHolder, missionsFor, mReward, fxMul, fxAdd, tcap, STAGE_H, canDeal, bundleTxt, achCheck, rogue, ROGUE_AT, ROGUE_MIN, AI_AGGR_CAP, RELEASE, PROV_MAX, provCheck, BOOST_KEYS, boostTxt, DIRTY, canDirty, INSPECT, inspectFee, OVER, overAt, overstretch, BRIBE, bribeNeeded, bribePrice, bribeRecent, radOn, airBatch, navyBatch, aggrScale, rogueCheck, nuked, nukeF, canWarhead, canLaunch, warheadReady, WARHEAD, devAid, canStrike, bestGen, genF, streakMult, GARRISON, MISSILE, NUKE, GEN_TYPES, CHAINS, troopCap, soft, reach, attackPlan, kmBetween, world, mods, computeOwn, owner, hexesOf, rankOf, rankName, maxHex, R, atWar, warSince, pact, offered, others, wars, allies, traders, embargoed, sanctioned, oilF, cheap, power, score, isCoastal, hasCoast,
     noLimit: () => NOADM, effTax, routeDays: () => ROUTE_D, freeze, thaw, uwOwner, uwStage, puUpkeepH, warCostH, armyF, puF, budget, domeUpkeep, debtRatio, rating, interestRate, CREDIT, radClouds, PEACE_H, TREATY_BREAK, peaceSince, gdpTarget, taxIncome, spendPerTick, upkeep, production, consumption, popCap, prices, spreads, maxBorrow, LOYAL, loyalF, MGAME, mgPrize, mgFee, mgWait, mgShare, mgCheck, mgBegin, mgPay, MKT, mkOn, mktTick, mktDemand, mkRef, mkStock, mkLimit, mkLeft, mkUsed, mkRoomSell, emerRoom, emerUnit,
     recruitBatch, navyBatch, airBatch, spyCap, expandCost, settleCost, actCheck, researchCost, maxTrain, infraCost, fortCost, rallyCost, campaignCost, dailyGrant, left, expandTargets, startOk, hexAge, route, canAttack, defense, navalDefense, atkMult, atkCost, techF, moraleF,
     condOk, normalize, exec, tick, startEvent, applyEff, fmtT, log, news, note, touch, setRel, CARDS };
