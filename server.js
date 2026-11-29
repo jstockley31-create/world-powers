@@ -52,6 +52,9 @@ S.config = { ...WP.DEFCFG, ...(S.config || {}) };
 if (!S.councilAutoOffV1) { S.config.councilAuto = false; S.councilAutoOffV1 = 1; } // automatic World Council resolutions are off; only players propose
 // one-time 24-hour pause on overstretch penalties, starting when this update first boots
 if (!S.overPauseSet) { S.overPause = Date.now() + 24 * 36e5; S.overPauseSet = 1; }
+// one-time (owner's request): the 9:23 AM Nov 29 message "Ok little update removing all fee's etc (2nd try)" was sent from the wrong account. It moves from Nation of Death to Republic of Cash, keeping its time.
+if (!S.migChatMove1) { S.migChatMove1 = 1; try { const idOf = nm => { const k = Object.keys(S.docs).find(k => k.startsWith('nations/') && S.docs[k] && S.docs[k].name === nm); return k ? k.slice(8) : null; }, a = idOf('Nation of Death'), b = idOf('Republic of Cash');
+  const A = a && S.docs['chat/' + a]; if (A && b && Array.isArray(A.m)) { const i = A.m.findIndex(x => x && typeof x.x === 'string' && /removing all fee/i.test(x.x) && x.t >= Date.parse('2026-11-29T16:00:00Z') && x.t <= Date.parse('2026-11-29T16:45:00Z')); if (i >= 0) { const [msg] = A.m.splice(i, 1); const Bd = S.docs['chat/' + b] = S.docs['chat/' + b] || { m: [] }; Bd.m = Array.isArray(Bd.m) ? Bd.m : []; Bd.m.push(msg); Bd.m.sort((x, y) => (y.t || 0) - (x.t || 0)); Bd.m = Bd.m.slice(0, 40); } } } catch (e) {} }
 if (!S.migWBmsg) { const d = S.docs['chat/_system']; if (d && Array.isArray(d.m)) d.m = d.m.filter(x => !(x && typeof x.x === 'string' && /^🚢 World Bank: trade routes now pay/.test(x.x))); S.migWBmsg = true; } // owner's economy changes no longer post in chat; remove the one already posted
 if (!S.migLS24) { S.config.lastStandH = 24; S.migLS24 = true; } // the capital warning period became 24 hours
 for (const k of ['meta', 'mail', 'notes', 'push', 'stats', 'actlog', 'botsig']) S[k] = S[k] || {};
