@@ -1805,7 +1805,7 @@ window.claude={use:async n=>{await authed;return n==='db'?db:n==='user'?user:nul
 window.WP={me:()=>st.me,api,extra:{}};
 const emit=(n,d)=>window.dispatchEvent(new CustomEvent(n,{detail:d}));
 const setCfg=c=>{if(c)window.dispatchEvent(new CustomEvent('wp-config',{detail:c}))};
-function applyInit(d){st.cols={nations:{},chat:{},online:{},...d.cols};st.users=d.users||{};st.ready=true;setCfg(d.config);WP.extra={chaosRecap:d.chaosRecap||null,seasonPend:d.seasonPend||[],lastSeason:d.lastSeason||'',sup:d.sup||{},spyOpt:d.spyOpt||[],opVotes:d.opVotes||{},strikes:d.strikes||[],burn:d.burn||[],ntests:d.ntests||[],ntestPending:d.ntestPending||[],voteAt:d.voteAt||0,voteS:d.voteS||{},council:d.council,blocs:d.blocs||{},crisis:d.crisis||null,nukes:d.nukes||[],polls:d.polls||[],games:d.games||null,dis:d.dis||[],camps:d.camps||[],wg:d.wg||null,wgSum:d.wgSum||null,mkt:d.mkt||null,duels:d.duels||{},event:d.event,notes:d.notes||[],mailUnread:d.mailUnread||0,prefs:d.prefs||{},muted:d.muted||[],vapid:d.vapid,pushOn:d.pushOn,fallen:d.fallen||null,fallenList:d.fallenList||[],awaySince:d.awaySince||0};emit('wp-extra',WP.extra);for(const c in st.cols)fire(c)}
+function applyInit(d){st.cols={nations:{},chat:{},online:{},...d.cols};st.users=d.users||{};st.ready=true;setCfg(d.config);const meU_=st.me&&st.me.id,keepSup_=WP.extra&&WP.extra.supme&&WP._supU===meU_?WP.extra.supme:null;WP._supU=meU_;WP.extra={supme:keepSup_||null,chaosRecap:d.chaosRecap||null,seasonPend:d.seasonPend||[],lastSeason:d.lastSeason||'',sup:d.sup||{},spyOpt:d.spyOpt||[],opVotes:d.opVotes||{},strikes:d.strikes||[],burn:d.burn||[],ntests:d.ntests||[],ntestPending:d.ntestPending||[],voteAt:d.voteAt||0,voteS:d.voteS||{},council:d.council,blocs:d.blocs||{},crisis:d.crisis||null,nukes:d.nukes||[],polls:d.polls||[],games:d.games||null,dis:d.dis||[],camps:d.camps||[],wg:d.wg||null,wgSum:d.wgSum||null,mkt:d.mkt||null,duels:d.duels||{},event:d.event,notes:d.notes||[],mailUnread:d.mailUnread||0,prefs:d.prefs||{},muted:d.muted||[],vapid:d.vapid,pushOn:d.pushOn,fallen:d.fallen||null,fallenList:d.fallenList||[],awaySince:d.awaySince||0};emit('wp-extra',WP.extra);for(const c in st.cols)fire(c)}
 // the live stream can stall without any error (a phone waking up, a network switch, a proxy hiccup): watch for silence and reconnect, which reloads the whole world
 let curES=null,lastMsg=0,lastDoc=0,lastOwn=0,expT=0,connT=0,connFails=0;
 /* the connection banner belongs to the page, not to one connection: whichever connection opens next clears it (a phone that switched apps gets a brand-new connection) */
@@ -1974,8 +1974,11 @@ const myActs=()=>ACTS.filter(a=>!a.dem||(me&&me.gov==='dem')),opsActs=()=>myActs
 const nm=u=>A[u]?A[u].name:'Unknown';
 const AIP={merchant:'Merchant',expansionist:'Expansionist',warlord:'Warlord',isolationist:'Isolationist'};
 /* supporters (verified donations): a badge beside the name, a monument on the capital, and a few capped perks */
-let supFetchT=0;
-function supMe(){const m=WP.extra&&WP.extra.supme;if(!m&&uid&&(supT(uid)||!supFetchT)&&Date.now()-supFetchT>60e3){supFetchT=Date.now();WP.api('GET','/api/supporter').then(r=>{WP.extra.supme=r;render()}).catch(()=>{})}return m||null}
+let supFetchT=0,supBusy=false,supDay='';
+/* supporter perks: kept across reconnects, fetched again at once when missing (a few seconds' pause after a failed try), and refreshed when the UTC day rolls over so the daily counts reset */
+function supMe(){const m=WP.extra&&WP.extra.supme,day=new Date().toISOString().slice(0,10),stale=m&&supDay&&supDay!==day;
+ if((!m||stale)&&uid&&!supBusy&&(supT(uid)||!supFetchT||stale)&&Date.now()-supFetchT>(m?60e3:8e3)){supBusy=true;supFetchT=Date.now();WP.api('GET','/api/supporter').then(r=>{supBusy=false;if(r&&r.rush){WP.extra.supme=r;supDay=day;render()}}).catch(()=>{supBusy=false;setTimeout(()=>{if(!(WP.extra&&WP.extra.supme))render()},9e3)})}
+ if(m&&!supDay)supDay=day;return m||null}
 const supLeft=k=>{const m=supMe();return m&&m[k]?m[k].left|0:0};
 function supStrip(where){const k=uid?supT(uid):0;if(!k)return'';const m=supMe();if(!m)return'';
  if(where==='ops')return m.rush.max?`<div class="supstrip">${SUPB[k]} <span><b>Supporter perk:</b> ${m.rush.left} of ${m.rush.max} Rush order${m.rush.max>1?'s':''} left today. Tap <b>⚡ Rush</b> on a waiting operation to finish it now.</span>${m.chest.ready?`<a class="btn sm" href="/donate" target="_blank" rel="noopener">💰 War chest ready</a>`:''}</div>`:'';

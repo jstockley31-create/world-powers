@@ -2264,6 +2264,7 @@ function Core(PD, CARDS) {
       if (them.overlord === u) fail(`${them.name} is your vassal. Release it first.`); if (me.overlord === v) fail(`You are ${them.name}'s vassal. Declare independence instead.`);
       if (rankOf(me.xp) < 2) fail('You must reach the rank of Mayor to declare war.');
       if (atWar(W, u, v)) fail('You are already at war.');
+      if (!them.ai && W.now - them.created < W.cfg.protectH * HOUR && !(them.out || []).some(e => e.type === 'battle') && !hitRecently(W, u, v)) fail(`${them.name} is under new-nation protection for another ${fmtT(them.created + W.cfg.protectH * HOUR - W.now)}. You can declare war once it ends.`); // protection also ends early if they attack someone
       if (W.m.truce) fail('A World Council truce is in force: no new wars may be declared until it ends.');
       let brk = false; { const pt = peaceSince(W, u, v); if (pt && W.now - pt < tq(W, PEACE_H * HOUR)) { if (me.ai) fail(`You signed a peace treaty with ${them.name} ${fmtT(W.now - pt)} ago.`); brk = true; } }
       if (sameBloc(W, u, v)) fail(`${them.name} is in your alliance. Leave the alliance or remove them before declaring war.`);
