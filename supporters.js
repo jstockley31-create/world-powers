@@ -28,7 +28,7 @@ const DAY = 864e5, WEEK = 7 * DAY;
 const dayKey = t => new Date(t).toISOString().slice(0, 10);
 
 module.exports = function makeSupporters(ctx) {
-  const { S, send, readBody, persist, setDoc, sendTo, broadcast, addNote, flag, logErr, MOD, WP, auditLog, siteUrl, chaosBuy, chaosInfo } = ctx;
+  const { S, send, readBody, persist, setDoc, sendTo, broadcast, addNote, flag, logErr, MOD, WP, auditLog, siteUrl, chaosBuy, chaosInfo, supBond, supBondOff } = ctx;
   // always read the live state (a backup restore can replace S.sup)
   const sup = () => { const x = S.sup = S.sup || {}; x.cfg = x.cfg || { email: '', sandbox: false }; if (!(x.cfg.namePrice > 0)) x.cfg.namePrice = 10; if (!(x.cfg.chaosPrice > 0)) x.cfg.chaosPrice = 15; x.users = x.users || {}; x.ipn = x.ipn || []; x.claims = x.claims || []; return x; };
   sup();
@@ -52,8 +52,10 @@ module.exports = function makeSupporters(ctx) {
 
   // add or update one donation, then tell the player and everyone else about any tier change
   function record(uid, txn, d) {
-    const u = U(uid), before = tierOf(uid);
+    const u = U(uid), before = tierOf(uid), wasOk = !!(u.tx[txn] && u.tx[txn].st === 'ok');
     u.tx[txn] = { ...(u.tx[txn] || {}), ...d };
+    /* every $20 in a donation sets up a locked supporter bond; a refund or chargeback takes back the ones not yet paid */
+    { const nowOk = u.tx[txn].st === 'ok'; try { if (!wasOk && nowOk && supBond) supBond(uid, txn, u.tx[txn].usd || 0); else if (wasOk && !nowOk && supBondOff) supBondOff(uid, txn); } catch (e) { logErr && logErr('Supporter bond: ' + (e.stack || e)); } }
     const after = tierOf(uid);
     persist();
     if (after > before) {
