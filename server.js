@@ -685,6 +685,7 @@ function nukeFlightMs(fx) { const a = core.P[fx.from], b = core.P[fx.h]; if (!a 
 function commit(W) {
   for (const f of W.fallen || []) {
     { const was = S.docs['nations/' + f.id]; if (was && was.ai && was.ai.boss) { S.bossFell = Date.now(); systemMessage(`🎉 The Rising Power ${f.name} has fallen to ${f.byName}! The world is safe — for now. Another power may rise in ${bossBreatherH()} hours.`); broadcast('announce', { text: `The Rising Power ${f.name} has fallen!` }); } }
+    try { if (!BOTS.isBot(f.id)) for (const A_ of [S.tb.acc, S.tb.sacc]) for (const B_ of (A_ && A_[f.id]) || []) if (B_.perk === 'insure' && !B_.adm && (!!B_.season) === !!S.fresh && Date.now() - B_.t >= (B_.end - B_.t) / 4 && !(((S.meta[f.id] || {}).ips || []).some(ip => ((S.meta[f.by] || {}).ips || []).includes(ip)))) { B_.r = 1; B_.end = Date.now(); B_.adm = 'ins'; } } catch (e) {} /* war insurance (not for a capital taken from the same network, or a bond bought moments before) */
     delete S.docs['nations/' + f.id];
     const rec = { t: f.t, id: f.id, name: f.name, color: f.color, by: f.by, byName: f.byName, days: Math.round(f.days * 10) / 10, rank: f.peakRank, leader: BOTS.isBot(f.id) ? null : (S.users[f.id] || {}).name || null, ai: BOTS.isBot(f.id), deadHand: f.deadHand || null };
     S.fallen.unshift(rec); S.fallen = S.fallen.slice(0, 100);
@@ -924,7 +925,7 @@ function sxAdmin(me, b) { const op = String(b.op || '');
   else if (op === 'cancelall') { sxCancelAll(); audit(me.name, 'Stock exchange', 'all waiting orders handed back'); }
   else if (op === 'ban' || op === 'unban') { const id = String(b.id || ''); if (!S.docs['nations/' + id]) return { err: 'Unknown nation.' }; S.config.sxBan = S.config.sxBan || {}; if (op === 'ban') S.config.sxBan[id] = Date.now(); else delete S.config.sxBan[id]; audit(me.name, 'Stock exchange', op === 'ban' ? 'blocked from buying' : 'allowed to buy again', nationName(id)); }
   else if (op === 'liquidate') { const id = String(b.id || ''), W = mkWorld(), n = W.A[id]; if (!n || !n.sx) return { err: 'That nation holds nothing.' }; const x = n.sx; let back = 0; for (const o of x.o || []) { if (o.side === 'buy' || o.side === 'short') back += o.amt + o.fee; else if (o.side !== 'cover') { x.h[o.s] = (x.h[o.s] || 0) + o.u; x.cost[o.s] = (x.cost[o.s] || 0) + (o.cost || 0); } } x.o = []; for (const k of Object.keys(x.sh || {})) { const v_ = Math.floor(sxShortVal(x.sh[k], k)); back += v_; x.real = (x.real || 0) + v_ - x.sh[k].n; } x.sh = {};
-    let worth = 0, cost = 0; for (const k of Object.keys(x.h || {})) { worth += (x.h[k] || 0) * sxBase(k); cost += (x.cost || {})[k] || 0; } worth = Math.floor(worth); x.h = {}; x.cost = {}; x.real = (x.real || 0) + worth - cost; lateGive(W, n, worth + back, 'stocks'); core.touch(W, id); commit(W);
+    let worth = 0, cost = 0; for (const k of Object.keys(x.h || {})) { worth += (x.h[k] || 0) * sxBase(k); cost += (x.cost || {})[k] || 0; } worth = Math.floor(worth); x.h = {}; x.cost = {}; x.dm = {}; x.real = (x.real || 0) + worth - cost; lateGive(W, n, worth + back, 'stocks'); core.touch(W, id); commit(W);
     addNote(id, 'economy', `📈 The administrators sold all your shares at today's price, with no fee: ${WP.moneyS(worth)} is back in your treasury.`); audit(me.name, 'Stock exchange', 'sold out a nation at the current price', `${n.name}: ${WP.moneyS(worth)}`); }
   else return { err: 'Unknown action.' };
   persist(); return { ok: true }; }
@@ -935,7 +936,7 @@ const sxShow = k => sxBase(k) / (S.sx.F[k] || 1);                  // the price 
 const sxShortVal = (q, k) => q ? Math.max(0, 2 * q.n - q.u * sxBase(k)) : 0;
 const sxVal = n => { const x = n && n.sx; if (!x) return 0; let v = 0; for (const k of Object.keys(x.sh || {})) if (SX_ALL.includes(k)) v += sxShortVal(x.sh[k], k); for (const k of Object.keys(x.h || {})) if (SX_ALL.includes(k)) v += (x.h[k] || 0) * sxBase(k); for (const o of x.o || []) v += o.side === 'buy' || o.side === 'short' ? o.amt : o.side === 'cover' ? 0 : (o.u || 0) * sxBase(o.s); return v; };
 // taxes and reforms that take a share of a treasury take the same share of the shares held (so stocks are not a tax shelter)
-function sxSeize(n, amount) { const x = n && n.sx; if (!x || !(amount > 0)) return 0; let v = 0; for (const k of Object.keys(x.h || {})) v += (x.h[k] || 0) * sxBase(k); for (const k of Object.keys(x.sh || {})) v += sxShortVal(x.sh[k], k); if (!(v > 0)) return 0; const f = Math.min(1, amount / v); for (const k of Object.keys(x.h || {})) { x.h[k] *= 1 - f; if (x.cost && x.cost[k]) x.cost[k] *= 1 - f; } for (const k of Object.keys(x.sh || {})) { x.sh[k].u *= 1 - f; x.sh[k].n *= 1 - f; } return v * f; }
+function sxSeize(n, amount) { const x = n && n.sx; if (!x || !(amount > 0)) return 0; let v = 0; for (const k of Object.keys(x.h || {})) v += (x.h[k] || 0) * sxBase(k); for (const k of Object.keys(x.sh || {})) v += sxShortVal(x.sh[k], k); if (!(v > 0)) return 0; const f = Math.min(1, amount / v); for (const k of Object.keys(x.h || {})) { x.h[k] *= 1 - f; if (x.cost && x.cost[k]) x.cost[k] *= 1 - f; if (x.dm && x.dm[k]) x.dm[k] *= 1 - f; } for (const k of Object.keys(x.sh || {})) { x.sh[k].u *= 1 - f; x.sh[k].n *= 1 - f; } return v * f; }
 const sxCap = n => Math.max(SX.capFloor, (n.gdp || 0) * SX.capGdp);
 // what happened in the world since the last step (each kind with how many times, and a random size)
 function sxEvents(W, from, to) { const ev = [], add = (k, c) => { if (c > 0) ev.push([k, c, .5 + rng()]); }, inW = t => t > from && t <= to;
@@ -950,7 +951,7 @@ function sxFill(W, now) { let any = false;
     for (const o of x.o) { if (!(o.t < now) || !SX_ALL.includes(o.s)) { keep.push(o); continue; } const P = sxBase(o.s); x.h = x.h || {}; x.cost = x.cost || {}; let line;
       if (o.side === 'short') { x.sh = x.sh || {}; const q = x.sh[o.s] = x.sh[o.s] || { u: 0, n: 0 }; q.u += o.amt / P; q.n += o.amt; S.sx.fees += o.fee; S.sx.vol += o.amt; x.fee = (x.fee || 0) + o.fee; x.shFee = (x.shFee || 0) + o.fee; line = { t: now, s: o.s, side: 'short', sh: o.amt / P * (S.sx.F[o.s] || 1), px: sxShow(o.s), amt: o.amt + o.fee, fee: o.fee }; }
       else if (o.side === 'cover') { const q = (x.sh || {})[o.s]; if (!q || !(q.u > 0)) continue; const f = Math.min(1, o.f), cu = q.u * f, cn = q.n * f, gross = Math.max(0, 2 * cn - cu * P), fee = Math.min(gross, Math.ceil(cu * P * SX.fee)), net = Math.floor(gross - fee);
-        q.u -= cu; q.n -= cn; if (f >= 1 || !(q.u > 1e-9)) delete x.sh[o.s]; lateGive(W, n, net, 'stocks'); S.sx.fees += fee; S.sx.vol += cu * P; x.fee = (x.fee || 0) + fee; x.real = (x.real || 0) + net - cn;
+        q.u -= cu; q.n -= cn; if (q.dm != null) q.dm = Math.min(q.dm, q.u); if (f >= 1 || !(q.u > 1e-9)) delete x.sh[o.s]; lateGive(W, n, net, 'stocks'); S.sx.fees += fee; S.sx.vol += cu * P; x.fee = (x.fee || 0) + fee; x.real = (x.real || 0) + net - cn;
         line = { t: now, s: o.s, side: 'cover', sh: cu * (S.sx.F[o.s] || 1), px: sxShow(o.s), amt: net, fee, pl: Math.round(net - cn) }; }
       else if (o.side === 'buy') { const units = o.amt / P; x.h[o.s] = (x.h[o.s] || 0) + units; x.cost[o.s] = (x.cost[o.s] || 0) + o.amt + o.fee; S.sx.fees += o.fee; S.sx.vol += o.amt; x.fee = (x.fee || 0) + o.fee; line = { t: now, s: o.s, side: 'buy', sh: units * (S.sx.F[o.s] || 1), px: sxShow(o.s), amt: o.amt + o.fee, fee: o.fee }; }
       else { const gross = Math.floor(o.u * P), fee = Math.ceil(gross * SX.fee), net = Math.max(0, gross - fee); lateGive(W, n, net, 'stocks'); S.sx.fees += fee; S.sx.vol += gross; x.fee = (x.fee || 0) + fee; x.real = (x.real || 0) + net - (o.cost || 0); line = { t: now, s: o.s, side: 'sell', sh: o.u * (S.sx.F[o.s] || 1), px: sxShow(o.s), amt: net, fee, pl: Math.round(net - (o.cost || 0)) }; }
@@ -965,7 +966,7 @@ function sxFill(W, now) { let any = false;
   for (const [u, n] of Object.entries(W.A)) { const x = n.sx; if (!x || !(x.c || []).length || (n.wgz || 0) > now) continue; const keep = []; let ch = false;
     for (const c of x.c) { if (!SX_ALL.includes(c.s)) { ch = true; continue; } const have = (x.h || {})[c.s] || 0; if (!(have > 1e-9)) { ch = true; continue; } const P = sxBase(c.s); if (!(c.t < now) || !(c.dir === 'up' ? P >= c.pb : P <= c.pb)) { keep.push(c); continue; }
       const su = Math.min(c.u, have), all = su >= have * .9999, cost = (x.cost[c.s] || 0) * (all ? 1 : su / have), gross = Math.floor(su * P), fee = Math.ceil(gross * SX.fee), net = Math.max(0, gross - fee);
-      if (all) { delete x.h[c.s]; delete x.cost[c.s]; } else { x.h[c.s] = have - su; x.cost[c.s] = (x.cost[c.s] || 0) - cost; }
+      if (all) { delete x.h[c.s]; delete x.cost[c.s]; } else { x.h[c.s] = have - su; x.cost[c.s] = (x.cost[c.s] || 0) - cost; } if (x.dm && x.dm[c.s] != null) x.dm[c.s] = Math.min(x.dm[c.s], x.h[c.s] || 0);
       lateGive(W, n, net, 'stocks'); S.sx.fees += fee; S.sx.vol += gross; x.fee = (x.fee || 0) + fee; x.real = (x.real || 0) + net - cost;
       const line = { t: now, s: c.s, side: 'sell', sh: su * (S.sx.F[c.s] || 1), px: sxShow(c.s), amt: net, fee, pl: Math.round(net - cost), why: c.dir === 'up' ? 'tp' : 'sl' };
       x.done = [line, ...(x.done || [])].slice(0, 12); ch = true; any = true; S.sx.tape = [{ t: now, u, name: n.name, s: c.s, side: 'sell', amt: Math.round(net), px: Math.round(line.px * 100) / 100, pl: line.pl }, ...(S.sx.tape || [])].slice(0, 150);
@@ -979,14 +980,29 @@ function sxFill(W, now) { let any = false;
 // is drawn on the server with crypto randomness, lasts a set time, and each offer on it can be taken once, so nobody can reroll or predict a rate.
 // Money in a bond is out of the treasury: it can't be stolen, looted in a war or taxed. Cashing out early returns the money minus a penalty,
 // without interest. A bribe to the banker may raise the rate, or be caught: the bribe is lost but the bond goes ahead at the normal rate.
-const TB_DEF = { supAmt: 5e8, supR: .12, supH: 168, supPer: 20, supMax: 5, on: true, capF: 1, floor: 2.5e7, min: 1e6, maxN: 5, rateX: 1, bribeCost: .03, bribeP: .6, bribeX: 1.5, penalty: .05, sheetMin: 15 };
+const TB_DEF = { supAmt: 5e8, supR: .5, supH: 168, supPer: 20, supMax: 5, on: true, capF: 1, floor: 2.5e7, min: 1e6, maxN: 5, rateX: 1, bribeCost: .03, bribeP: .6, bribeX: 1.5, penalty: .05, sheetMin: 15 };
 const TB_DEF_S = { on: true, capF: 1, floor: 2.5e6, min: 1e5, maxN: 5, rateX: 1, bribeCost: .03, bribeP: .6, bribeX: 1.5, penalty: .05, sheetMin: 15 };
 const TB_TERMS = [{ k: '3m', n: '3 months', h: 12, hS: 3, r: [.004, .009], fee: .003 }, { k: '6m', n: '6 months', h: 24, hS: 6, r: [.01, .02], fee: .005 }, { k: '1y', n: '1 year', h: 48, hS: 12, r: [.022, .044], fee: .008 }, { k: '5y', n: '5 years', h: 168, hS: 48, r: [.09, .16], fee: .02 }];
 const TB_BANKS = [['Ironvault Bank', '🏦', '#8fa3b8', 'Built like a fortress'], ['Crown & Anchor Savings', '⚓', '#4c9aff', 'Steady since the old empire'], ['Northwind Federal', '🧭', '#5ec8f2', 'Your money, our compass'], ['Sable Reserve', '🦡', '#b48cff', 'Quiet money grows'], ['Atlas Mutual', '🌐', '#3ecf8e', 'We carry the weight'], ['Silverleaf Bank', '🍃', '#a3e635', 'Green on every statement'], ['Harbor Light Savings', '🗼', '#ffb36b', 'A safe port in any storm'], ['Obsidian Trust', '🖤', '#9e9e9e', 'Discreet. Very discreet.'], ['Summit Capital', '🏔', '#80deea', 'Higher, always higher'], ['Redwood Union', '🌲', '#f0635a', 'Roots that run deep'], ['Lantern Bank', '🏮', '#ffd54f', 'Lighting your way to wealth'], ['Equinox Reserve', '🌗', '#c792ea', 'Balanced in every season'], ['Cobalt Credit Union', '💠', '#7e8cff', 'Owned by its members'], ['Marigold Savings', '🌼', '#ffca28', 'Little blooms, big gardens'], ['Gryphon Royal Bank', '🦅', '#d4a373', 'By royal charter'], ['Tidewater Bank', '🌊', '#4dd0a1', 'Rising with the tide']];
+// BANK PERKS: most banks come with one perk, so the highest rate is not always the best deal. rx scales the bank's rates for that perk.
+const TB_PERKS = {
+  free: { ic: '🔓', n: 'Free early exit', d: 'Cash out with no penalty once a quarter of the term has passed.', rx: .7 },
+  insure: { ic: '🛡', n: 'War insurance', d: 'If your nation falls to another player or the AI once a quarter of the term has passed, the bond pays out double.', rx: .85 },
+  bonus: { ic: '🎁', n: 'Signing bonus', d: '1% of your deposit paid to you straight away.', rx: .8 },
+  xp: { ic: '⭐', n: 'XP bonus', d: 'Experience when the bond matures: more for longer terms and bigger deposits (full XP from a quarter of your bond limit).', rx: .9 },
+  gamble: { ic: '🎲', n: 'Gamble bank', d: 'The rate is a surprise anywhere in the range, revealed when the bond matures.', rx: 1 },
+  shady: { ic: '💀', n: 'Shady bank', d: 'Double the rate, but a 15% chance the bank collapses and returns only 80% of your money.', rx: 2 },
+  bribe: { ic: '🤝', n: 'Bribe-friendly', d: 'Bribes always work here, but cost double.', rx: 1 },
+  lucky: { ic: '🎰', n: 'Lucky draw', d: 'A 3% chance the bond pays ten times its interest.', rx: .75 },
+  market: { ic: '📈', n: 'Market-linked', d: 'Pays its rate plus the World Powers Index\'s move over the term, up to 10% either way.', rx: .8 },
+  audit: { ic: '🕵', n: 'Audit risk', d: 'A 20% chance auditors freeze the bond for half its term again, but it then pays 30% more interest.', rx: 1.15 }
+};
+const TB_XP = { '3m': 25, '6m': 50, '1y': 100, '5y': 250 };
 const TB_STAT0 = () => ({ n: 0, amt: 0, paid: 0, fees: 0, bribes: 0, caught: 0, early: 0, pen: 0 });
 S.tb = S.tb && typeof S.tb === 'object' ? S.tb : {}; S.tb.sheets = S.tb.sheets || {}; S.tb.stats = S.tb.stats || TB_STAT0(); S.tb.statsS = S.tb.statsS || TB_STAT0();
 // bonds belong to the player's ACCOUNT, not the nation: they survive a restart or a fallen nation, and pay into whatever nation the player has when they mature
 S.tb.acc = S.tb.acc || {}; S.tb.sacc = S.tb.sacc || {};
+if (S.config.tb && S.config.tb.supR === .12) S.config.tb.supR = .5; // one-time: supporter bonds now pay 50% (an old saved 12% is raised)
 const tbMode = () => (S.fresh ? 'season' : 'main');
 const tbAcc = m => (m === 'season' ? S.tb.sacc : S.tb.acc);
 const tbStats = m => (m === 'season' ? S.tb.statsS : S.tb.stats);
@@ -999,7 +1015,7 @@ const tbTermDef = (m, T) => m === 'season' ? { h: T.hS, r: T.r.map(x => x * T.hS
 const tbTerms = (m = 'main') => { const o = tbSrc(m).terms || {}; return TB_TERMS.map(T => { const d = tbTermDef(m, T), x = o[T.k] || {}; return { k: T.k, n: T.n, h: x.h > 0 ? x.h : d.h, r: [x.r0 >= 0 ? x.r0 : d.r[0], x.r1 >= 0 ? x.r1 : d.r[1]], fee: x.fee >= 0 ? x.fee : d.fee }; }); };
 // a season bond must be paid before the season ends (5 minutes to spare)
 const tbLate = (m, T, now) => m === 'season' && tbSeasonEnd() > 0 && now + T.h * HOUR > tbSeasonEnd() - 5 * 60e3;
-// SUPPORTER BONDS: every $20 in a verified donation sets up a locked bond ($500M at 12% for 7 days by default) on the donor's main-game account.
+// SUPPORTER BONDS: every $20 in a verified donation sets up a locked bond ($500M at 50% for 7 days by default) on the donor's main-game account.
 // The rate is fixed (no luck, no bribe), it can't be cashed out early, and it pays into the donor's real nation. Refunded or charged-back donations lose the bonds not yet paid.
 function tbSupGrant(uid, txn, usd) { const c = tbCfg('main'), k = Math.min(c.supMax, Math.floor((+usd || 0) / c.supPer)); if (!(k > 0) || !(c.supAmt > 0)) return; const now = Date.now(), list = tbOf(uid, 'main');
   if (list.some(b => b.txn === txn)) return; for (let i = 0; i < k; i++) list.push({ id: crypto.randomBytes(5).toString('hex'), bank: 'World Powers Treasury', ic: '💛', col: '#f0c674', term: 'sup', tn: `supporter bond (${c.supH >= 24 ? c.supH / 24 + ' days' : c.supH + ' hours'})`, amt: c.supAmt, r: c.supR, fee: 0, t: now, end: now + c.supH * HOUR, sup: 1, lock: 1, txn });
@@ -1013,15 +1029,16 @@ const tbCap = (n, m) => { const c = tbCfg(m); return Math.max(c.floor, (n.gdp ||
 const tbHeld = (uid, m) => (tbAcc(m)[uid] || []).reduce((t, b) => t + (b.sup ? 0 : (b.amt || 0)), 0); /* supporter bonds don't use up the limit */
 function tbSheet(uid, m) { const c = tbCfg(m), now = Date.now(); let sh = S.tb.sheets[uid]; if (sh && sh.m === m && now < sh.exp) return sh;
   const pool = TB_BANKS.map((b, i) => i); for (let i = pool.length - 1; i > 0; i--) { const j = crypto.randomInt(0, i + 1); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-  const banks = pool.slice(0, 4).map(bi => { const B = TB_BANKS[bi], f = tbRnd(), terms = {}; /* a bank that charges more tends to pay more, but not always */
-    for (const T of tbTerms(m)) { const r = (T.r[0] + (T.r[1] - T.r[0]) * Math.min(1, tbRnd() * .7 + f * .45)) * c.rateX, fee = T.fee * Math.max(0, f * 1.1 - .1 + (tbRnd() - .5) * .2); terms[T.k] = { r: Math.round(r * 1e5) / 1e5, fee: Math.round(Math.max(0, fee) * 1e5) / 1e5 }; }
-    return { id: crypto.randomBytes(4).toString('hex'), b: bi, name: B[0], ic: B[1], col: B[2], tag: B[3], terms, used: {} }; });
+  const pk = Object.keys(TB_PERKS); for (let i = pk.length - 1; i > 0; i--) { const j = crypto.randomInt(0, i + 1); [pk[i], pk[j]] = [pk[j], pk[i]]; } let pi = 0;
+  const plainAt = crypto.randomInt(0, 4); const banks = pool.slice(0, 4).map((bi, bix) => { const B = TB_BANKS[bi], f = tbRnd(), terms = {}, perk = bix !== plainAt && tbRnd() < .85 ? pk[pi++] : null, rx = perk ? TB_PERKS[perk].rx : 1; /* a bank that charges more tends to pay more, but not always */
+    for (const T of tbTerms(m)) { const r = (perk === 'gamble' ? T.r[1] * 2 : (T.r[0] + (T.r[1] - T.r[0]) * Math.min(1, tbRnd() * .7 + f * .45)) * rx) * c.rateX, fee = T.fee * Math.max(0, f * 1.1 - .1 + (tbRnd() - .5) * .2); terms[T.k] = { r: Math.round(r * 1e5) / 1e5, fee: Math.round(Math.max(0, fee) * 1e5) / 1e5 }; }
+    return { id: crypto.randomBytes(4).toString('hex'), b: bi, name: B[0], ic: B[1], col: B[2], tag: B[3], terms, used: {}, perk }; });
   sh = S.tb.sheets[uid] = { m, t: now, exp: now + c.sheetMin * 60e3, banks }; return sh; }
 function tbView(uid) { const m = tbMode(), c = tbCfg(m), n = S.docs['nations/' + uid], sh = tbSheet(uid, m), now = Date.now(), list = tbAcc(m)[uid] || [];
   const extra = m === 'season' ? (S.tb.acc[uid] || []).filter(b => b.sup).map(b => ({ ...b, real: 1 })) : []; /* a donor's supporter bonds wait for the real nation */
-  return { on: c.on, mode: m, season: m === 'season', seasonEnd: tbSeasonEnd(), why: !c.on ? (m === 'season' ? 'The season banks are closed by the administrators right now.' : 'The banks are closed by the administrators right now.') : lateOff() || '',
-    terms: tbTerms(m).map(T => ({ k: T.k, n: T.n, h: T.h, late: tbLate(m, T, now) })), sheet: { exp: sh.exp, banks: sh.banks.map(b => ({ id: b.id, name: b.name, ic: b.ic, col: b.col, tag: b.tag, terms: b.terms, used: b.used })) },
-    min: c.min, maxN: c.maxN, penalty: c.penalty, bribe: { cost: c.bribeCost, p: c.bribeP, x: c.bribeX }, cap: n ? Math.round(tbCap(n, m)) : 0, held: Math.round(tbHeld(uid, m)), bonds: [...list, ...extra], now }; }
+  const hideR = b => b.hide ? (({ r, ...x }) => x)(b) : b; return { on: c.on, mode: m, season: m === 'season', seasonEnd: tbSeasonEnd(), why: !c.on ? (m === 'season' ? 'The season banks are closed by the administrators right now.' : 'The banks are closed by the administrators right now.') : lateOff() || '',
+    terms: tbTerms(m).map(T => ({ k: T.k, n: T.n, h: T.h, late: tbLate(m, T, now) })), sheet: { exp: sh.exp, banks: sh.banks.map(b => ({ id: b.id, name: b.name, ic: b.ic, col: b.col, tag: b.tag, terms: b.terms, used: b.used, perk: b.perk || null })) }, perks: TB_PERKS,
+    min: c.min, maxN: c.maxN, penalty: c.penalty, bribe: { cost: c.bribeCost, p: c.bribeP, x: c.bribeX }, cap: n ? Math.round(tbCap(n, m)) : 0, held: Math.round(tbHeld(uid, m)), bonds: [...list, ...extra].map(hideR), now }; }
 function tbAct(me, b) { const m = tbMode(), c = tbCfg(m), st = tbStats(m), op = String(b.op || ''); const off = lateOff(); if (off) return { err: off }; if (finaleLock()) return { err: 'Not during the season finale.' }; if (chaosOn()) return { err: 'The banks are closed during Chaos world.' };
   const W = mkWorld(), n = W.A[me.id]; if (!n || n.ai) return { err: 'Found a nation first.' }; const mine = tbOf(me.id, m), now = Date.now(); let msg, extra = {};
   if (op === 'buy') { if (!c.on) return { err: 'The banks are closed right now.' }; const sh = S.tb.sheets[me.id]; if (!sh || sh.m !== m || now >= sh.exp) return { err: 'Those offers have expired. Here are fresh ones.', fresh: 1 };
@@ -1030,14 +1047,16 @@ function tbAct(me, b) { const m = tbMode(), c = tbCfg(m), st = tbStats(m), op = 
     if (mine.filter(x => !x.sup).length >= c.maxN) return { err: `You can hold ${c.maxN} bonds at once. Wait for one to mature, or cash one out.` };
     const amt = Math.floor(Number(b.amt)), min = c.min; if (!Number.isFinite(amt) || amt < min) return { err: `The smallest bond is ${WP.moneyS(min)}.` }; if (amt > 1e15) return { err: 'That is too much for one bond.' };
     const cap = tbCap(n, m), held = tbHeld(me.id, m); if (held + amt > cap) return { err: `You can keep up to ${WP.moneyS(cap)} in bonds (${Math.round(c.capF * 100)}% of your GDP). You have ${WP.moneyS(held)} in bonds, so you can add ${WP.moneyS(Math.max(0, cap - held))}.` };
-    const O = bk.terms[T.k], fee = Math.ceil(amt * O.fee), bribe = b.bribe ? Math.ceil(amt * c.bribeCost) : 0, total = amt + fee + bribe; if (!((n.cash || 0) >= total)) return { err: `You need ${WP.moneyS(total)} for that (${WP.moneyS(amt)}${fee ? ` + ${WP.moneyS(fee)} fee` : ''}${bribe ? ` + ${WP.moneyS(bribe)} bribe` : ''}).` };
-    let r = O.r, br = null; if (bribe) { br = tbRnd() < c.bribeP ? 'ok' : 'caught'; if (br === 'ok') r = Math.round(r * c.bribeX * 1e5) / 1e5; st.bribes += bribe; if (br === 'caught') st.caught++; }
-    latePay(W, n, total, 'bonds'); bk.used[T.k] = 1; const H_ = T.h, bond = { id: crypto.randomBytes(5).toString('hex'), bank: bk.name, ic: bk.ic, col: bk.col, term: T.k, tn: T.n, amt, r, fee, bribe, br, t: now, end: now + H_ * HOUR, ...(m === 'season' ? { season: 1 } : {}) };
+    const O = bk.terms[T.k], pk = bk.perk || null, fee = Math.ceil(amt * O.fee), bribe = b.bribe ? Math.ceil(amt * c.bribeCost * (pk === 'bribe' ? 2 : 1)) : 0, total = amt + fee + bribe; if (!((n.cash || 0) >= total)) return { err: `You need ${WP.moneyS(total)} for that (${WP.moneyS(amt)}${fee ? ` + ${WP.moneyS(fee)} fee` : ''}${bribe ? ` + ${WP.moneyS(bribe)} bribe` : ''}).` };
+    let r = pk === 'gamble' ? Math.round(tbRnd() * O.r * 1e5) / 1e5 : O.r, br = null; if (bribe) { br = pk === 'bribe' || tbRnd() < c.bribeP ? 'ok' : 'caught'; if (br === 'ok') r = Math.round(r * c.bribeX * 1e5) / 1e5; st.bribes += bribe; if (br === 'caught') st.caught++; }
+    latePay(W, n, total, 'bonds'); bk.used[T.k] = 1; const H_ = T.h, bond = { id: crypto.randomBytes(5).toString('hex'), bank: bk.name, ic: bk.ic, col: bk.col, term: T.k, tn: T.n, amt, r, fee, bribe, br, t: now, end: now + H_ * HOUR, ...(m === 'season' ? { season: 1 } : {}), ...(pk ? { perk: pk } : {}) };
+    if (pk === 'gamble') { bond.gmax = O.r * (br === 'ok' ? c.bribeX : 1); bond.hide = 1; } if (pk === 'market') bond.mk0 = sxBase(SX.idx.k); if (pk === 'xp') bond.xp = Math.max(1, Math.round((TB_XP[T.k] || 25) * Math.min(1, amt / (cap * .25))));
+    if (pk === 'bonus') { bond.bonus = Math.floor(amt * .01); lateGive(W, n, bond.bonus, 'bonds'); }
     mine.push(bond); st.n++; st.amt += amt; st.fees += fee; core.touch(W, me.id); commit(W);
-    msg = `Bond bought: ${WP.moneyS(amt)} at ${bk.name} for ${T.n}. You get back ${WP.moneyS(Math.floor(amt * (1 + r)))} in ${H_ >= 24 ? +(H_ / 24).toFixed(1) + ' day' + (H_ > 24 ? 's' : '') : +H_.toFixed(2) + ' hours'}.`; extra = { bond, br }; }
+    msg = `Bond bought: ${WP.moneyS(amt)} at ${bk.name} for ${T.n}. ${pk === 'gamble' ? 'Your rate is a surprise until it matures' : pk === 'market' ? 'It pays its rate plus the index\'s move' : `You get back ${WP.moneyS(Math.floor(amt * (1 + r)))}`}${pk === 'bonus' ? ` (and ${WP.moneyS(bond.bonus)} signing bonus now)` : ''} in ${H_ >= 24 ? +(H_ / 24).toFixed(1) + ' day' + (H_ > 24 ? 's' : '') : +H_.toFixed(2) + ' hours'}.`; extra = { bond: bond.hide ? (({ r, ...x }) => x)(bond) : bond, br }; }
   else if (op === 'cash') { const i = mine.findIndex(x => x.id === String(b.id)); if (i < 0) return { err: (S.tb.acc[me.id] || []).some(x => x.id === String(b.id) && x.lock) ? 'A supporter bond is locked until it matures. It pays out in full, with its interest, at the end.' : 'That bond has already been paid out.' }; if (mine[i].lock) return { err: 'A supporter bond is locked until it matures. It pays out in full, with its interest, at the end.' };
-    const B = mine[i], back = Math.floor(B.amt * (1 - c.penalty)); mine.splice(i, 1); lateGive(W, n, back, 'bonds'); st.early++; st.pen += B.amt - back; core.touch(W, me.id); commit(W);
-    msg = `Cashed out early: ${WP.moneyS(back)} is back in your treasury (a ${Math.round(c.penalty * 100)}% early-withdrawal penalty, no interest).`; }
+    const B = mine[i], freeX = B.perk === 'free' && now - B.t >= (B.end - B.t) / 4, back = Math.floor(B.amt * (1 - (freeX ? 0 : c.penalty))); mine.splice(i, 1); lateGive(W, n, back, 'bonds'); st.early++; st.pen += B.amt - back; core.touch(W, me.id); commit(W);
+    msg = freeX ? `Cashed out: ${WP.moneyS(back)} is back in your treasury, with no penalty (free early exit).` : `Cashed out early: ${WP.moneyS(back)} is back in your treasury (a ${Math.round(c.penalty * 100)}% early-withdrawal penalty, no interest).`; }
   else if (op === 'sheet') { /* nothing to do: the view below hands back the current sheet (a new one only once the old one expires) */ }
   else return { err: 'Unknown action.' };
   persist(); return { ok: true, msg, ...extra, tb: tbView(me.id) }; }
@@ -1045,7 +1064,18 @@ function tbAct(me, b) { const m = tbMode(), c = tbCfg(m), st = tbStats(m), op = 
 // season bonds pay into the season nation.
 function tbRun(W) { if (chaosOn()) return; const now = Date.now(), m = tbMode(), A = tbAcc(m), st = tbStats(m); let any = false;
   for (const [u, list] of Object.entries(A)) { if (!list || !list.length) { delete A[u]; continue; } const n = W.A[u]; if (!n || n.ai) continue; /* no nation right now: the money waits */ const due = list.filter(b => b.end <= now); if (!due.length) continue; A[u] = list.filter(b => b.end > now);
-    for (const B of due) { const pay = Math.floor(B.amt * (1 + (B.r || 0))); lateGive(W, n, pay, 'bonds'); st.paid += pay - B.amt; addNote(u, 'economy', B.adm === 'refund' ? `🏦 The administrators returned the ${WP.moneyS(pay)} in your ${B.tn} bond at ${B.bank}, without interest.` : `🏦 ${B.adm === 'pay' ? 'The administrators paid out your' : 'Your'} ${B.tn} bond at ${B.bank}${B.adm === 'pay' ? ' early, in full' : ' matured'}: ${WP.moneyS(pay)} is in your treasury (${WP.moneyS(B.amt)} plus ${WP.moneyS(pay - B.amt)} interest).`); }
+    for (const B of due) {
+      /* audit risk: one chance that auditors hold the bond for half its term again, for 30% more interest */
+      if (B.perk === 'audit' && !B.audited && !B.adm && tbRnd() < .2) { B.audited = 1; B.end = now + Math.max(60e3, (B.end - B.t) / 2); B.r = Math.round((B.r || 0) * 1.3 * 1e5) / 1e5; A[u].push(B); addNote(u, 'economy', `🕵 Auditors froze your ${B.tn} bond at ${B.bank} for a while longer. When it's released it pays 30% more interest (${(B.r * 100).toFixed(2)}%).`); continue; }
+      let r = B.r || 0, extra = '';
+      if (!B.adm) { if (B.perk === 'market' && B.mk0 > 0) { const ch = Math.max(-.1, Math.min(.1, sxBase(SX.idx.k) / B.mk0 - 1)); r = r + ch; extra = ` The index ${ch >= 0 ? 'gained' : 'lost'} ${(Math.abs(ch) * 100).toFixed(1)}% over the term.`; }
+        if (B.perk === 'lucky' && tbRnd() < .03) { r *= 10; extra = ' 🎰 LUCKY DRAW: ten times the interest!'; }
+        if (B.perk === 'shady' && tbRnd() < .15) { r = -.2; extra = ' 💀 The bank collapsed: only 80% of your money came back.'; }
+        if (B.perk === 'gamble') extra = ` 🎲 Your surprise rate was ${(r * 100).toFixed(2)}%.`;
+        if (B.xp) { try { core.gainXP(W, u, B.xp); extra += ` ⭐ +${B.xp} XP.`; } catch (e) {} } }
+      const pay = Math.max(0, Math.floor(B.amt * (1 + r))); lateGive(W, n, pay, 'bonds'); st.paid += pay - B.amt;
+      if (extra || B.adm === 'ins') { addNote(u, 'economy', B.adm === 'ins' ? `🛡 War insurance: your ${B.tn} bond at ${B.bank} paid out double, ${WP.moneyS(pay)}, after your nation fell.` : `🏦 Your ${B.tn} bond at ${B.bank} matured: ${WP.moneyS(pay)} is in your treasury.${extra}`); continue; }
+      addNote(u, 'economy', B.adm === 'refund' ? `🏦 The administrators returned the ${WP.moneyS(pay)} in your ${B.tn} bond at ${B.bank}, without interest.` : `🏦 ${B.adm === 'pay' ? 'The administrators paid out your' : 'Your'} ${B.tn} bond at ${B.bank}${B.adm === 'pay' ? ' early, in full' : ' matured'}: ${WP.moneyS(pay)} is in your treasury (${WP.moneyS(B.amt)} plus ${WP.moneyS(pay - B.amt)} interest).`); }
     core.touch(W, u); any = true; }
   for (const k of Object.keys(S.tb.sheets)) if (now > S.tb.sheets[k].exp + 6 * HOUR) delete S.tb.sheets[k];
   return any; }
@@ -1122,7 +1152,7 @@ function sxOrder(me, b) { const off = lateOff(); if (off) return { err: off }; i
       const cap = sxCap(n), have = sxVal(n); if (have + amt > cap) return { err: `A nation can hold shares worth up to ${Math.round(SX.capGdp * 100)}% of its GDP (${WP.moneyS(cap)} for you). You hold ${WP.moneyS(have)}, so you can buy ${WP.moneyS(Math.max(0, cap - have))} more.` };
       const fee = Math.ceil(amt * SX.fee); latePay(W, n, amt, 'stocks'); x.o.push({ id: crypto.randomBytes(5).toString('hex'), s, side: 'buy', amt: amt - fee, fee, t: now }); msg = `Order placed: ${WP.moneyS(amt)} of ${s}. It fills at the next price.`; }
     else { const have = x.h[s] || 0; if (!(have > 0)) return { err: 'You hold no shares of that.' }; let f = Number(b.pct); if (!Number.isFinite(f) || !(f > 0)) return { err: 'Choose how much to sell.' }; f = Math.min(1, f); if (f > .995) f = 1; const u = have * f, worth = u * sxBase(s);
-      if (f < 1 && worth < SX.min) return { err: `The smallest order is ${WP.moneyS(SX.min)}. Sell everything, or a bigger part.` }; const cost = (x.cost[s] || 0) * f; x.h[s] = have - u; x.cost[s] = (x.cost[s] || 0) - cost; if (f === 1) { delete x.h[s]; delete x.cost[s]; }
+      if (f < 1 && worth < SX.min) return { err: `The smallest order is ${WP.moneyS(SX.min)}. Sell everything, or a bigger part.` }; const cost = (x.cost[s] || 0) * f; x.h[s] = have - u; x.cost[s] = (x.cost[s] || 0) - cost; if (f === 1) { delete x.h[s]; delete x.cost[s]; } if (x.dm && x.dm[s] != null) x.dm[s] = Math.min(x.dm[s], x.h[s] || 0);
       x.o.push({ id: crypto.randomBytes(5).toString('hex'), s, side: 'sell', u, cost, t: now }); msg = `Order placed: sell ${f === 1 ? 'all' : Math.round(f * 100) + '%'} of your ${s}. It fills at the next price.`; }
     x.rl.push(now); }
   else if (op === 'short' || op === 'cover') { const s = String(b.s || ''); if (!SX_ALL.includes(s)) return { err: 'Unknown company.' }; x.sh = x.sh || {};
