@@ -937,7 +937,8 @@ const sxCap = n => Math.max(SX.capFloor, (n.gdp || 0) * SX.capGdp);
 function sxEvents(W, from, to) { const ev = [], add = (k, c) => { if (c > 0) ev.push([k, c, .5 + rng()]); }, inW = t => t > from && t <= to;
   try { let wars = 0, peace = 0; const seen = new Set(); for (const [u, n] of Object.entries(W.A)) for (const [v, r] of Object.entries(n.rel || {})) { const key = u < v ? u + '|' + v : v + '|' + u; if (inW(r.war || 0) && !seen.has('w' + key)) { seen.add('w' + key); wars++; } if (inW(r.peace || 0) && !seen.has('p' + key)) { seen.add('p' + key); peace++; } } add('war', wars); add('peace', peace); } catch (e) {}
   try { add('strike', (S.strikeLog || []).filter(x => inW(x.t)).length); add('nuke', (S.nukes || []).filter(x => inW(x.t)).length); add('dis', (S.dis || []).filter(x => inW(x.t)).length); } catch (e) {}
-  try { if (S.crisis && inW(S.crisis.start || 0)) add('crisis', 1); if (S.games && inW(S.games.start || 0)) add('games', 1); add('space', ((S.late && S.late.hof) || []).filter(x => x.kind === 'space' && inW(x.t)).length); } catch (e) {}
+  try { add('ntest', (S.ntests || []).filter(x => !x.missed && inW(x.fired || 0)).length); } catch (e) {}
+  try { if (S.crisis && inW(S.crisis.start || 0)) add(S.crisis.key === 'boss' ? 'boss' : 'crisis', 1); if (S.games && inW(S.games.start || 0)) add('games', 1); add('space', ((S.late && S.late.hof) || []).filter(x => x.kind === 'space' && inW(x.t)).length); } catch (e) {}
   try { const M = S.mkt, X = S.sx; if (M && M.on && M.stock && M.ref) { const cur = {}; for (const [r, kk] of [['oil', 'oil'], ['steel', 'steel'], ['food', 'food']]) { const f = M.ref[r] > 0 ? (M.stock[r] || 0) / M.ref[r] : null; if (f == null) continue; cur[r] = f; const was = X.mk && X.mk[r]; if (was > 0) { const ch = f / was; if (ch < .96) add(kk + 'Up', 1); else if (ch > 1.04) add(kk + 'Dn', 1); else cur[r] = was; } } X.mk = { ...(X.mk || {}), ...cur }; } } catch (e) {}
   return ev; }
 function sxFill(W, now) { let any = false;
@@ -967,6 +968,28 @@ function sxFill(W, now) { let any = false;
       addNote(u, 'economy', `📈 ${c.dir === 'up' ? 'Take-profit' : 'Stop-loss'} order filled: sold ${c.s} at $${line.px.toFixed(2)} for ${WP.moneyS(net)} (${line.pl >= 0 ? 'a gain of ' : 'a loss of '}${WP.moneyS(Math.abs(line.pl))}).`); }
     if (ch) { x.c = keep; core.touch(W, u); } }
   return any; }
+// DIVIDENDS: every payout period, shares held for the whole period earn a share of their price (see WP.SX.div). Yields follow the world.
+const sxDivH = () => (S.fresh ? SX.div.hS : SX.div.h);
+function sxDivRates(W) { const D = SX.div, mk = S.sx.mk || {}, cl = v => Math.max(D.lo, Math.min(D.hi, v)), scarce = r => cl(1 + (.8 - (mk[r] > 0 ? Math.min(1.5, mk[r]) : .8)) * 1.2);
+  let wars = 0; try { const seen = new Set(); for (const u of Object.keys(W.A)) for (const v of core.wars(W, u)) { const k_ = u < v ? u + '|' + v : v + '|' + u; if (!seen.has(k_)) { seen.add(k_); wars++; } } } catch (e) {}
+  const space = (((S.late && S.late.hof) || []).filter(x => x.kind === 'space' && Date.now() - (x.t || 0) < 864e5)).length, gamesOn = !!(S.games && Date.now() < (S.games.end || 0));
+  const f = { MOIL: scarce('oil'), TITN: scarce('steel'), HRVS: scarce('food'), AEGS: cl(.6 + .15 * wars), NOVA: cl(1 + (gamesOn ? .4 : 0) + .25 * space) };
+  const why = { MOIL: mk.oil > 0 ? (mk.oil < .65 ? 'oil is scarce' : mk.oil > 1 ? 'oil is plentiful' : 'oil supply is normal') : '', TITN: mk.steel > 0 ? (mk.steel < .65 ? 'steel is scarce' : mk.steel > 1 ? 'steel is plentiful' : 'steel supply is normal') : '', HRVS: mk.food > 0 ? (mk.food < .65 ? 'food is scarce' : mk.food > 1 ? 'food is plentiful' : 'food supply is normal') : '', AEGS: wars ? `${wars} war${wars > 1 ? 's' : ''} going on` : 'the world is at peace', NOVA: gamesOn ? 'the World Games are on' : space ? 'a space milestone today' : '' };
+  const x = S.fresh ? D.seasonX : 1, day = {}; for (const k of SXK) day[k] = D.day[k] * f[k] * x; day[SX.idx.k] = SXK.reduce((t, k) => t + day[k], 0) / SXK.length;
+  const per = {}; for (const k of SX_ALL) per[k] = day[k] * sxDivH() / 24; return { day, per, why, everyH: sxDivH() }; }
+let sxRC = null;
+function sxDiv(W) { try { sxRC = sxDivRates(W); } catch (e) {} const X = S.sx, now = Date.now(), H_ = sxDivH() * HOUR; if (!X.divNext || X.divNext > now + H_) X.divNext = now + H_; if (now < X.divNext) return; X.divNext = now + H_;
+  if (!sxOn() || chaosOn() || (S.fresh && S.fresh.wait)) return; const R_ = sxDivRates(W); let tot = 0;
+  for (const [u, n] of Object.entries(W.A)) { const x = n.sx; if (!x || n.ai) continue; x.dm = x.dm || {}; let got = 0, owe = 0; const parts = [];
+    for (const k of Object.keys(x.h || {})) { if (!SX_ALL.includes(k)) continue; const el = Math.min(x.dm[k] || 0, x.h[k] || 0), amt = Math.floor(el * sxBase(k) * R_.per[k]); if (amt > 0) { got += amt; parts.push(`${k} ${WP.moneyS(amt)}`); } }
+    for (const k of Object.keys(x.sh || {})) { const q = x.sh[k]; if (!q || !SX_ALL.includes(k)) continue; const el = Math.min(q.dm || 0, q.u || 0); owe += Math.floor(el * sxBase(k) * R_.per[k]); q.dm = q.u; }
+    const dm = {}; for (const k of Object.keys(x.h || {})) if (x.h[k] > 0) dm[k] = x.h[k]; x.dm = dm;
+    if (got > 0) { lateGive(W, n, got, 'stocks'); x.divT = (x.divT || 0) + got; x.divL = { t: now, amt: got }; tot += got; }
+    let pay = 0; if (owe > 0) { pay = Math.min(owe, Math.max(0, Math.floor(n.cash || 0))); if (pay > 0) { latePay(W, n, pay, 'stocks'); x.divOwe = (x.divOwe || 0) + pay; } }
+    if (got > 0 || pay > 0) { core.touch(W, u); addNote(u, 'economy', `💰 Dividends: ${got > 0 ? `${WP.moneyS(got)} from your shares (${parts.join(', ')})` : ''}${got > 0 && pay > 0 ? '. ' : ''}${pay > 0 ? `Your shorts paid ${WP.moneyS(pay)} in dividends on the shares they owe` : ''}.`); } }
+  X.divPaid = (X.divPaid || 0) + tot; X.divLast = { t: now, amt: tot }; persist(); }
+// one-time: shares and shorts already held when dividends began count as held for the first payout
+if (!S.migSxDiv) { S.migSxDiv = 1; for (const d of Object.values(S.docs)) { const x = d && d.sx; if (!x) continue; x.dm = {}; for (const k of Object.keys(x.h || {})) if (x.h[k] > 0) x.dm[k] = x.h[k]; for (const q of Object.values(x.sh || {})) if (q) q.dm = q.u; } }
 // the world loop notes what happened in the world; the next price step uses it
 let sxEvQ = [];
 function sxGather(W) { const now = Date.now(), X = S.sx; if (chaosOn()) { X.last = now; return; } /* Chaos world is a separate pretend world: its wars, strikes and nukes are not news for the exchange */ const ev = sxEvents(W, X.last || now - 30e3, now); X.last = now; if (ev.length) sxEvQ.push(...ev); }
@@ -978,7 +1001,7 @@ function sxFast() { if (SHUTTING) return; const now = Date.now(), X = S.sx, ev =
   X.log.push({ t: now, n: X.n, p, h: X.chain }); if (X.log.length > SX_LIVE + 60) X.log = X.log.slice(-SX_LIVE);
   const b5 = Math.floor(now / SX_TICK); if (!X.m5.length || Math.floor(X.m5[X.m5.length - 1].t / SX_TICK) !== b5) { X.m5.push({ t: now, p }); X.m5 = X.m5.slice(-288); }
   const hr = Math.floor(now / HOUR); if (!X.hr.length || Math.floor(X.hr[X.hr.length - 1].t / HOUR) !== hr) { X.hr.push({ t: now, p }); X.hr = X.hr.slice(-720); }
-  if (r.why.length) { const mv = SXK.map(k => [k, r.mv[k]]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 2).map(([k, v]) => [k, Math.round(v * 1e4) / 1e4]); news.push({ t: now, ev: ev.map(e => [e[0], e[1]]), mv }); }
+  if (r.why.length) { const mv = SXK.map(k => [k, r.mv[k]]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 2).map(([k, v]) => [k, Math.round(v * 1e4) / 1e4]); const fx = SXK.filter(k => Math.abs(r.fx[k] || 0) >= 5e-5).map(k => [k, Math.round(r.fx[k] * 1e4) / 1e4]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])); news.push({ t: now, ev: ev.map(e => [e[0], e[1]]), mv, fx }); }
   if (news.length) X.news = [...news.reverse(), ...X.news].slice(0, 40);
   X.next = now + SX_STEP;
   if (sxOn() && !chaosOn() && !(S.fresh && S.fresh.wait) && Object.values(S.docs).some(d => d && d.sx && ((d.sx.o && d.sx.o.length) || (d.sx.sh && Object.keys(d.sx.sh).some(k => !SX_ALL.includes(k) || d.sx.sh[k].u * sxBase(k) >= 1.9 * d.sx.sh[k].n)) || (d.sx.c && d.sx.c.some(c => !SX_ALL.includes(c.s) || !((d.sx.h || {})[c.s] > 1e-9) || (c.t < now && (c.dir === 'up' ? sxBase(c.s) >= c.pb : sxBase(c.s) <= c.pb))))))) { const W = mkWorld(); if (sxFill(W, now)) commit(W); }
@@ -987,6 +1010,7 @@ setInterval(() => { try { sxFast(); } catch (e) { logErr('Exchange: ' + (e.stack
 function sxView(uid) { const X = S.sx, n = S.docs['nations/' + uid], now = Date.now();
   return { on: sxOn(), why: !sxOn() ? 'The exchange is closed by the administrators.' : lateOff() || '', k: SX_ALL, p: SX_ALL.map(k => Math.round(sxShow(k) * 1e4) / 1e4), F: X.F, log: X.m5.map(x => [x.t, x.p]), live: X.log.slice(-SX_LIVE).filter(x => x.t > now - HOUR).map(x => [x.t, x.p]), hr: X.hr.map(x => [x.t, x.p]), news: X.news, next: X.next, now, chain: X.chain, n: X.n, fees: Math.round(X.fees), vol: Math.round(X.vol),
     top: Object.values(S.docs).filter(d => d && d.sx && d.name && (d.sx.real || 0) > 0).map(d => ({ name: d.name, real: Math.round(d.sx.real) })).sort((a, b) => b.real - a.real).slice(0, 5), fee: SX.fee, cap: SX.capGdp,
+    div: (() => { try { const R_ = sxRC || (sxRC = sxDivRates(mkWorld())); return { next: X.divNext || 0, everyH: R_.everyH, day: SX_ALL.map(k => Math.round(R_.day[k] * 1e5) / 1e5), why: SX_ALL.map(k => R_.why[k] || ''), paid: Math.round(X.divPaid || 0) }; } catch (e) { return null; } })(),
     me: n ? { cap: Math.round(sxCap(n)), val: Math.round(sxVal(n)) } : null }; }
 function sxOrder(me, b) { const off = lateOff(); if (off) return { err: off }; if (!sxOn()) return { err: 'The exchange is closed right now.' }; if (finaleLock()) return { err: 'Not during the season finale.' };
   const W = mkWorld(), n = W.A[me.id]; if (!n || n.ai) return { err: 'Found a nation first.' }; if (core.rankOf(n.xp) < SX.rank) return { err: 'The exchange opens at the rank of Elder.' }; if ((n.wgz || 0) > Date.now()) return { err: 'Not during war games.' };
@@ -2136,7 +2160,7 @@ function worldLoop() {
     for (const u of Object.keys(W.A)) if (BOTS.isBot(u)) { try { BOTS.turn(W, u, W.cfg); } catch (e) { logErr('AI nation error: ' + (e.stack || e)); } }
     try { bossWatch(W); } catch (e) { logErr('bossWatch: ' + e.message); }
     try { const mk_ = core.mktTick(W); if (mk_) W.mkch = Math.max(W.mkch || 0, mk_); } catch (e) { logErr('World market update failed: ' + (e.stack || e)); }
-    pactCheck(W); councilWatch(W); botVotes(W); councilResolve(W); core.blocTick(W); crisisLoop(W); gamesLoop(W); disLoop(W); campLoop(W); wgLoop(); try { core.whRestock(W); } catch (e) { logErr("Warhead restock: " + (e.stack || e)); } try { sxGather(W); } catch (e) { logErr('Exchange: ' + (e.stack || e)); } councilDaily(W); nukeAccLoop(W);
+    pactCheck(W); councilWatch(W); botVotes(W); councilResolve(W); core.blocTick(W); crisisLoop(W); gamesLoop(W); disLoop(W); campLoop(W); wgLoop(); try { core.whRestock(W); } catch (e) { logErr("Warhead restock: " + (e.stack || e)); } try { sxGather(W); } catch (e) { logErr('Exchange: ' + (e.stack || e)); } try { sxDiv(W); } catch (e) { logErr('Dividends: ' + (e.stack || e)); } councilDaily(W); nukeAccLoop(W);
     if (!RH.length || now - RH[RH.length - 1].t >= HOUR) rankPoint(W);
     if (!chaosOn()) try { seasonTick(W); } catch (e) { logErr('Season update failed: ' + (e.stack || e)); }
     W.welcome = null; commit(W);
