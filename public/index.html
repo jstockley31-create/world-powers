@@ -6223,7 +6223,7 @@ case'lwskip':{const b=lwBattle;lwBattle=null;closeModal();if(b)battleReport(b);b
  case'offerok':cmd({c:'offerok',id:a});break;
  case'offerno':cmd({c:'offerno',id:a});break;
  case'offercancel':cmd({c:'offercancel',id:a});break;
- case'fl-tab':case'fl-l':case'fl-e':case'fl-ep':case'fl-es':case'fl-ec':case'fl-c':case'fl-slot':case'fl-swap':case'fl-pre':case'fl-rand':case'fl-reset':case'fl-map':flagAct(el.dataset.act,a,b);break;
+ case'fl-tab':case'fl-l':case'fl-e':case'fl-ep':case'fl-es':case'fl-ec':case'fl-c':case'fl-slot':case'fl-swap':case'fl-pre':case'fl-rand':case'fl-reset':case'fl-map':case'fl-fr':flagAct(el.dataset.act,a,b);break;
  case'flagsave':{const m=$('fmotto');if(m)flagDraft.motto=m.value;cmd({c:'flag',flag:fClean(flagDraft),motto:flagDraft.motto}).then(r=>{if(r)setTimeout(fedRefresh,60)});break}
  case'qset':{const el=$('q_'+a);if(!el)break;const pr=prices()[a],sp=spreads();let v=b==='max'?maxBuy(a):b==='all'?maxSell(a):+b;el.value=Math.max(0,v);qPrev(a);break}
  case'sell':trade(a,+$('q_'+a).value,false);break;
