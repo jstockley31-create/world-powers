@@ -1147,10 +1147,78 @@ function sxDiv(W) { try { sxRC = sxDivRates(W); } catch (e) {} const X = S.sx, n
 if (!S.migSxDiv) { S.migSxDiv = 1; for (const d of Object.values(S.docs)) { const x = d && d.sx; if (!x) continue; x.dm = {}; for (const k of Object.keys(x.h || {})) if (x.h[k] > 0) x.dm[k] = x.h[k]; for (const q of Object.values(x.sh || {})) if (q) q.dm = q.u; } }
 // the world loop notes what happened in the world; the next price step uses it
 let sxEvQ = [];
-function sxGather(W) { const now = Date.now(), X = S.sx; if (chaosOn()) { X.last = now; return; } /* Chaos world is a separate pretend world: its wars, strikes and nukes are not news for the exchange */ const ev = sxEvents(W, X.last || now - 30e3, now); X.last = now; if (ev.length) sxEvQ.push(...ev); }
+function sxGather(W) { const now = Date.now(), X = S.sx; if (chaosOn()) { X.last = now; return; } /* Chaos world is a separate pretend world: its wars, strikes and nukes are not news for the exchange */ const ev = sxEvents(W, X.last || now - 30e3, now); X.last = now; if (ev.length) sxEvQ.push(...ev); try { sxFund(W); } catch (e) { logErr('Market fundamentals: ' + (e.stack || e)); } }
+// ===== A REALISTIC MARKET (Nov 29): every company has a FAIR VALUE set by the state of the world, and its price drifts toward it.
+// Earnings are reported on a schedule against a published consensus; analysts post targets and ratings; a fear & greed gauge sums up
+// the mood; prices swing harder in stormy spells. The every-few-seconds coin flip stays, so luck still matters, but reading the world
+// (shortages, wars, growth, research, disasters) gives a real edge. No single player can move a fundamental far: every input is a whole-world
+// figure, smoothed over hours, and clamped.
+const SXR = { tick: 60e3, pe: 15, consAhead: 3 * HOUR, anaH: 2 * HOUR, momN: 360, momA: .06 };
+const sxHalfH = () => S.fresh ? 72 : 120;     // hours for prices to close half the gap to fair value
+const sxEarnH = () => S.fresh ? 8 : 24;      // each company reports every this many hours (staggered)
+const sxGauss = () => sxNorm();
+function sxWorldStats(W) { const now = Date.now(), A = Object.values(W.A).filter(Boolean), hum = A.filter(n => !n.ai), sum = f => A.reduce((t, n) => t + (+f(n) || 0), 0);
+  let wars = 0; try { const seen = new Set(); for (const u of Object.keys(W.A)) for (const v of core.wars(W, u)) { const k_ = u < v ? u + '|' + v : v + '|' + u; if (!seen.has(k_)) { seen.add(k_); wars++; } } } catch (e) {}
+  const mk = S.sx.mk || {}, inH = (arr, h, f) => (arr || []).filter(x => now - (+f(x) || 0) < h * HOUR).length;
+  return { wars, gdp: sum(n => n.gdp), mil: sum(n => (n.troops || 0) + (n.ships || 0) * 20 + (n.air || 0) * 15), pop: sum(n => n.pop), tech: hum.length ? hum.reduce((t, n) => t + (n.tech || 0), 0) / hum.length : 0,
+    oil: mk.oil > 0 ? mk.oil : .85, steel: mk.steel > 0 ? mk.steel : .85, food: mk.food > 0 ? mk.food : .85,
+    strikes: inH(S.strikeLog, 6, x => x.t), nukes: inH(S.nukes, 24, x => x.t), dis: inH(S.dis, 24, x => x.t), space: (((S.late && S.late.hof) || []).filter(x => x.kind === 'space' && now - (x.t || 0) < 864e5)).length,
+    crisis: !!(S.crisis && !S.crisis.over && now < (S.crisis.end || 0) && S.crisis.key !== 'boss'), boss: !!(S.crisis && !S.crisis.over && now < (S.crisis.end || 0) && S.crisis.key === 'boss'), games: !!(S.games && now < (S.games.end || 0)) }; }
+// what each company would earn in this world, relative to normal (1 = normal), and the reasons, in words
+function sxEarnPower(st, tr) { const cl = (v, a, b) => Math.max(a, Math.min(b, v)), scar = s => cl(1 + (.85 - Math.min(1.6, s)) * .55, .72, 1.4), w = Math.min(6, st.wars);
+  const E = {
+    MOIL: scar(st.oil) * (1 + .025 * w) * (st.nukes ? .96 : 1) * (st.crisis ? .95 : 1),
+    TITN: scar(st.steel) * (1 + .6 * (tr.gdp - 1)) * (1 + .015 * w) * (st.dis ? 1.02 : 1) * (st.crisis ? .95 : 1),
+    AEGS: (1 + .055 * w + .02 * Math.min(6, st.strikes) + (st.boss ? .12 : 0) + (st.nukes ? .04 : 0)) * (1 + .5 * (tr.mil - 1)),
+    NOVA: (1 + .8 * (tr.tech - 1) + .05 * Math.min(3, st.space) + (st.games ? .05 : 0) - (st.crisis ? .07 : 0) - .015 * w - (st.nukes ? .04 : 0)) * (1 + .3 * (tr.gdp - 1)),
+    HRVS: scar(st.food) * (1 + .4 * (tr.pop - 1)) * (1 - .03 * Math.min(4, st.dis)) * (st.games ? 1.02 : 1) * (st.crisis ? .96 : 1) };
+  for (const k of Object.keys(E)) E[k] = cl(E[k], .6, 1.6);
+  const lvl = (s, nm) => s < .65 ? [1, `${nm} is scarce`] : s > 1.05 ? [-1, `${nm} is plentiful`] : [0, `${nm} supply is normal`], pct = v => Math.abs(v - 1) < .01 ? 'steady' : `${v >= 1 ? '+' : '−'}${Math.abs(Math.round((v - 1) * 100))}% vs normal`;
+  const D = { MOIL: [lvl(st.oil, 'Oil'), w ? [1, `${w} war${w > 1 ? 's' : ''} on`] : [0, 'No wars'], st.crisis ? [-1, 'World crisis'] : null],
+    TITN: [lvl(st.steel, 'Steel'), [tr.gdp > 1.01 ? 1 : tr.gdp < .99 ? -1 : 0, `World GDP ${pct(tr.gdp)}`], w ? [1, 'War rebuilding'] : null],
+    AEGS: [w ? [1, `${w} war${w > 1 ? 's' : ''} on`] : [-1, 'The world is at peace'], st.strikes ? [1, `${st.strikes} strike${st.strikes > 1 ? 's' : ''} in 6 h`] : null, st.boss ? [1, 'A Rising Power threatens the world'] : null, [tr.mil > 1.01 ? 1 : tr.mil < .99 ? -1 : 0, `World armies ${pct(tr.mil)}`]],
+    NOVA: [[tr.tech > 1.005 ? 1 : tr.tech < .995 ? -1 : 0, `Research ${pct(tr.tech)}`], st.space ? [1, 'Space milestone today'] : null, st.games ? [1, 'World Games on'] : null, st.crisis ? [-1, 'World crisis'] : null, w ? [-1, 'Wars hurt trade'] : null],
+    HRVS: [lvl(st.food, 'Food'), [tr.pop > 1.005 ? 1 : tr.pop < .995 ? -1 : 0, `Population ${pct(tr.pop)}`], st.dis ? [-1, `${st.dis} disaster${st.dis > 1 ? 's' : ''} today`] : null] };
+  for (const k of Object.keys(D)) D[k] = D[k].filter(Boolean);
+  return { E, D }; }
+function sxHL(text, k, kind) { const X = S.sx; X.news = [{ t: Date.now(), hl: String(text).slice(0, 220), k: k || null, kind: kind || 'news' }, ...(X.news || [])].slice(0, 40); }
+function sxFund(W) { const X = S.sx, now = Date.now(); if (X.fdT && now - X.fdT < SXR.tick) return; X.fdT = now; if (chaosOn() || (S.fresh && S.fresh.wait)) return;
+  const st = sxWorldStats(W), F = X.fd = X.fd || { base: null, e: {}, anc: {} }, bh = (S.fresh ? 24 : 72) * HOUR, a = 1 - Math.exp(-SXR.tick / bh);
+  if (!F.base) F.base = { gdp: st.gdp || 1, mil: st.mil || 1, pop: st.pop || 1, tech: st.tech || 1 };
+  const tr = {}; for (const k of ['gdp', 'mil', 'pop', 'tech']) { const b = F.base[k] || 1; tr[k] = Math.max(.8, Math.min(1.25, (st[k] || b) / b)); F.base[k] = b + ((st[k] || b) - b) * a; } // a slowly moving "normal" for each world figure
+  const { E, D } = sxEarnPower(st, tr), sm = 1 - Math.exp(-SXR.tick / (2 * HOUR)); // earnings power follows the world over about two hours
+  for (const k of SXK) { const p = WP.sxPrice(X.p, k); F.e[k] = F.e[k] ? F.e[k] + (E[k] - F.e[k]) * sm : E[k]; if (!(F.anc[k] > 0)) F.anc[k] = p / F.e[k]; // at launch, fair value starts at today's price: no jump
+    F.anc[k] *= Math.exp(Math.log(p / (F.anc[k] * F.e[k])) * (SXR.tick / (7 * 864e5))); } // the market slowly re-rates its idea of normal toward where trading has taken the price
+  F.D = D; F.st = { wars: st.wars, crisis: st.crisis, boss: st.boss };
+  const halfSteps = sxHalfH() * 3600 / SX.stepS, th = Math.LN2 / halfSteps; X.pull = {}; for (const k of SXK) { const fv = F.anc[k] * F.e[k], p = WP.sxPrice(X.p, k); X.pull[k] = th * Math.log(fv / p); }
+  // stormy spells: wars and crises make every price swing harder
+  X.vt = 1 + .06 * Math.min(6, st.wars) + (st.crisis ? .3 : 0) + (st.boss ? .2 : 0) + (st.nukes ? .25 : 0);
+  // earnings: a consensus is published three hours ahead; the report compares what the company actually earned over the period with it
+  const P = sxEarnH() * HOUR; X.er = X.er || {};
+  SXK.forEach((k, i) => { const R = X.er[k] = X.er[k] || {}; if (!R.next || R.next > now + 2 * P) { R.next = now + P * (i + 1) / SXK.length; R.acc = [0, 0]; R.cons = null; }
+    R.acc = R.acc || [0, 0]; R.acc[0] += F.e[k]; R.acc[1]++; const eps = v => Math.round(F.anc[k] * v / SXR.pe / (X.F[k] || 1) * 100) / 100, avg = R.acc[0] / R.acc[1];
+    if (!R.cons && now >= R.next - SXR.consAhead) { const guess = avg * Math.pow(F.e[k] / avg, .5) * (1 + sxGauss() * .03); R.cons = eps(guess); R.consE = guess; R.consT = now; sxHL(`${SX.secs[k].n} reports in 3 hours. Analysts expect earnings of $${R.cons.toFixed(2)} a share.`, k, 'cons'); }
+    if (now >= R.next) { const act = avg * (1 + sxGauss() * .012), ce = R.consE || avg, surp = act / ce - 1, guide = F.e[k] / avg - 1, g = guide > .02 ? 1 : guide < -.02 ? -1 : 0;
+      const jump = Math.max(-.06, Math.min(.06, 1.5 * surp + .01 * g)); X.jump = X.jump || {}; X.jump[k] = (X.jump[k] || 0) + jump; F.anc[k] *= 1 + .25 * Math.max(-.1, Math.min(.1, surp));
+      R.last = { t: now, act: eps(act), cons: R.cons != null ? R.cons : eps(ce), surp: Math.round(surp * 1000) / 10, g, jump: Math.round(jump * 1000) / 10 }; R.hist = [R.last, ...(R.hist || [])].slice(0, 6);
+      sxHL(`${SX.secs[k].n} earned $${R.last.act.toFixed(2)} a share against $${R.last.cons.toFixed(2)} expected: ${Math.abs(surp) < .004 ? 'in line' : surp > 0 ? `a ${R.last.surp}% beat` : `a ${Math.abs(R.last.surp)}% miss`}${g > 0 ? ', and it raised its outlook' : g < 0 ? ', and it lowered its outlook' : ''}.`, k, surp >= 0 ? 'beat' : 'miss');
+      R.next = now + P; R.acc = [0, 0]; R.cons = null; R.consE = null; } });
+  // analysts: a price target near fair value (they are not always right) and a rating, refreshed every two hours
+  X.an = X.an || {}; for (const k of SXK) { const A_ = X.an[k] = X.an[k] || {}; if (A_.t && now - A_.t < SXR.anaH) continue; A_.b = (A_.b || 0) * .9 + sxGauss() * .044; /* analysts have a lasting bias, often 5 to 10% off, like real ones */ const fv = F.anc[k] * F.e[k], tgt = fv * (1 + Math.max(-.25, Math.min(.25, A_.b + sxGauss() * .03))), p = WP.sxPrice(X.p, k), up = tgt / p - 1;
+    const r = A_.r === 'Buy' ? (up < .03 ? (up < -.07 ? 'Sell' : 'Hold') : 'Buy') : A_.r === 'Sell' ? (up > -.03 ? (up > .07 ? 'Buy' : 'Hold') : 'Sell') : up > .07 ? 'Buy' : up < -.07 ? 'Sell' : 'Hold'; /* a rating only changes on a clear move, so they do not flip back and forth */ if (A_.r && A_.r !== r) sxHL(`Analysts ${({ Buy: 3, Hold: 2, Sell: 1 })[r] > ({ Buy: 3, Hold: 2, Sell: 1 })[A_.r] ? 'upgrade' : 'downgrade'} ${SX.secs[k].n} to ${r}, with a target of $${(tgt / (X.F[k] || 1)).toFixed(2)}.`, k, 'ana');
+    A_.t = now; A_.tgt = tgt; A_.r = r; }
+  // fear & greed
+  try { const m = X.m5 || [], ix = SX_ALL.length - 1, old = m.length > 72 ? m[m.length - 73] : m[0], cur = m[m.length - 1], r6 = old && cur && old.p[ix] > 0 ? cur.p[ix] / old.p[ix] - 1 : 0, d0 = m[0];
+    const breadth = d0 && cur ? SXK.filter((k, i) => cur.p[i] > d0.p[i]).length / SXK.length : .5; X.fg = Math.round(Math.max(0, Math.min(100, 50 + 150 * r6 + 30 * (breadth - .5) - 3 * Math.min(6, st.wars) - (st.crisis ? 12 : 0) - (st.nukes ? 10 : 0) - 25 * ((X.vt || 1) - 1)))); } catch (e) {} }
+function sxResearch() { const X = S.sx, F = X.fd; if (!F || !F.e) return null; const out = {};
+  for (const k of SXK) { const R = (X.er || {})[k] || {}, A_ = (X.an || {})[k] || {}, f = X.F[k] || 1, ttm = (R.hist || []).slice(0, 3); const epsY = ttm.length ? ttm.reduce((t, h) => t + h.act, 0) / ttm.length : null;
+    out[k] = { e: Math.round(F.e[k] * 1000) / 1000, why: (F.D || {})[k] || [], r: A_.r || null, tgt: A_.tgt ? Math.round(A_.tgt / f * 100) / 100 : null, next: R.next || 0, cons: R.cons, last: R.last || null, hist: (R.hist || []).slice(0, 4), pe: epsY ? Math.round(sxShow(k) / epsY * 10) / 10 : null, eps: epsY ? Math.round(epsY * 100) / 100 : null, vq: Math.round(((X.vr || {})[k] || 1) * 100) / 100 }; }
+  return { co: out, fg: X.fg == null ? 50 : X.fg, earnH: sxEarnH(), halfH: sxHalfH() }; }
 // a price step, every few seconds
 function sxFast() { if (SHUTTING) return; const now = Date.now(), X = S.sx, ev = sxEvQ; sxEvQ = [];
-  const r = WP.sxStep(X, [sxNorm(), ...SXK.map(sxNorm)], ev), news = [];
+  X.vr = X.vr || {}; X.mom = X.mom || {}; const pull0 = X.pull || {}; X.pull = {}; for (const k of SXK) X.pull[k] = (pull0[k] || 0) + SXR.momA * (X.mom[k] || 0); /* a little short-term momentum, as in real markets */
+  const r = WP.sxStep(X, [sxNorm(), ...SXK.map(sxNorm)], ev), news = []; X.pull = pull0; X.jump = {};
+  { const sig = SX.sm * Math.sqrt(SX.stepS / (SX.tickMin * 60)); for (const k of SXK) { const v = r.mv[k] || 0, cur = X.vr[k] || 1, tgt = X.vt || 1; X.vr[k] = Math.max(.6, Math.min(2.5, cur + (tgt - cur) / 1440 + (Math.abs(v) > 6 * sig * (SX.secs[k].s / SX.sm) ? .12 : 0))); X.mom[k] = (X.mom[k] || 0) + (v - (X.mom[k] || 0)) / SXR.momN; } }
   for (const k of SXK) { const d = sxShow(k); if (d > SX.splitHi) { X.F[k] = (X.F[k] || 1) * SX.splitX; news.push({ t: now, split: k, x: SX.splitX }); } else if (d < SX.splitLo) { X.F[k] = (X.F[k] || 1) / SX.splitX; news.push({ t: now, split: k, x: 1 / SX.splitX }); } }
   const p = SX_ALL.map(k => Math.round(sxShow(k) * 1e4) / 1e4); X.chain = crypto.createHash('sha256').update(X.chain + JSON.stringify([X.n, now, p])).digest('hex');
   X.log.push({ t: now, n: X.n, p, h: X.chain }); if (X.log.length > SX_LIVE + 60) X.log = X.log.slice(-SX_LIVE);
@@ -1166,6 +1234,7 @@ function sxView(uid) { const X = S.sx, n = S.docs['nations/' + uid], now = Date.
   return { on: sxOn(), why: !sxOn() ? 'The exchange is closed by the administrators.' : lateOff() || '', k: SX_ALL, p: SX_ALL.map(k => Math.round(sxShow(k) * 1e4) / 1e4), F: X.F, log: X.m5.map(x => [x.t, x.p]), live: X.log.slice(-SX_LIVE).filter(x => x.t > now - HOUR).map(x => [x.t, x.p]), hr: X.hr.map(x => [x.t, x.p]), news: X.news, next: X.next, now, chain: X.chain, n: X.n, fees: Math.round(X.fees), vol: Math.round(X.vol),
     top: Object.values(S.docs).filter(d => d && d.sx && d.name && (d.sx.real || 0) > 0).map(d => ({ name: d.name, real: Math.round(d.sx.real) })).sort((a, b) => b.real - a.real).slice(0, 5), fee: SX.fee, cap: SX.capGdp,
     div: (() => { try { const R_ = sxRC || (sxRC = sxDivRates(mkWorld())); return { next: X.divNext || 0, everyH: R_.everyH, day: SX_ALL.map(k => Math.round(R_.day[k] * 1e5) / 1e5), why: SX_ALL.map(k => R_.why[k] || ''), paid: Math.round(X.divPaid || 0) }; } catch (e) { return null; } })(),
+    rs: (() => { try { return sxResearch(); } catch (e) { return null; } })(),
     me: n ? { cap: Math.round(sxCap(n)), val: Math.round(sxVal(n)) } : null }; }
 function sxOrder(me, b) { const off = lateOff(); if (off) return { err: off }; if (!sxOn()) return { err: 'The exchange is closed right now.' }; if (finaleLock()) return { err: 'Not during the season finale.' };
   const W = mkWorld(), n = W.A[me.id]; if (!n || n.ai) return { err: 'Found a nation first.' }; if (core.rankOf(n.xp) < SX.rank) return { err: 'The exchange opens at the rank of Elder.' }; if ((n.wgz || 0) > Date.now()) return { err: 'Not during war games.' };
