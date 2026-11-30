@@ -132,7 +132,7 @@ const GRAND_TIER = { 1: 'Starter', 2: 'Major', 3: 'Mega', 4: 'Legendary' };
 // - Each price step is a fair coin (no drift up or down), so no way of timing it wins on average, and every trade pays a fee.
 // - Prices come from fresh randomness drawn at the moment of the step (nobody, the owner included, can know the next one),
 //   and every step is chained to the one before by a fingerprint anyone can check.
-const SX = { tickMin: 5, stepS: 5, fee: 0, min: 2.5e5, capGdp: .3, capFloor: 5e7, maxOrders: 6, perHour: 20, rank: 1, base: 100, splitHi: 400, splitLo: 12, splitX: 4, sm: .0035, clip: .015, budget: .03, budgetTicks: 17280, compN: 17280, loot: .25,
+const SX = { tickMin: 5, stepS: 1, fee: 0, min: 2.5e5, capGdp: .3, capFloor: 5e7, maxOrders: 6, perHour: 20, rank: 1, base: 100, splitHi: 400, splitLo: 12, splitX: 4, sm: .0035, clip: .015, budget: .03, budgetTicks: 86400, compN: 86400, /* one-second steps: a day is 86,400 of them */ loot: .25,
   secs: { MOIL: { n: 'Meridian Oil', ic: '🛢', b: 1, s: .0048 }, TITN: { n: 'Titan Steel', ic: '🏗', b: 1, s: .0045 }, AEGS: { n: 'Aegis Defense', ic: '🛡', b: .8, s: .005 }, NOVA: { n: 'Nova Technologies', ic: '🛰', b: 1.2, s: .0055 }, HRVS: { n: 'Harvest Foods', ic: '🌾', b: .7, s: .004 } },
   idx: { k: 'WPX', n: 'World Powers Index', ic: '🌐' },
   // what world events do to each company (a share of the price, before a random size of half to one and a half times)

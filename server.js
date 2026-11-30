@@ -900,10 +900,13 @@ const wgFinishAll = why => { for (const g of Object.values(S.wgs)) try { wgFinis
 // Prices live on the server only. A price step uses fresh randomness drawn at that moment, so the next price cannot be known by anyone
 // in advance (it is not stored anywhere, not even in a backup). Orders fill at the NEXT step, never at the price on screen. Nobody's
 // trades move a price. Every step is chained to the one before by a fingerprint, so the record cannot be quietly rewritten.
-const SX = WP.SX, SXK = WP.SXK, SX_ALL = [...SXK, SX.idx.k], SX_TICK = SX.tickMin * 60e3, SX_STEP = SX.stepS * 1e3, SX_LIVE = Math.round(3600 / SX.stepS);
+const SX = WP.SX, SXK = WP.SXK, SX_ALL = [...SXK, SX.idx.k], SX_TICK = SX.tickMin * 60e3, SX_STEP = SX.stepS * 1e3, SX_REC = 5 /* the tamper-proof record keeps every 5th one-second step */, SX_LIVE = Math.round(3600 / (SX.stepS * SX_REC));
+let SXTK = []; // the last 20 minutes of one-second prices, for the live chart (kept in memory only, so the save file does not grow)
 if (!S.sx || !S.sx.p) S.sx = { p: Object.fromEntries(SXK.map(k => [k, SX.base])), F: {}, comp: {}, bud: {}, n: 0, log: [], m5: [], hr: [], news: [], fees: 0, vol: 0, chain: '', next: 0, last: Date.now(), mk: null };
 // one-time: the exchange used to step every 5 minutes. Keep that day of prices for the charts, and shrink the running event average to the new small steps.
-if (!S.sx.m5) { S.sx.m5 = (S.sx.log || []).map(x => ({ t: x.t, p: x.p })); for (const k of Object.keys(S.sx.comp || {})) S.sx.comp[k] /= SX_TICK / SX_STEP; }
+if (!S.sx.m5) { S.sx.m5 = (S.sx.log || []).map(x => ({ t: x.t, p: x.p })); for (const k of Object.keys(S.sx.comp || {})) S.sx.comp[k] /= SX_TICK / 5e3; }
+// one-time (Nov 29): steps went from every 5 seconds to every second, so the running event average shrinks to match
+if (!S.migSx1s) { S.migSx1s = 1; for (const k of Object.keys(S.sx.comp || {})) S.sx.comp[k] /= 5; }
 // one-time: the exchange reported the last Chaos world's strikes and nukes as market news. Take those lines out.
 if (!S.migSxChaos) { S.migSxChaos = 1; const c = S.chaosLast; if (c && c.t && c.end) S.sx.news = (S.sx.news || []).filter(x => x.split || !(x.t >= c.t && x.t <= c.end + 90e3)); }
 // one-time: the strikes on Kingdom of Varn on Nov 27 (6:30 to 8:15 PM Mountain) were meant for the Rising Power. Take their lines out of the market news.
@@ -1153,7 +1156,7 @@ function sxGather(W) { const now = Date.now(), X = S.sx; if (chaosOn()) { X.last
 // the mood; prices swing harder in stormy spells. The every-few-seconds coin flip stays, so luck still matters, but reading the world
 // (shortages, wars, growth, research, disasters) gives a real edge. No single player can move a fundamental far: every input is a whole-world
 // figure, smoothed over hours, and clamped.
-const SXR = { tick: 60e3, pe: 15, consAhead: 3 * HOUR, anaH: 2 * HOUR, momN: 360, momA: .06 };
+const SXR = { tick: 60e3, pe: 15, consAhead: 3 * HOUR, anaH: 2 * HOUR, momN: 1800, momA: .06 };
 const sxHalfH = () => S.fresh ? 72 : 120;     // hours for prices to close half the gap to fair value
 const sxEarnH = () => S.fresh ? 8 : 24;      // each company reports every this many hours (staggered)
 const sxGauss = () => sxNorm();
@@ -1218,20 +1221,20 @@ function sxResearch() { const X = S.sx, F = X.fd; if (!F || !F.e) return null; c
 function sxFast() { if (SHUTTING) return; const now = Date.now(), X = S.sx, ev = sxEvQ; sxEvQ = [];
   X.vr = X.vr || {}; X.mom = X.mom || {}; const pull0 = X.pull || {}; X.pull = {}; for (const k of SXK) X.pull[k] = (pull0[k] || 0) + SXR.momA * (X.mom[k] || 0); /* a little short-term momentum, as in real markets */
   const r = WP.sxStep(X, [sxNorm(), ...SXK.map(sxNorm)], ev), news = []; X.pull = pull0; X.jump = {};
-  { const sig = SX.sm * Math.sqrt(SX.stepS / (SX.tickMin * 60)); for (const k of SXK) { const v = r.mv[k] || 0, cur = X.vr[k] || 1, tgt = X.vt || 1; X.vr[k] = Math.max(.6, Math.min(2.5, cur + (tgt - cur) / 1440 + (Math.abs(v) > 6 * sig * (SX.secs[k].s / SX.sm) ? .12 : 0))); X.mom[k] = (X.mom[k] || 0) + (v - (X.mom[k] || 0)) / SXR.momN; } }
+  { const sig = SX.sm * Math.sqrt(SX.stepS / (SX.tickMin * 60)); for (const k of SXK) { const v = r.mv[k] || 0, cur = X.vr[k] || 1, tgt = X.vt || 1; X.vr[k] = Math.max(.6, Math.min(2.5, cur + (tgt - cur) / 7200 + (Math.abs(v) > 6 * sig * (SX.secs[k].s / SX.sm) ? .12 : 0))); X.mom[k] = (X.mom[k] || 0) + (v - (X.mom[k] || 0)) / SXR.momN; } }
   for (const k of SXK) { const d = sxShow(k); if (d > SX.splitHi) { X.F[k] = (X.F[k] || 1) * SX.splitX; news.push({ t: now, split: k, x: SX.splitX }); } else if (d < SX.splitLo) { X.F[k] = (X.F[k] || 1) / SX.splitX; news.push({ t: now, split: k, x: 1 / SX.splitX }); } }
-  const p = SX_ALL.map(k => Math.round(sxShow(k) * 1e4) / 1e4); X.chain = crypto.createHash('sha256').update(X.chain + JSON.stringify([X.n, now, p])).digest('hex');
-  X.log.push({ t: now, n: X.n, p, h: X.chain }); if (X.log.length > SX_LIVE + 60) X.log = X.log.slice(-SX_LIVE);
+  const p = SX_ALL.map(k => Math.round(sxShow(k) * 1e4) / 1e4); SXTK.push([now, p]); if (SXTK.length > 1300) SXTK = SXTK.slice(-1200);
+  const rec = X.n % SX_REC === 0 || news.length; if (rec) { X.chain = crypto.createHash('sha256').update(X.chain + JSON.stringify([X.n, now, p])).digest('hex'); X.log.push({ t: now, n: X.n, p, h: X.chain }); if (X.log.length > SX_LIVE + 60) X.log = X.log.slice(-SX_LIVE); }
   const b5 = Math.floor(now / SX_TICK); if (!X.m5.length || Math.floor(X.m5[X.m5.length - 1].t / SX_TICK) !== b5) { X.m5.push({ t: now, p }); X.m5 = X.m5.slice(-288); }
   const hr = Math.floor(now / HOUR); if (!X.hr.length || Math.floor(X.hr[X.hr.length - 1].t / HOUR) !== hr) { X.hr.push({ t: now, p }); X.hr = X.hr.slice(-720); }
   if (r.why.length) { const mv = SXK.map(k => [k, r.mv[k]]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 2).map(([k, v]) => [k, Math.round(v * 1e4) / 1e4]); const fx = SXK.filter(k => Math.abs(r.fx[k] || 0) >= 5e-5).map(k => [k, Math.round(r.fx[k] * 1e4) / 1e4]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])); news.push({ t: now, ev: ev.map(e => [e[0], e[1]]), mv, fx }); }
   if (news.length) X.news = [...news.reverse(), ...X.news].slice(0, 40);
   X.next = now + SX_STEP;
   if (sxOn() && !chaosOn() && !(S.fresh && S.fresh.wait) && Object.values(S.docs).some(d => d && d.sx && ((d.sx.o && d.sx.o.length) || (d.sx.sh && Object.keys(d.sx.sh).some(k => !SX_ALL.includes(k) || d.sx.sh[k].u * sxBase(k) >= 1.9 * d.sx.sh[k].n)) || (d.sx.c && d.sx.c.some(c => !SX_ALL.includes(c.s) || !((d.sx.h || {})[c.s] > 1e-9) || (c.t < now && (c.dir === 'up' ? sxBase(c.s) >= c.pb : sxBase(c.s) <= c.pb))))))) { const W = mkWorld(); if (sxFill(W, now)) commit(W); }
-  if (news.length || X.n % 6 === 0) persist(); broadcast('sx', { t: now, p, next: X.next, news: news.length ? X.news.slice(0, news.length) : null, h: X.chain, F: X.F }); return true; }
+  if (news.length || X.n % 30 === 0) persist(); broadcast('sx', { t: now, p, next: X.next, news: news.length ? X.news.slice(0, news.length) : null, h: rec ? X.chain : undefined, F: X.n % 10 === 0 || news.length ? X.F : undefined }); return true; }
 setInterval(() => { try { sxFast(); } catch (e) { logErr('Exchange: ' + (e.stack || e)); } }, SX_STEP);
 function sxView(uid) { const X = S.sx, n = S.docs['nations/' + uid], now = Date.now();
-  return { on: sxOn(), why: !sxOn() ? 'The exchange is closed by the administrators.' : lateOff() || '', k: SX_ALL, p: SX_ALL.map(k => Math.round(sxShow(k) * 1e4) / 1e4), F: X.F, log: X.m5.map(x => [x.t, x.p]), live: X.log.slice(-SX_LIVE).filter(x => x.t > now - HOUR).map(x => [x.t, x.p]), hr: X.hr.map(x => [x.t, x.p]), news: X.news, next: X.next, now, chain: X.chain, n: X.n, fees: Math.round(X.fees), vol: Math.round(X.vol),
+  return { on: sxOn(), why: !sxOn() ? 'The exchange is closed by the administrators.' : lateOff() || '', k: SX_ALL, p: SX_ALL.map(k => Math.round(sxShow(k) * 1e4) / 1e4), F: X.F, log: X.m5.map(x => [x.t, x.p]), live: (() => { const t0 = SXTK.length ? SXTK[0][0] : Infinity; return [...X.log.slice(-SX_LIVE).filter(x => x.t > now - HOUR && x.t < t0).map(x => [x.t, x.p]), ...SXTK]; })(), hr: X.hr.map(x => [x.t, x.p]), news: X.news, next: X.next, now, chain: X.chain, n: X.n, fees: Math.round(X.fees), vol: Math.round(X.vol),
     top: Object.values(S.docs).filter(d => d && d.sx && d.name && (d.sx.real || 0) > 0).map(d => ({ name: d.name, real: Math.round(d.sx.real) })).sort((a, b) => b.real - a.real).slice(0, 5), fee: SX.fee, cap: SX.capGdp,
     div: (() => { try { const R_ = sxRC || (sxRC = sxDivRates(mkWorld())); return { next: X.divNext || 0, everyH: R_.everyH, day: SX_ALL.map(k => Math.round(R_.day[k] * 1e5) / 1e5), why: SX_ALL.map(k => R_.why[k] || ''), paid: Math.round(X.divPaid || 0) }; } catch (e) { return null; } })(),
     rs: (() => { try { return sxResearch(); } catch (e) { return null; } })(),
