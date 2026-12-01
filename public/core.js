@@ -132,7 +132,7 @@ const GRAND_TIER = { 1: 'Starter', 2: 'Major', 3: 'Mega', 4: 'Legendary' };
 // - Each price step is a fair coin (no drift up or down), so no way of timing it wins on average, and every trade pays a fee.
 // - Prices come from fresh randomness drawn at the moment of the step (nobody, the owner included, can know the next one),
 //   and every step is chained to the one before by a fingerprint anyone can check.
-const SX = { tickMin: 5, stepS: 1, fee: 0, min: 2.5e5, capGdp: .3, capFloor: 5e7, maxOrders: 6, perHour: 20, rank: 1, base: 100, splitHi: 400, splitLo: 12, splitX: 4, sm: .0035, clip: .015, budget: .03, budgetTicks: 86400, compN: 86400, /* one-second steps: a day is 86,400 of them */ loot: .25,
+const SX = { tickMin: 5, stepS: 1, fee: 0, min: 2.5e5, capGdp: .3, capFloor: 5e7, maxOrders: 6, perHour: 20, rank: 1, base: 100, splitHi: 600, splitLo: 6, splitX: 4, /* a backstop only: companies normally decide on splits at their earnings reports */ sm: .0035, clip: .015, budget: .03, budgetTicks: 86400, compN: 86400, /* one-second steps: a day is 86,400 of them */ loot: .25,
   secs: { MOIL: { n: 'Meridian Oil', ic: '🛢', b: 1, s: .0048 }, TITN: { n: 'Titan Steel', ic: '🏗', b: 1, s: .0045 }, AEGS: { n: 'Aegis Defense', ic: '🛡', b: .8, s: .005 }, NOVA: { n: 'Nova Technologies', ic: '🛰', b: 1.2, s: .0055 }, HRVS: { n: 'Harvest Foods', ic: '🌾', b: .7, s: .004 } },
   idx: { k: 'WPX', n: 'World Powers Index', ic: '🌐' },
   // what world events do to each company (a share of the price, before a random size of half to one and a half times)
@@ -140,7 +140,7 @@ const SX = { tickMin: 5, stepS: 1, fee: 0, min: 2.5e5, capGdp: .3, capFloor: 5e7
   // DIVIDENDS: shares held for a whole payout period earn a share of their price. Each company's yield follows the world: oil, steel and food
   // pay more when the world market runs short of them, defense pays more while wars rage, technology during the World Games and after space milestones.
   // A season pays more often and a little more, so holding is worth it in seven days too. Short sellers pay the dividend on the shares they owe.
-  div: { h: 12, hS: 3, seasonX: 1.5, day: { MOIL: .005, TITN: .005, AEGS: .004, NOVA: .0035, HRVS: .006 }, lo: .5, hi: 2 } };
+  div: { h: 12, hS: 1, seasonX: 2, /* Nov 30: seasons pay every hour at twice the normal yield */ day: { MOIL: .005, TITN: .005, AEGS: .004, NOVA: .0035, HRVS: .006 }, lo: .5, hi: 2 } };
 const SXK = Object.keys(SX.secs);
 // one price step. st = { p: {sec: price}, comp: {sec: running average of past event moves} }; z = standard normal numbers (one for the market, one per
 // company); ev = [[kind, count, size 0.5..1.5]]. Returns the moves made. Pure: the same inputs always give the same step.
@@ -239,7 +239,7 @@ const CRISES = {
     win: 'The coalition brought down the Rising Power.', lose: 'The deadline passed and the Rising Power still stands, emboldened.' }
 };
 // province development: each province can be built up from empty land to a metropolis
-const DEV = { names: ['Undeveloped', 'Farms', 'Industry', 'City', 'Metropolis'], max: 4, mult: [1, 2.5, 6, 14], steel: [0, 100, 300, 800], goods: [0, 50, 200, 600], base: 4e6, gdpPct: .004, cdMin: 15, prod: .3, score: 40, pop: 4e4, gdp: .015 };
+const DEV = { boomP: 1 / 240 /* construction boom: chance a minute while an active player waits */, names: ['Undeveloped', 'Farms', 'Industry', 'City', 'Metropolis'], max: 4, mult: [1, 2.5, 6, 14], steel: [0, 100, 300, 800], goods: [0, 50, 200, 600], base: 4e6, gdpPct: .004, cdMin: 15, prod: .3, score: 40, pop: 4e4, gdp: .015 };
 // the World Games: every few days nations invest in three contests; the best get medals and prestige
 const GAMES = { cats: { sport: { n: 'Athletics', ic: '🏅', d: 'Healthier nations get more out of every dollar.' }, science: { n: 'Science Expo', ic: '🔬', d: 'Every tech level makes your money go further.' }, culture: { n: 'Culture Festival', ic: '🎭', d: 'Better-educated nations shine brighter.' } },
   prestige: [5, 3, 1], ap: [6, 4, 2], xp: [150, 100, 60], minGive: 1e5, botShare: .4 };
