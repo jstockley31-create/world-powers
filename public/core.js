@@ -965,7 +965,7 @@ function Core(PD, CARDS) {
   // fresh-start season worlds (cfg.noAdmin): nukes come earlier with shorter waits, and the Golden Dome earlier still, so a defence always exists before the first warhead
   // and every nuclear consequence is timed for a 7-day season: half as long (so a victim can still recover before the end), with costs scaled to season wealth
   const seasonNukes = on => { WARHEAD.holdH = on ? 6 : 24; WARHEAD.buildH = on ? 6 : 24; /* tech levels are the same in seasons: nukes and domes stay rare */
-    WARHEAD.warH = 0; /* no waiting period: a nation at war that has built and armed a warhead may launch it */ WARHEAD.rogueH = on ? 24 : 72; ROGUE_MIN = (on ? 6 : 12) * HOUR; WARHEAD.nukedH = on ? 36 : 72; WARHEAD.falloutH = on ? 24 : 48; WARHEAD.winterH = on ? 18 : 36; WARHEAD.angerD = on ? 3 : 7; NUKE.upkeep = on ? 1.5e6 : 3e5; INSPECT.cap = on ? 1e9 : 80e6;
+    WARHEAD.warH = 0; /* no waiting period: a nation at war that has built and armed a warhead may launch it */ WARHEAD.rogueH = on ? 24 : 72; ROGUE_MIN = (on ? 6 : 12) * HOUR; WARHEAD.nukedH = on ? 36 : 72; WARHEAD.falloutH = on ? 24 : 48; WARHEAD.winterH = on ? 18 : 36; WARHEAD.angerD = on ? 3 : 7; NUKE.upkeep = on ? 1.5e6 : 3e5; INSPECT.cap = on ? 3e8 : 80e6; /* Nov 30: the season limit was $1B */
     // every other multi-day timer, sized for a 7-day season
     DOME.buildH = on ? 12 : 48; DOME.lv.h = on ? [0, 3, 4, 5, 6] : [0, 6, 8, 10, 12]; HEAVY.emp.cdH = on ? 36 : 72; HEAVY.orbital.cdH = on ? 24 : 48;
     CAPMOVE.cdH = on ? 24 : 72; CAPMOVE.holdH = on ? 12 : 24; CAPMOVE.weakH = on ? 12 : 24; VASSAL.freeH = on ? 24 : 48; COMEBACK.gapH = on ? 24 : 72; COMEBACK.shieldH = on ? 12 : 24;
