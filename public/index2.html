@@ -1817,6 +1817,9 @@ table thead th{letter-spacing:.06em}
 .bzwheel.tier.t0 svg{filter:drop-shadow(0 0 10px rgba(184,116,58,.8))}
 .bzwheel.tier.t1 svg{filter:drop-shadow(0 0 12px rgba(220,230,240,.8))}
 .bzwheel.tier.t2 svg{filter:drop-shadow(0 0 18px rgba(255,211,77,.95))}
+
+/* touch screens: every small control is at least a comfortable finger size */
+@media (pointer:coarse),(max-width:640px){.ovb{min-height:38px!important;padding:6px 12px!important}.chtab{min-height:36px!important;padding:6px 10px!important}.czlm{min-height:38px!important}.czpf{padding:8px 11px!important}.xhide{width:34px!important;height:34px!important}}
 </style>
 <script src="/vendor/d3.min.js"></script>
 <script src="/core.js"></script>
@@ -2761,7 +2764,7 @@ const GL=(()=>{
  const mvDpr=()=>{const d=Math.min(2,window.devicePixelRatio||1);return GQ==='lo'&&d>1?Math.max(1,d*.65):d}; /* the moving globe is as sharp as the still one; only a device that proves slow steps down, and never below 1x */
  const lite=()=>GQ==='lo'&&isMv(); /* small shortcuts (faint grid, cloud detail) only on devices that proved slow; borders are never simplified */
  function drawCost(ms){if(GQ!=='hi'||document.hidden)return;st.dcAvg=st.dcAvg==null?ms:st.dcAvg*.9+ms*.1;st.dcN=(st.dcN||0)+1;if((st.dcN>=12&&st.dcAvg>110)||(st.dcN>=40&&st.dcAvg>55)){GQ='lo';try{localStorage.setItem('wp_glq2',JSON.stringify({v:'lo',t:Date.now()}))}catch(e){}if(st.lo)size()}}
- function size(){if(!st.el)return;const r=st.el.getBoundingClientRect();st.dpr=st.lo?mvDpr():Math.min(2,window.devicePixelRatio||1); /* while moving: 1x on sharp screens, 75% on ordinary ones; full sharpness once still */st.w=Math.max(100,r.width);st.h=Math.max(100,r.height);const W_=Math.round(st.w*st.dpr),H_=Math.round(st.h*st.dpr);if(cv.width!==W_||cv.height!==H_){cv.width=W_;cv.height=H_}cv.style.width=st.w+'px';cv.style.height=st.h+'px'}
+ function size(){if(!st.el)return;const r=st.el.getBoundingClientRect();st.dpr=(st.lo?mvDpr():Math.min(2,window.devicePixelRatio||1))*(st.mode==='bg'?st.bgq||1:1); /* the turning globe behind the sign-in page steps its resolution down on a computer that cannot keep it smooth */ /* while moving: 1x on sharp screens, 75% on ordinary ones; full sharpness once still */st.w=Math.max(100,r.width);st.h=Math.max(100,r.height);const W_=Math.round(st.w*st.dpr),H_=Math.round(st.h*st.dpr);if(cv.width!==W_||cv.height!==H_){cv.width=W_;cv.height=H_}cv.style.width=st.w+'px';cv.style.height=st.h+'px'}
  // while the globe is being dragged, zoomed or flown, paint at 1x resolution (much cheaper on phones), then repaint sharp once it settles
  function moving(){st.baseOk=false;st.movT=performance.now();if(!st.lo){st.lo=true;size()}clearTimeout(st.idleT);st.idleT=setTimeout(()=>{if(st.lo&&!st.skLo){st.lo=false;size()}redraw()},180)} /* settled: one sharp, full-detail repaint (also on screens without the low-resolution step) */
  function isMv(){return st.lo||!!st.anim||performance.now()-(st.movT||0)<200} // the globe is being dragged, zoomed or flown
@@ -2773,12 +2776,22 @@ const GL=(()=>{
  let CGP=null;const cgPolys=()=>CGP||(CGP=PD.cg.flatMap(g=>g.type==='Polygon'?[g.coordinates]:g.coordinates).map(coords=>({c:d3.geoCentroid({type:'Polygon',coordinates:coords}),geo:{type:'MultiPolygon',coordinates:[coords]}})));
  // provinces well inside the visible hemisphere are drawn by projecting their corners directly (about 3x faster than d3's clipped path);
  // only provinces near the edge of the globe go through d3's clipping
- const provPath=(p,ctr)=>{if(p._r==null){let m=0;for(const poly of p.geo.coordinates)for(const ring of poly)for(const c of ring)m=Math.max(m,d3.geoDistance(p.c,c));p._r=m}
-  if(d3.geoDistance(ctr,p.c)+p._r>1.5)return path(p.geo);
+ const provPath=(p,ctr,md)=>{if(p._r==null){let m=0;for(const poly of p.geo.coordinates)for(const ring of poly)for(const c of ring)m=Math.max(m,d3.geoDistance(p.c,c));p._r=m}
+  const rim=d3.geoDistance(ctr,p.c)+p._r>1.5;if(rim&&p._r>.45)return path(p.geo); /* only a very large outline at the edge of the globe still needs the exact (slow) clipping */
   // the same orthographic projection d3 does, but from unit vectors computed once per corner: plain multiply-adds per frame, no trigonometry
   if(!p._u){p._u=[];for(const poly of p.geo.coordinates)for(const ring of poly){const u=new Float64Array(ring.length*3);for(let i=0;i<ring.length;i++){const L=ring[i][0]*D2R,F=ring[i][1]*D2R,cf=Math.cos(F);u[i*3]=cf*Math.cos(L);u[i*3+1]=cf*Math.sin(L);u[i*3+2]=Math.sin(F)}p._u.push(u)}}
-  const K=FP;for(const u of p._u){for(let i=0,n=u.length;i<n;i+=3){const a=u[i],b=u[i+1],z=u[i+2],x=a*K.cl-b*K.sl,y=b*K.cl+a*K.sl,X=K.tx+K.r*y,Y=K.ty-K.r*(x*K.sp+z*K.cp);i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)}ctx.closePath()}};
- const D2R=Math.PI/180,FP={cl:1,sl:0,cp:1,sp:0,r:1,tx:0,ty:0};
+  const K=FP;
+  /* md: outlines with far more corners than the screen can show (the real-world country borders) leave out corners closer than md pixels to the last one drawn. The line looks the same and costs a fraction to paint. */
+  if(md>0){const m2=md*md;for(const u of p._u){let lx=0,ly=0;for(let i=0,n=u.length;i<n;i+=3){const a=u[i],b=u[i+1],z=u[i+2],x=a*K.cl-b*K.sl,y=b*K.cl+a*K.sl,X=K.tx+K.r*y,Y=K.ty-K.r*(x*K.sp+z*K.cp);if(!i){ctx.moveTo(X,Y);lx=X;ly=Y}else if((X-lx)*(X-lx)+(Y-ly)*(Y-ly)>=m2||i===n-3){ctx.lineTo(X,Y);lx=X;ly=Y}}ctx.closePath()}return}
+  /* a province that reaches over the edge of the globe: its corners on the far side are moved onto the rim, which is where the exact clipping would cut it anyway */
+  if(rim){for(const u of p._u){for(let i=0,n=u.length;i<n;i+=3){const a=u[i],b=u[i+1],z=u[i+2],x=a*K.cl-b*K.sl,y=b*K.cl+a*K.sl;let px=y,py=-(x*K.sp+z*K.cp);if(x*K.cp-z*K.sp<0){const l=Math.hypot(px,py)||1;px/=l;py/=l}const X=K.tx+K.r*px,Y=K.ty+K.r*py;i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)}ctx.closePath()}return}
+  for(const u of p._u){for(let i=0,n=u.length;i<n;i+=3){const a=u[i],b=u[i+1],z=u[i+2],x=a*K.cl-b*K.sl,y=b*K.cl+a*K.sl,X=K.tx+K.r*y,Y=K.ty-K.r*(x*K.sp+z*K.cp);i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)}ctx.closePath()}};
+ /* an outline that is only ever stroked (the real-world country borders): corners on the far side of the globe just end the line, so even a country that reaches round the edge needs no clipping,
+    and corners closer than md pixels to the last one drawn are left out. Looks the same; paints several times faster than the exact clipped path. */
+ const linePath=(p,md)=>{if(!p._u){p._u=[];for(const poly of p.geo.coordinates)for(const ring of poly){const u=new Float64Array(ring.length*3);for(let i=0;i<ring.length;i++){const L=ring[i][0]*D2R,F=ring[i][1]*D2R,cf=Math.cos(F);u[i*3]=cf*Math.cos(L);u[i*3+1]=cf*Math.sin(L);u[i*3+2]=Math.sin(F)}p._u.push(u)}}
+  const K=FP,m2=md*md;for(const u of p._u){let pen=false,lx=0,ly=0,sx=0,sy=0,skip=false;for(let i=0,n=u.length;i<n;i+=3){const a=u[i],b=u[i+1],z=u[i+2],x=a*K.cl-b*K.sl,y=b*K.cl+a*K.sl;if(x*K.cp-z*K.sp<.02){if(pen&&skip)ctx.lineTo(sx,sy);pen=false;skip=false;continue}
+    const X=K.tx+K.r*y,Y=K.ty-K.r*(x*K.sp+z*K.cp);if(!pen){ctx.moveTo(X,Y);pen=true;lx=X;ly=Y;skip=false}else if((X-lx)*(X-lx)+(Y-ly)*(Y-ly)>=m2){ctx.lineTo(X,Y);lx=X;ly=Y;skip=false}else{sx=X;sy=Y;skip=true}}if(pen&&skip)ctx.lineTo(sx,sy)}};
+ const D2R=Math.PI/180,FP={cl:1,sl:0,cp:1,sp:0,r:1,tx:0,ty:0},GRATL={geo:{coordinates:[grat.coordinates]}}; /* the faint grid, in the shape linePath reads */
  /* is any part of this province inside the visible picture? (when zoomed in, most of the near side of the globe is above or below the screen; skipping those provinces is exact and saves over half the drawing) */
  const offScr=p=>{if(p._r==null){let m=0;for(const poly of p.geo.coordinates)for(const ring of poly)for(const c of ring)m=Math.max(m,d3.geoDistance(p.c,c));p._r=m}
   if(!p._cu){const L=p.c[0]*D2R,F=p.c[1]*D2R,cf=Math.cos(F);p._cu=[cf*Math.cos(L),cf*Math.sin(L),Math.sin(F)]}
@@ -2816,9 +2829,9 @@ const GL=(()=>{
   proj.rotate(st.rot).scale(r).translate([w/2,h/2]);setFP(st.rot,r,w/2,h/2);
   for(const s_ of STARS){ctx.fillStyle=`rgba(220,230,255,${s_[3]})`;ctx.fillRect(s_[0]*w,s_[1]*h,s_[2],s_[2])}
   const g=ctx.createRadialGradient(w/2,h/2,r*.96,w/2,h/2,r*1.16);g.addColorStop(0,'rgba(110,175,255,.38)');g.addColorStop(.35,'rgba(76,154,255,.14)');g.addColorStop(1,'rgba(76,154,255,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(w/2,h/2,r*1.16,0,7);ctx.fill();
-  const oc=ctx.createRadialGradient(w/2-r*.4,h/2-r*.45,r*.05,w/2,h/2,r);oc.addColorStop(0,'#1f5378');oc.addColorStop(.55,'#0e2c48');oc.addColorStop(1,'#061524');ctx.fillStyle=oc;ctx.beginPath();path({type:'Sphere'});ctx.fill();
+  const oc=ctx.createRadialGradient(w/2-r*.4,h/2-r*.45,r*.05,w/2,h/2,r);oc.addColorStop(0,'#1f5378');oc.addColorStop(.55,'#0e2c48');oc.addColorStop(1,'#061524');ctx.fillStyle=oc;ctx.beginPath();ctx.arc(w/2,h/2,r,0,7);ctx.fill();
   {const gl=ctx.createRadialGradient(w/2-r*.36,h/2-r*.42,0,w/2-r*.36,h/2-r*.42,r*.42);gl.addColorStop(0,'rgba(200,225,255,.16)');gl.addColorStop(1,'rgba(200,225,255,0)');ctx.fillStyle=gl;ctx.beginPath();ctx.arc(w/2,h/2,r,0,7);ctx.fill()} // sunlight glinting off the sea
-  if(!lite()){ctx.strokeStyle='rgba(255,255,255,.045)';ctx.lineWidth=.6;ctx.beginPath();path(grat);ctx.stroke()} /* the faint grid is skipped while the globe moves */
+  if(!lite()){ctx.strokeStyle='rgba(255,255,255,.045)';ctx.lineWidth=.6;ctx.beginPath();linePath(GRATL,3);ctx.stroke()} /* the faint grid is skipped while the globe moves */
   const ctr=[-st.rot[0],-st.rot[1]];if(candW!==W){candW=W;candS=me?new Set(expandTargets()):null;mineS=me?myHexes():[]}const cand=st.mode==='world'?candS:null;const pick=st.mode==='found'?found_.hex:selHex;const lw=Math.max(.35,Math.min(1,st.scale*.4)),plw=Math.max(.75,Math.min(1.35,st.scale*.55));
   // provinces are drawn in batches, one path per colour (a nation, or a terrain type): a few dozen fills instead of hundreds, which keeps phones smooth
   {const grp=new Map();for(const p of P){if(d3.geoDistance(ctr,p.c)>1.85||offScr(p))continue;const o=OWN[p.id];const fill=o&&A[o.u]?A[o.u].color:TYPE[p.t].col,k=(o?'o':'u')+fill;let g=grp.get(k);if(!g)grp.set(k,g=[]);g.push(p)}
@@ -2826,7 +2839,7 @@ const GL=(()=>{
     /* a hairline in the fill's own colour closes the seams between neighbours; the province lines themselves are drawn once each by provLines */
     ctx.lineJoin='round';ctx.strokeStyle=k.slice(1);ctx.lineWidth=.8;ctx.stroke()}}
   provLines(ctr,OWN,plw,false);
-  ctx.beginPath();for(const g of cgPolys()){if(offScr(g)||d3.geoDistance(ctr,g.c)-g._r>1.58)continue;provPath(g,ctr)} /* off-screen and far-side borders are skipped */ctx.strokeStyle='rgba(255,224,150,.22)';ctx.lineWidth=Math.max(4,lw*5);ctx.stroke();ctx.strokeStyle='rgba(255,230,170,.85)';ctx.lineWidth=Math.max(1.1,lw*1.5);ctx.stroke(); /* real-world country borders: a thin gold line with a soft glow */
+  ctx.beginPath();for(const g of cgPolys()){if(offScr(g)||d3.geoDistance(ctr,g.c)-g._r>1.58)continue;linePath(g,isMv()||st.mode==='bg'?2.2:1.3)} /* off-screen and far-side borders are skipped */if(!(st.mode==='bg'&&st.bgq<1)){ctx.strokeStyle='rgba(255,224,150,.22)';ctx.lineWidth=Math.max(4,lw*5);ctx.stroke()}ctx.strokeStyle='rgba(255,230,170,.85)';ctx.lineWidth=Math.max(1.1,lw*1.5);ctx.stroke(); /* real-world country borders: a thin gold line with a soft glow */
   if(st.mode!=='mini')borders(ctr,OWN,lw);
   // a thin, drifting cloud layer (fades out as you zoom in, so it never hides the map)
   if(false&&st.mode!=='mini'&&st.scale<2.6){const ca=Math.min(1,(2.6-st.scale)/1.2)*.16,dr=Date.now()/9e5;for(const c_ of CLOUDS){const lon=c_[0]+dr*c_[3],v=unit([lon,c_[1]]),cvv=unit(ctr);if(dot(v,cvv)<.25)continue;const xy=proj([lon,c_[1]]);if(!xy)continue;const edge=Math.min(1,(dot(v,cvv)-.25)/.35);const rr=r*c_[2];ctx.save();ctx.globalAlpha=ca*edge;ctx.translate(xy[0],xy[1]);ctx.scale(1.7,1);ctx.drawImage(spr('cloud',G_CLOUD),-rr,-rr,rr*2,rr*2);ctx.restore()}ctx.globalAlpha=1}
@@ -2836,7 +2849,7 @@ const GL=(()=>{
    ctx.strokeStyle='rgba(170,215,255,.5)';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(w/2,h/2,r-.5,0,7);ctx.stroke()}
   if(st.scale>3.2&&st.mode==='world'){ctx.font='9px Inter,sans-serif';ctx.textAlign='center';for(const p of P){if(!(p.m||p.r)||OWN[p.id]||d3.geoDistance(ctr,p.c)>1.2)continue;const xy=proj(p.c);ctx.fillStyle=p.m?'rgba(230,220,200,.3)':'rgba(120,180,255,.4)';ctx.fillText(p.m?'▲':'≈',xy[0],xy[1]+3)}}
   if(me&&st.mode==='mini'){ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=1.2;for(const h of mineS){ctx.beginPath();path(P[h].geo);ctx.stroke()}}
-  if(cand&&cand.size){ctx.setLineDash([3,3]);ctx.strokeStyle='rgba(212,166,74,.9)';ctx.lineWidth=1.1;for(const h of cand){if(d3.geoDistance(ctr,P[h].c)>1.6)continue;ctx.beginPath();path(P[h].geo);ctx.stroke()}ctx.setLineDash([])}
+  if(cand&&cand.size){ctx.setLineDash([3,3]);ctx.strokeStyle='rgba(212,166,74,.9)';ctx.lineWidth=1.1;ctx.beginPath();for(const h of cand){if(d3.geoDistance(ctr,P[h].c)>1.6||offScr(P[h]))continue;provPath(P[h],ctr)}ctx.stroke();ctx.setLineDash([])}
   if(st.hover!=null&&st.hover!==pick){ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=1.4;ctx.beginPath();path(P[st.hover].geo);ctx.stroke()}
   if(pick!=null&&P[pick]){ctx.strokeStyle='#ffd166';ctx.lineWidth=2.2;ctx.beginPath();path(P[pick].geo);ctx.stroke();if(st.mode==='found'){ctx.fillStyle='rgba(255,209,102,.35)';ctx.fill()}}
   for(const [nu,n] of Object.entries(A)){const p=P[n.cap];if(!p||d3.geoDistance(ctr,p.c)>1.5)continue;const xy=proj(p.c),sk=supT(nu);if(sk>=2){monument(ctx,xy[0],xy[1],sk);continue} /* Patrons and Benefactors get a monument on their capital */ctx.beginPath();ctx.arc(xy[0],xy[1],3.2,0,7);ctx.fillStyle='#fff';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='#0b1118';ctx.stroke()}
@@ -3350,10 +3363,13 @@ const GL=(()=>{
    const decks=Math.min(nc,k);for(let i=0;i<ns&&k<spots.length;i++,k++){const bob=Math.sin(now/1000+i*2)*.5*z;drawSubP(spots[k][0],spots[k][1]+bob,th,z*.92,false,now);anim=true}
    n._deck=decks}else n._deck=0;
   /* bombers with no deck to sit on wait on an airstrip behind the capital; the armored divisions stand in ranks beside it */
-  const onDeck=Math.min(nb,n._deck||0),rest=nb-onDeck,bx=c0[0]-dx*(clear-10*z),by=c0[1]-dy*(clear-10*z);
-  if(rest>0){ctx.save();ctx.translate(bx,by);ctx.rotate(th);ctx.fillStyle='rgba(40,46,54,.85)';ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=.6;const hw=(rest*13+6)*z/2;ctx.fillRect(-hw,-5.5*z,hw*2,11*z);ctx.setLineDash([3*z,3*z]);ctx.beginPath();ctx.moveTo(-hw+2,0);ctx.lineTo(hw-2,0);ctx.stroke();ctx.setLineDash([]);ctx.restore();
+  /* land units must stand on land: when zooming out the same pixel gap covers far more ground, so a spot that falls in the sea is moved closer to the capital or round it until it is on land */
+  const dry=(x,y)=>{const q=proj.invert([x,y]);return!q||!seaAt(q)},ground=(x,y,ex)=>{const ok=(a,b)=>dry(a,b)&&(!ex||ex.every(([ox,oy])=>dry(a+ox,b+oy)));if(ok(x,y))return[x,y];const vx=x-c0[0],vy=y-c0[1],r0=Math.hypot(vx,vy)||1,a0=Math.atan2(vy,vx);
+   for(const f of[1,.8,.62,.46,.32,.2])for(let s=0;s<16;s++){const a=a0+(s%2?1:-1)*Math.ceil(s/2)*Math.PI/8,xx=c0[0]+Math.cos(a)*r0*f,yy=c0[1]+Math.sin(a)*r0*f;if(ok(xx,yy))return[xx,yy]}return[c0[0],c0[1]]};
+  const onDeck=Math.min(nb,n._deck||0),rest=nb-onDeck;let bx=c0[0]-dx*(clear-10*z),by=c0[1]-dy*(clear-10*z);
+  if(rest>0){{const hw0=(rest*13+6)*z/2,g0=ground(bx,by,[[px*hw0,py*hw0],[-px*hw0,-py*hw0]]);bx=g0[0];by=g0[1]}ctx.save();ctx.translate(bx,by);ctx.rotate(th);ctx.fillStyle='rgba(40,46,54,.85)';ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=.6;const hw=(rest*13+6)*z/2;ctx.fillRect(-hw,-5.5*z,hw*2,11*z);ctx.setLineDash([3*z,3*z]);ctx.beginPath();ctx.moveTo(-hw+2,0);ctx.lineTo(hw-2,0);ctx.stroke();ctx.setLineDash([]);ctx.restore();
    for(let j=0;j<rest;j++){const o=(j-(rest-1)/2)*13*z;drawStealth(bx+px*o,by+py*o,th-Math.PI/2,z*.6,'#22262b','rgba(190,200,212,.55)')}}
-  for(let g=0;g<na;g++){const side=g%2?-1:1,row=Math.floor(g/2),gx=c0[0]+px*side*(clear-12*z)-dx*row*13*z,gy=c0[1]+py*side*(clear-12*z)-dy*row*13*z,ta=Math.atan2(dy,dx);
+  for(let g=0;g<na;g++){const side=g%2?-1:1,row=Math.floor(g/2),g1=ground(c0[0]+px*side*(clear-12*z)-dx*row*13*z,c0[1]+py*side*(clear-12*z)-dy*row*13*z,[[9*z,0],[-9*z,0],[0,6*z],[0,-6*z]]),gx=g1[0],gy=g1[1],ta=Math.atan2(dy,dx);
    for(const[fx_,fy_]of[[0,-4.2],[0,4.2],[-9,0]])drawTankP(gx+Math.cos(ta)*fx_*z-Math.sin(ta)*fy_*z,gy+Math.sin(ta)*fx_*z+Math.cos(ta)*fy_*z,ta,z*.9,false)}
   if(anim){satSeen=Date.now();satLoop()}}
  // where a prestige unit leaves from when it is sent to battle: its parking spot
@@ -6775,7 +6791,10 @@ addEventListener('scroll',()=>{const t=$('amtTip');if(t&&t.style.display==='bloc
 window.addEventListener('wp-sup',()=>{lastChatKey='';lastTeamKey='';if(loaded){render();renderChat(true);try{GL.redraw()}catch(e){}}});
 window.addEventListener('wp-lastwords',()=>{const w=$('fallwords'),f=X().fallen;if(w&&f)w.innerHTML=lastWordsHTML(f);else if(!me)render()});
 window.addEventListener('wp-fallen',()=>{page='overview';found_={hex:null,color:null,gov:'dem',name:''};closeModal();SND.play('lose');if(loaded)refreshSoon();$('main').scrollTop=0});
-window.addEventListener('wp-login',()=>{const host=document.getElementById('authGlobe');if(!host)return;refreshW();GL.st.scale=1.25;GL.attach(host,'bg');const spin=()=>{if(!host.isConnected)return;GL.st.rot=[GL.st.rot[0]+.08,-18,0];GL.redraw();requestAnimationFrame(spin)};spin()});
+window.addEventListener('wp-login',()=>{const host=document.getElementById('authGlobe');if(!host)return;refreshW();GL.st.scale=1.25;GL.attach(host,'bg');GL.st.bgq=1;let lt=0,n=0,sum=0;
+ /* the globe turns at the same speed on every computer (by the clock, not by the frame). If frames take too long, the picture gets a little softer until it turns smoothly. */
+ const spin=t=>{if(!host.isConnected){GL.st.bgq=1;return}const dt=lt?Math.min(100,t-lt):16.7;lt=t;if(!document.hidden){GL.st.rot=[GL.st.rot[0]+.0048*dt,-18,0];GL.redraw();
+   if(dt<100){sum+=dt;if(++n>=24){const avg=sum/n;n=0;sum=0;if(avg>26&&GL.st.bgq>.5){GL.st.bgq=GL.st.bgq>.8?.72:.5;GL.fit()}}}}requestAnimationFrame(spin)};requestAnimationFrame(spin)});
 // ================= boot =================
 refreshW();
 (async()=>{renderSide();

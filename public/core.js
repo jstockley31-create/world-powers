@@ -1387,6 +1387,7 @@ function Core(PD, CARDS) {
   // The buying itself happens on the server (/api/late); the core only applies the effects: hired mercenaries, the alliance headquarters level, and space race stages.
   const MERC = { h: 24, f: .25, hours: 4, floor: 1e8 };
   const HQ = { levels: 5, hours: [12, 36, 84, 180, 360], floor: [2e9, 6e9, 1.4e10, 3e10, 6e10], joint: .10, def: .02, min: 1e8 }; // each level costs that many hours of the members' combined tax income (total paid in), so a small alliance pays small-alliance prices
+  const POPSLOW = { drop: .03, h: 24, f: .5 };
   const SPACE = { cdH: 12, firstX: 2, tax: .015, stages: [{ n: 'Weather satellite network', ic: '🛰', floor: 1e10, h: 8, pr: 5 }, { n: 'Orbital shipyard', ic: '🚀', floor: 2.5e10, h: 12, pr: 8 }, { n: 'Lunar outpost', ic: '🌕', floor: 6e10, h: 18, pr: 12 }, { n: 'Asteroid mining station', ic: '☄', floor: 1.5e11, h: 24, pr: 16 }, { n: 'Interstellar probe', ic: '🌌', floor: 4e11, h: 36, pr: 25 }] }; // price: the floor, or that many hours of the buyer's tax income if that is more
   const mercOn = (n, k, now) => !!(n && n.merc && n.merc.k === k && n.merc.until > (now || Date.now()));
   const hqLv = (W, u) => { const b = blocOf(W, u); return b && b.hq ? Math.max(0, Math.min(HQ.levels, b.hq.lv || 0)) : 0; };
@@ -1550,7 +1551,7 @@ function Core(PD, CARDS) {
     if (!U.hT) { U.hT = W.now; return true; } const hrs = Math.min(12, Math.floor((W.now - U.hT) / tq(W, HOUR))); if (hrs < 1) return ch; U.hT += hrs * tq(W, HOUR); if (W.now - U.hT > tq(W, HOUR)) U.hT = W.now;
     let earn = 0; for (const v of rts.slice(0, UPG.route.cap)) if (!routeCut(W, u, v)) earn += routePay(W, u, v) * hrs; if (earn) { n.cash += earn; n.rev = (n.rev || 0) + earn; U.rEarn = (U.rEarn || 0) + earn; }
     if (rf && U.ref) { const R_ = UPG.lvl.list.refine; if (U.ref.oil) { const full = Math.max(R_.oil * rf, Math.floor((n.res.oil || 0) * R_.share * rf)), q = Math.min(full * hrs, Math.max(0, Math.floor((n.res.oil || 0) - consumption(n).oil * 36))); if (q > 0) { n.res.oil -= q; n.res.goods = (n.res.goods || 0) + Math.floor(q * R_.yield); } }
-      if (U.ref.food) { const full = Math.max(R_.food * rf, Math.floor((n.res.food || 0) * R_.share * rf)), q = Math.min(full * hrs, Math.max(0, Math.floor((n.res.food || 0) - consumption(n).food * 72))); if (q > 0) { n.res.food -= q; n.pop = Math.min(Math.max(n.pop, popCap(W, u)), n.pop * (1 + R_.pop * rf * (q / full))); } } }
+      if (U.ref.food) { const full = Math.max(R_.food * rf, Math.floor((n.res.food || 0) * R_.share * rf)), q = Math.min(full * hrs, Math.max(0, Math.floor((n.res.food || 0) - consumption(n).food * 72))); if (q > 0) { n.res.food -= q; n.pop = Math.min(Math.max(n.pop, popCap(W, u)), n.pop * (1 + R_.pop * rf * (q / full) * ((n.popSlow || 0) > W.now ? POPSLOW.f : 1))); } } }
     return true; }
   // nuclear prices: test and Chaos worlds keep the old flat price; everywhere else it is the minimum or a multiple of your own tax income, whichever is more
   const nukeFlat = W => !!(W.cfg && (W.cfg.chaos || W.cfg.nukeTest));
@@ -2912,7 +2913,11 @@ function Core(PD, CARDS) {
     if (!n.gdpHist.length || W.now - n.gdpHist[n.gdpHist.length - 1].t >= HOUR) { n.gdpHist.push({ t: W.now, v: Math.round(n.gdp), p: Math.round(n.pop), m: Math.round(n.troops || 0), c: Math.round(n.cash || 0), a: Math.round(n.approval || 0), s: Math.round(n.stability || 0), w: Math.round(power(W, u)), h: hs.length }); if (n.gdpHist.length > 48) n.gdpHist.shift(); }
     // population
     if (W.m.pandemic) n.pop *= 1 - .004 * W.m.pandemicCut * (1 - n.health / 100);
-    if (foodShort) n.pop *= .985; else if (n.approval > 35) n.pop = Math.min(Math.max(n.pop, popCap(W, u)), n.pop * (1 + .012 * (.5 + n.health / 100)));
+    // WAR DAMAGE LASTS: a sudden loss of 3% or more of the people (a nuke, fallout, a missile or bombing strike, a lost battle, a disaster) halves population regrowth for the next 24 hours
+    if (n.popPk && n.pop < n.popPk * (1 - POPSLOW.drop)) { const was = (n.popSlow || 0) > W.now; n.popSlow = W.now + tq(W, POPSLOW.h * HOUR); if (!was && !n.ai) note(W, u, 'war', `🩹 Your population took heavy losses. It will regrow at half speed for the next ${POPSLOW.h} hours.`); }
+    const popF = (n.popSlow || 0) > W.now ? POPSLOW.f : 1;
+    if (foodShort) n.pop *= .985; else if (n.approval > 35) n.pop = Math.min(Math.max(n.pop, popCap(W, u)), n.pop * (1 + .012 * (.5 + n.health / 100) * popF));
+    n.popPk = n.pop;
     if (n.cash < 0) n.morale = clamp(n.morale - 3, 0, 100);
     // public opinion
     const apT = 55 - (n.tax - 20) * 1.2 + g.ap - w * (n.gov === 'dem' ? 10 : n.gov === 'dic' ? 3 : 6) - (foodShort ? 15 : 0) - (goodsShort ? 8 : 0) - (sanctioned(n) ? 6 : 0) + Math.min(5, traders(W, u).length) * 1.5
