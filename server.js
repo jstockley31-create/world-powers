@@ -4131,7 +4131,7 @@ async function handle(req, res) {
       if (W.wgStart) { if (!wgBegin(W.wgStart.a, W.wgStart.b)) r.msg = 'War games could not start right now.'; }
       // your own nation comes back with the answer, so the screen updates the moment the action is done (no waiting on the live stream)
       const fell = b.c === 'attack' ? (W.fallen || []).find(f => f.by === me.id && !BOTS.isBot(f.id)) : null; /* a player's capital fell: the attacker may leave them a last message */
-      return send(res, 200, { ok: true, fell: fell ? { id: fell.id, t: fell.t, name: fell.name, mins: LASTWORDS_MIN } : undefined, msg: r.msg, battle: r.battle, camp: r.camp, wg: r.wg, trek: r.trek, promoted: W.promoted || null, selHex: W.selHex != null ? W.selHex : null, covert: r.ok, casino: r.casino ? { ...r.casino, tot: casinoTotals() } : undefined, me: S.docs['nations/' + me.id] || null });
+      return send(res, 200, { ok: true, fell: fell ? { id: fell.id, t: fell.t, name: fell.name, mins: LASTWORDS_MIN } : undefined, msg: r.msg, battle: r.battle, camp: r.camp, wg: r.wg, trek: r.trek, strike: r.strike ? { h: r.strike.h } : undefined, heavy: r.heavy ? { h: r.heavy.h } : undefined, /* where the strike landed, so the camera can follow it */ promoted: W.promoted || null, selHex: W.selHex != null ? W.selHex : null, covert: r.ok, casino: r.casino ? { ...r.casino, tot: casinoTotals() } : undefined, me: S.docs['nations/' + me.id] || null });
     }
 
     // ---- last words: the conqueror of a player's capital may leave one short message on that player's fall screen ----

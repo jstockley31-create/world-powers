@@ -1842,10 +1842,12 @@ function Core(PD, CARDS) {
   const MISSILE = { tech: 25, cash: 4e5, steel: 40, oil: 40, mun: 10 };
   // missiles per strike: 5 at tech 15, +1 for every 2 tech levels above that, +1 each at Senator, President and Emperor (up to 10), then +1 for every 4 provinces (up to 10 more)
   const maxMissiles = n => { if (!n || (n.tech || 0) < MISSILE.tech) return 0; const r = rankOf(n.xp); return Math.min(10, 5 + Math.floor(((n.tech || 0) - MISSILE.tech) / 2) + (r >= 4 ? 1 : 0) + (r >= 6 ? 1 : 0) + (r >= 8 ? 1 : 0)) + Math.min(10, Math.floor(hexN(n) / 4)); };
-  function strike(W, u, v, kind, target, count, rng) { dropShield(W.A[u]);
+  // aim: the province the player clicked. Used when it belongs to the target (and, for weapons that need a coast, is coastal); otherwise the old automatic choice
+  const aimAt = (W, v, aim, hs) => { const a = Number(aim); return aim != null && aim !== '' && Number.isInteger(a) && owner(W, a) === v && (!hs || hs.includes(a)) ? a : null; };
+  function strike(W, u, v, kind, target, count, rng, aim) { dropShield(W.A[u]);
     const why = canStrike(W, u, v); if (why) fail(why);
     const me = W.A[u], d = W.A[v]; if (!['stock', 'infra', 'mil'].includes(target)) fail('Choose a target.');
-    count = Math.floor(Number(count)); let P = 0, lost = 0, hits = 0, icept = 0; const hs0 = hexesOf(W, v), hh = batPick(W, v, hs0) ?? (hs0.length ? hs0[Math.floor(rng() * hs0.length)] : d.cap); // where the strike lands (chosen first: the Golden Dome only covers provinces near the capital)
+    count = Math.floor(Number(count)); let P = 0, lost = 0, hits = 0, icept = 0; const hs0 = hexesOf(W, v), hh = aimAt(W, v, aim, hs0) ?? batPick(W, v, hs0) ?? (hs0.length ? hs0[Math.floor(rng() * hs0.length)] : d.cap); // where the strike lands (chosen first: the Golden Dome only covers provinces near the capital)
     if (kind === 'air') {
       if (!(count >= 5) || count > (me.air || 0)) fail(`Send between 5 and ${num(me.air || 0)} aircraft.`);
       if (me.res.oil < count * 3) fail(`Needs ${num(count * 3)} oil.`);
@@ -1878,7 +1880,7 @@ function Core(PD, CARDS) {
     aggrHit(W, u, v, kind === 'air' ? 'air strike' : 'missile strike');
     { const bk = hits > 0 ? batter(W, v, hh) : 0; (W.strikeFx = W.strikeFx || []).push({ id: rid(), by: u, byName: me.name, to: v, toName: d.name, from: me.cap, h: hh, place: pname(hh), kind, n: count, lost, hits, icept, target, bat: bk, t: W.now }); if (bk) note(W, v, 'attack', `💥 ${pname(hh)} is battered by ${me.name}'s strike: its defense is down ${Math.round(bk * BATTER.per * 100)}% for ${BATTER.h} hours.`); }
     if (icept) { note(W, v, 'attack', `🛡 Your Golden Dome shot down ${icept} of ${count} missile${count > 1 ? 's' : ''} fired by ${me.name}.`); }
-    return { msg: `Strike complete — ${sum}.${icept ? ` Their Golden Dome shot down ${icept} of your ${count} missiles.` : ''}`, strike: { kind, target, count, lost, hits, icept, dmg, sum } };
+    return { msg: `Strike complete — ${sum}.${icept ? ` Their Golden Dome shot down ${icept} of your ${count} missiles.` : ''}`, strike: { kind, target, count, lost, hits, icept, dmg, sum, h: hh } };
   }
   // DIRTY BOMB: a missile with radioactive material. Cheaper and far weaker than a nuke, but it leaves a radioactive cloud over one province for 24 hours.
   function canDirty(W, u, v) {
@@ -1938,14 +1940,14 @@ function Core(PD, CARDS) {
   // 'an artillery barrage', 'an EMP strike', 'a hypersonic missile'
   const hvN = H => /^[A-Z]{2}/.test(H.n) ? H.n : H.n[0].toLowerCase() + H.n.slice(1);
   const hvA = H => { const nm = hvN(H); return (/^[aeiou]/i.test(nm) ? 'an ' : 'a ') + nm; };
-  function heavy(W, u, v, k, rng) {
+  function heavy(W, u, v, k, rng, aim) {
     const why = canHeavy(W, u, v, k); if (why) fail(why); dropShield(W.A[u]); const me = W.A[u], d = W.A[v], R = rng || Math.random, G = gapF(me, d) * (['cyber', 'blockade', 'raid', 'sub', 'emp'].includes(k) ? 1 : cdF(d)), H = hvScale(HEAVY[k], G);
     me.res.mun = (me.res.mun || 0) - (H.mun || 0);
     // whole levels (infrastructure, development) are lost with a chance that shrinks with the tech gap
     const lv = x => { const y = x * Math.min(1, G); return Math.floor(y) + (R() < y - Math.floor(y) ? 1 : 0); };
     if (k !== 'bombard' && k !== 'blockade' && k !== 'carpet') { const c = heavyCost(k); me.cash -= c.cash; me.res.steel -= c.steel; me.res.oil -= c.oil; me.res.goods -= c.goods; }
     me.cd['hv_' + k] = W.now + tq(W, H.cdH * HOUR);
-    const hs = k === 'bombard' || k === 'blockade' || k === 'subsalvo' || k === 'carrier' ? coastOf(W, v) : hexesOf(W, v), h0 = hs.length ? hs[Math.floor(R() * hs.length)] : d.cap, h = k === 'orbital' ? d.cap : (BATTER.kinds.includes(k) && batPick(W, v, hs)) || (k === 'raid' || k === 'cruise' ? (hexesOf(W, v).filter(x => devLvl(d, x) > 0).sort((a, b) => devLvl(d, b) - devLvl(d, a))[0] ?? h0) : h0), place = pname(h), dmg = {};
+    const hs = k === 'bombard' || k === 'blockade' || k === 'subsalvo' || k === 'carrier' ? coastOf(W, v) : hexesOf(W, v), h0 = hs.length ? hs[Math.floor(R() * hs.length)] : d.cap, h = k === 'orbital' ? d.cap : (aimAt(W, v, aim, hs) ?? ((BATTER.kinds.includes(k) && batPick(W, v, hs)) || (k === 'raid' || k === 'cruise' ? (hexesOf(W, v).filter(x => devLvl(d, x) > 0).sort((a, b) => devLvl(d, b) - devLvl(d, a))[0] ?? h0) : h0))), place = pname(h), dmg = {};
     let sum = '', icept = 0, traced = true, fxKind = 'missile', from = me.cap, lost = 0, fxH = h, fxN = 0;
     const nearOwn = list => list.length ? list.slice().sort((a, b) => kmBetween(+a, +fxH) - kmBetween(+b, +fxH))[0] : me.cap;
     if (k === 'ballistic') {
@@ -1990,7 +1992,7 @@ function Core(PD, CARDS) {
       const f = (A_ - lost) / Math.max(1, A_); dmg.pop = Math.floor((d.pop || 0) * H.pop * f); d.pop -= dmg.pop; dmg.troops = Math.floor((d.troops || 0) * H.troops * f); d.troops -= dmg.troops; dmg.infra = f > .5 ? Math.min(d.infra || 0, lv(H.infra)) : 0; d.infra -= dmg.infra; d.stability = clamp(d.stability - H.st, 0, 100); d.approval = clamp(d.approval - 3, 0, 100);
       sum = `${num(dmg.pop)} people and ${num(dmg.troops)} troops killed${dmg.infra ? ', infrastructure −1' : ''}${lost ? ` (their air defences shot down ${lost} of your ${A_} bombers)` : ''}`;
     } else if (k === 'sub') {
-      fxKind = 'sea'; { const tc = coastOf(W, v); fxH = tc.length ? tc[Math.floor(R() * tc.length)] : h; } from = nearOwn(coastOf(W, u)); fxN = 3; const E = d.ships || 0, sunk = Math.max(G < .6 ? 0 : 1, Math.round(E * H.sink)); dmg.ships = Math.min(E, sunk); d.ships -= dmg.ships; lost = R() < .3 ? 1 : 0; me.ships -= lost;
+      fxKind = 'sea'; { const tc = coastOf(W, v); fxH = aimAt(W, v, aim, tc) ?? (tc.length ? tc[Math.floor(R() * tc.length)] : h); } from = nearOwn(coastOf(W, u)); fxN = 3; const E = d.ships || 0, sunk = Math.max(G < .6 ? 0 : 1, Math.round(E * H.sink)); dmg.ships = Math.min(E, sunk); d.ships -= dmg.ships; lost = R() < .3 ? 1 : 0; me.ships -= lost;
       sum = dmg.ships ? `${dmg.ships} of their warship${dmg.ships > 1 ? 's' : ''} torpedoed and sunk${lost ? ' (you lost a submarine)' : ''}` : `their far more advanced fleet evaded every torpedo${lost ? ' (you lost a submarine)' : ''}`;
     } else if (k === 'subsalvo') { // a submarine surfaces off their coast and fires a salvo of missiles at it
       const cnt = (me.pu || {}).sub || 1, M = 3 + cnt, dm = domeOn(W, d, h); let hits = 0; for (let i = 0; i < M; i++) { if (dm && R() < domeMis(d) * H.domeX) icept++; else hits++; } const f = hits / M * (1 + .2 * (cnt - 1));
@@ -3850,7 +3852,7 @@ function Core(PD, CARDS) {
       case 'decide': return decide(W, u, String(c.id), c.o, rng);
       case 'joint': return jointSet(W, u, c.share);
       case 'attack': return attack(W, u, c.h, c.x, c.air, rng, !!c.vassal, c.mode === 'armor' ? 'armor' : 'inf');
-      case 'strike': return strike(W, u, String(c.v), String(c.kind), String(c.target), c.n, rng);
+      case 'strike': return strike(W, u, String(c.v), String(c.kind), String(c.target), c.n, rng, c.h);
       case 'nuke': return buildNuke(W, u);
       case 'ntest': return nukeTest(W, u, rng, c.delay);
       case 'warhead': return buildWarhead(W, u);
@@ -3867,7 +3869,7 @@ function Core(PD, CARDS) {
       case 'offercancel': return cancelOffer(W, u, String(c.id));
       case 'flag': return setFlag(W, u, c.flag, c.motto);
       case 'dirty': return dirtyBomb(W, u, c.v, rng);
-      case 'heavy': return heavy(W, u, String(c.v), String(c.k), rng);
+      case 'heavy': return heavy(W, u, String(c.v), String(c.k), rng, c.h);
       case 'office': return buildOffice(W, u);
       case 'independence': return independence(W, u);
       case 'freevassal': return freeVassal(W, u, String(c.v));
