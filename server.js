@@ -487,6 +487,7 @@ function autoJail(uid, why, script, hard) { if (hcExempt(uid)) return false; if 
 // called before every operation: returns a refusal with a picture when a check is due or still open
 function hcGate(uid, isAct) {
   if (S.config && S.config.humanCheck === false) return null; if (hcExempt(uid)) return null;
+  { const d0 = S.docs['nations/' + uid]; if (d0 && d0.created && Date.now() - d0.created < 60 * 60e3 && !((S.hc || {})[uid] || {}).pend) return null; } // Dec 3: no quick check in a nation's first hour, so a new leader's first steps are never interrupted
   const lv = hcLv(uid); if (lv === 'off') { const h0 = (S.hc || {})[uid]; if (h0 && (h0.pend || h0.lock)) { h0.pend = null; h0.lock = 0; } return null; }
   const h = hcState(uid), now = Date.now();
   if (h.lock > now) return { error: `Too many wrong answers. Operations unlock in ${Math.ceil((h.lock - now) / 1000)} seconds.`, hc: hcPub(h.pend), lock: h.lock };
@@ -690,6 +691,12 @@ function fairSample() { try { S.scoreHist = S.scoreHist || {}; const W = mkWorld
   commit(W); persist(); } catch (e) { logErr('Fair score sample failed: ' + e.message); } }
 // note when each nation joined its current bloc (from this update on), so bloc-mates kept for a day count as alliances in the fair score
 function blocSince() { try { const now = Date.now(); for (const [k, n] of Object.entries(S.docs)) { if (!k.startsWith('nations/') || !n) continue; const id = k.slice(8); if (!n.bloc) { if (n.blocT) { delete n.blocT; delete n.blocId; } continue; } if (n.blocId !== n.bloc) { n.blocId = n.bloc; n.blocT = now; try { sendNation(id); } catch (e) {} } } } catch (e) { logErr('Bloc tracking failed: ' + e.message); } }
+// SCORE BY THE HOUR (Dec 3): every nation's score, once an hour, kept for the whole season (and the last 30 days of the permanent world), so a season's race can be charted afterwards.
+// Separate from scoreHist above, which is the 12-hour average the rankings use and is not touched.
+function scoreHourly() { try { const now = Date.now(), key = S.fresh ? 's:' + ((S.seasons && S.seasons.cur && S.seasons.cur.id) || S.fresh.id) : 'world'; S.scoreHr = S.scoreHr || {}; const H = S.scoreHr[key] = S.scoreHr[key] || { t0: now, name: S.fresh ? ((S.seasons && S.seasons.cur && S.seasons.cur.name) || 'Season') : 'Permanent world', pts: [], names: {} };
+  const last = H.pts[H.pts.length - 1]; if (last && now - last[0] < 55 * 60e3) return; const W = mkWorld(), row = {}; for (const u of Object.keys(W.A)) { if (W.A[u].ai) continue; row[u] = Math.round(core.liveScore(W, u)); H.names[u] = W.A[u].name; }
+  H.pts.push([now, row]); if (H.pts.length > 720) H.pts = H.pts.slice(-720); const ks = Object.keys(S.scoreHr).filter(k => k !== 'world'); while (ks.length > 4) delete S.scoreHr[ks.shift()]; persist(); } catch (e) { try { logErr('Hourly score: ' + (e.stack || e)); } catch (x) {} } }
+setInterval(scoreHourly, 5 * 60e3).unref(); setTimeout(scoreHourly, 40e3).unref();
 setInterval(() => { blocSince(); fairSample(); }, 10 * 60e3).unref(); setTimeout(() => { blocSince(); fairSample(); }, 20e3).unref();
 const mkWorld = () => { const W = core.world(nationsMap(), effCfg(), Date.now(), S.event, S.council, S.blocs, S.crisis, extW()); if (S.casino) { W.czJ = S.casino.jp; W.czT = S.casino.tourOff ? null : S.casino.tour; W.czJ2 = S.casino.jp2; } return W; };
 // how long a nuclear missile takes to reach its target on everyone's globe (the client uses the same formula), plus the camera's lead-in
@@ -3365,6 +3372,7 @@ async function adminRoute(p, req, res, me) {
     const lb = S.lastBackupT || 0; add(now - lb < 30 * HOUR ? 'ok' : 'amber', 'Server', now - lb < 30 * HOUR ? `Last nightly backup ${Math.round((now - lb) / HOUR)} hours ago` : 'No nightly backup in over 30 hours', '');
     return send(res, 200, { items: out, emails: Object.values(S.users).map(u => String(u.email || '').toLowerCase()).filter(e => e.includes('@')), t: now });
   }
+  if (p === '/api/admin/scorehr' && req.method === 'GET') return send(res, 200, { hist: S.scoreHr || {} });
   if (p === '/api/admin/helpdesk') { // owner only (not in COADMIN_OK); nothing here is audit-logged, so it never shows on /fair
     if (req.method === 'GET') return send(res, 200, { list: hdView() });
     const b = await readBody(req, 12 * 1024), id = String(b.id || ''), T = S.helpdesk[id];
