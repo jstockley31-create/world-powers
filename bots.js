@@ -316,7 +316,7 @@ module.exports = function makeBots(core, WP, rng) {
     if (myWars.length && rng() < ({ warlord: .06, expansionist: .04, merchant: .015, isolationist: .01 }[n.ai.p] || .02)) { const v = pick(myWars), k = pick(['ballistic', 'bombard', 'drones', 'drones', 'raid', 'artillery', 'artillery', 'cruise', 'sub']); if (!core.canHeavy(W, u, v, k)) { const r = tryExec(W, u, { c: 'heavy', v, k }); if (r) return r; } }
     if (myWars.length && (n.air || 0) >= 10 && rng() < ({ warlord: .18, expansionist: .1, merchant: .05, isolationist: .03 }[n.ai.p] || .05)) { const v = pick(myWars); if (!core.canStrike(W, u, v)) { const r = tryExec(W, u, { c: 'strike', v, kind: 'air', target: 'mil', n: Math.floor(n.air * .6) }); if (r) return r; } }
     // covert operations against enemies (warlords and isolationists mostly)
-    if (myWars.length && n.spies >= 2 && !core.left(W, n, 'covert') && rng() < (n.ai.p === 'warlord' ? .25 : .08)) { const v = pick(myWars); const op = W.A[v].tech > n.tech && n.spies >= 3 ? 'steal' : pick(['sabotage', 'unrest', 'blackout', 'crash', 'poison', 'recon']); const r = tryExec(W, u, { c: 'covert', op, v }); if (r) return r; }
+    if (myWars.length && n.spies >= 2 && !core.left(W, n, 'covert') && rng() < (n.ai.p === 'warlord' ? .25 : .08)) { const v = pick(myWars); const op = W.A[v].tech > n.tech && n.spies >= 3 ? 'steal' : pick(['sabotage', 'unrest', 'blackout', 'crash', 'recon']); const r = tryExec(W, u, { c: 'covert', op, v }); if (r) return r; }
     // 6) development according to personality
     if (n.approval < 45 && !core.left(W, n, 'rally')) return tryExec(W, u, { c: 'act', k: 'rally' });
     for (const k of per.build) if (!core.left(W, n, k) && n.cash > 2.5e5) { const r = tryExec(W, u, { c: 'act', k }); if (r) return r; }
