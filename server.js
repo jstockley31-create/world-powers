@@ -913,6 +913,7 @@ if (!S.sx || !S.sx.p) S.sx = { p: Object.fromEntries(SXK.map(k => [k, SX.base]))
 // one-time: the exchange used to step every 5 minutes. Keep that day of prices for the charts, and shrink the running event average to the new small steps.
 if (!S.sx.m5) { S.sx.m5 = (S.sx.log || []).map(x => ({ t: x.t, p: x.p })); for (const k of Object.keys(S.sx.comp || {})) S.sx.comp[k] /= SX_TICK / 5e3; }
 // one-time (Nov 29): steps went from every 5 seconds to every second, so the running event average shrinks to match
+if (!S.migSxCalm1) { S.migSxCalm1 = 1; if (S.sx && S.sx.vr) for (const k of Object.keys(S.sx.vr)) S.sx.vr[k] = Math.min(S.sx.vr[k], S.sx.vt || 1); } // Dec 3: every company was stuck at its stormiest; start them from today's normal
 if (!S.migSx1s) { S.migSx1s = 1; for (const k of Object.keys(S.sx.comp || {})) S.sx.comp[k] /= 5; }
 // one-time: the exchange reported the last Chaos world's strikes and nukes as market news. Take those lines out.
 if (!S.migSxChaos) { S.migSxChaos = 1; const c = S.chaosLast; if (c && c.t && c.end) S.sx.news = (S.sx.news || []).filter(x => x.split || !(x.t >= c.t && x.t <= c.end + 90e3)); }
@@ -1240,7 +1241,7 @@ function sxResearch() { const X = S.sx, F = X.fd; if (!F || !F.e) return null; c
 function sxFast() { if (SHUTTING) return; const now = Date.now(), X = S.sx, ev = sxEvQ; sxEvQ = [];
   X.vr = X.vr || {}; X.mom = X.mom || {}; const pull0 = X.pull || {}; X.pull = {}; for (const k of SXK) X.pull[k] = (pull0[k] || 0) + SXR.momA * (X.mom[k] || 0); /* a little short-term momentum, as in real markets */
   const r = WP.sxStep(X, [sxNorm(), ...SXK.map(sxNorm)], ev), news = []; X.pull = pull0; X.jump = {};
-  { const sig = SX.sm * Math.sqrt(SX.stepS / (SX.tickMin * 60)); for (const k of SXK) { const v = r.mv[k] || 0, cur = X.vr[k] || 1, tgt = X.vt || 1; X.vr[k] = Math.max(.6, Math.min(2.5, cur + (tgt - cur) / 7200 + (Math.abs(v) > 6 * sig * (SX.secs[k].s / SX.sm) ? .12 : 0))); X.mom[k] = (X.mom[k] || 0) + (v - (X.mom[k] || 0)) / SXR.momN; } }
+  { const sig = SX.sm * Math.sqrt(SX.stepS / (SX.tickMin * 60)); for (const k of SXK) { const v = r.mv[k] || 0, cur = X.vr[k] || 1, tgt = X.vt || 1; X.vr[k] = Math.max(.6, Math.min(2.5, cur + (tgt - cur) / 7200 + (Math.abs(v) > 6 * sig * (SX.secs[k].s / SX.sm) * cur * Math.max(.25, Math.min(3, X.v || 1)) ? .12 : 0))); /* Dec 3: a 'big move' is measured against the swings the company is having right now. Before, a wild market setting made ordinary steps count as big, so every company stayed stuck at its stormiest and prices sank */ X.mom[k] = (X.mom[k] || 0) + (v - (X.mom[k] || 0)) / SXR.momN; } }
   for (const k of SXK) { const sp = (X.spl || {})[k]; if (sp && now >= sp.at) { X.F[k] = (X.F[k] || 1) * sp.x; news.push({ t: now, split: k, x: sp.x }); delete X.spl[k]; continue; } }
   for (const k of SXK) { if ((X.spl || {})[k]) continue; const d = sxShow(k); if (d > SX.splitHi) { X.F[k] = (X.F[k] || 1) * SX.splitX; news.push({ t: now, split: k, x: SX.splitX }); } else if (d < SX.splitLo) { X.F[k] = (X.F[k] || 1) / SX.splitX; news.push({ t: now, split: k, x: 1 / SX.splitX }); } }
   const p = SX_ALL.map(k => Math.round(sxShow(k) * 1e4) / 1e4); SXTK.push([now, p]); if (SXTK.length > 1300) SXTK = SXTK.slice(-1200);
