@@ -159,7 +159,7 @@ const sxPrice = (p, k) => k === SX.idx.k ? sxIndex(p) : (p[k] || SX.base);
 // REBEL CAMPS: neutral camps that appear on unclaimed land. Any nation can attack one for loot and experience, without a war and
 // without angering anyone. A camp's garrison is sized to the attacker (a share of the army its people could support), so a camp is a
 // fair fight for a small nation and a large one alike. Lose and you lose troops; win and the camp is gone for everyone.
-const CAMP = { max: 12, everyH: 1, near: 2500, lifeH: 48, cdMin: 30, minX: 10, lv: [{ n: 'Rebel outpost', ic: '⛺', f: .1, loot: 1.5, xp: 25 }, { n: 'Rebel camp', ic: '🏕', f: .2, loot: 3.5, xp: 50 }, { n: 'Rebel stronghold', ic: '🏰', f: .35, loot: 8, xp: 100 }], lossA: .5, costF: .5 };
+const CAMP = { max: 12, everyH: 1, near: 2500, lifeH: 48, cdMin: 30, minX: 10, lv: [{ n: 'Rebel outpost', ic: '⛺', f: .1, g: .3, loot: 1.5, xp: 25 }, { n: 'Rebel camp', ic: '🏕', f: .2, g: .55, loot: 3.5, xp: 50 }, { n: 'Rebel stronghold', ic: '🏰', f: .35, g: .85, loot: 8, xp: 100 }] /* g (Dec 3): a garrison is never more than this share of the army the attacker actually has, so every camp can be beaten by a nation that sends enough of its army */, lossA: .5, costF: .5 };
 // WAR GAMES: two nations agree to an hour of mock battles. Each mock attack uses the real battle rules against the real defenses, but
 // nothing is spent and nobody loses a soldier. Both sides see every result.
 const WARGAME = { h: 1, offerH: 12 };
@@ -3184,7 +3184,7 @@ function Core(PD, CARDS) {
 
   // ================= rebel camps =================
   const campAt = (W, h) => (W.CAMPS || []).find(c => c.h === +h && c.until > W.now) || null;
-  const campDef = (W, u, c) => { const n = W.A[u], L = CAMP.lv[c.lv] || CAMP.lv[0]; return Math.max(60, troopCap(n) * L.f) * techF(n) * (P[c.h] && P[c.h].m ? 1.25 : 1); };
+  const campDef = (W, u, c) => { const n = W.A[u], L = CAMP.lv[c.lv] || CAMP.lv[0]; return Math.max(60, Math.min(troopCap(n) * L.f, L.g ? (n.troops || 0) * L.g : Infinity)) * techF(n) * (P[c.h] && P[c.h].m ? 1.25 : 1); };
   const campLoot = (W, u, c) => Math.round(expUnit(W.A[u]) * (CAMP.lv[c.lv] || CAMP.lv[0]).loot);
   function campPlan(W, u, h, X) { const n = W.A[u], c = campAt(W, h); if (!n || !c) return null; X = Math.max(0, Math.min(n.troops || 0, Math.floor(X == null ? (n.troops || 0) * .8 : X)));
     const atk = X * atkMult(n), def = campDef(W, u, c); let w = 0; for (let i = 0; i < 20; i++) for (let j = 0; j < 20; j++) if (atk * (.85 + .3 * (i + .5) / 20) > def * (.9 + .2 * (j + .5) / 20)) w++;
