@@ -2,10 +2,11 @@
 // Every puzzle is built from a seed, so two players (or a player and a recorded "ghost") get exactly the same one,
 // and the server re-plays what the player did to work out the score. Nothing here touches the game world.
 'use strict';
+const DS = require('./public/core.js').DSIM; // the second set of duel games lives in the shared engine, so the page and the server run the same rules
 const LVLS = ['easy', 'medium', 'hard'];
-const OPS = ['heist', 'cipher', 'warplans', 'assassinate', 'missile', 'capital', 'border', 'market'];
-const DUEL_NAMES = { warplans: 'a memory duel', heist: 'a vault-cracking duel', cipher: 'a code-breaking duel', assassinate: 'a shooting duel', missile: 'a missile-defense duel', capital: 'a map duel', border: 'a checkpoint duel', market: 'a trading duel' };
-const TITLES = { heist: 'Master safecracker', cipher: 'Master codebreaker', warplans: 'Master of memory', assassinate: 'Sharpshooter', missile: 'Shield of the nation', capital: 'Master navigator', border: 'Chief inspector', market: 'Market wizard' };
+const OPS = ['heist', 'cipher', 'warplans', 'assassinate', 'missile', 'capital', 'border', 'market', ...DS.OPS];
+const DUEL_NAMES = { warplans: 'a memory duel', heist: 'a vault-cracking duel', cipher: 'a code-breaking duel', assassinate: 'a shooting duel', missile: 'a missile-defense duel', capital: 'a map duel', border: 'a checkpoint duel', market: 'a trading duel', ...DS.NAMES };
+const TITLES = { heist: 'Master safecracker', cipher: 'Master codebreaker', warplans: 'Master of memory', assassinate: 'Sharpshooter', missile: 'Shield of the nation', capital: 'Master navigator', border: 'Chief inspector', market: 'Market wizard', ...DS.TITLES };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function rngOf(seed) { let a = (seed >>> 0) || 1; const f = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; f.int = (lo, hi) => lo + Math.floor(f() * (hi - lo)); f.pick = L => L[Math.floor(f() * L.length)]; f.shuffle = L => { for (let i = L.length - 1; i > 0; i--) { const j = Math.floor(f() * (i + 1)); [L[i], L[j]] = [L[j], L[i]]; } return L; }; return f; }
 
@@ -48,6 +49,7 @@ function mktPlay(P, acts) { let cash = MKTS.cash, units = 0, last = -1, n = 0; f
 
 function make(op, lvl, seed) {
   const L = LVLS.includes(lvl) ? lvl : 'medium', r = rngOf(seed);
+  if (DS.OPS.includes(op)) return DS.make(op, L, r);
   if (op === 'warplans') { const M = MEMO[L], ic = r.shuffle(MEMO_ICONS.slice()), cards = []; for (const x of ic.slice(0, M.pairs)) cards.push(x, x); r.shuffle(cards);
     return { secret: { cards, lvl: L }, pub: { kind: 'memory', cards, lvl: L, pairs: M.pairs, show: M.show, time: M.time } }; }
   if (op === 'assassinate') { const S_ = SNIPE[L], q = { w1: (.45 + r() * .35) * S_.sp, w2: (.9 + r() * .6) * S_.sp, p1: r() * 6.28, p2: r() * 6.28, r: S_.r };
@@ -85,6 +87,7 @@ function make(op, lvl, seed) {
 // what the player did -> a score from 0 to 1 and a short reason. secs = seconds since the puzzle was handed out.
 function score(op, secret, b, secs) {
   b = b || {};
+  if (DS.OPS.includes(op)) return DS.score(op, secret, b, secs);
   if (op === 'warplans') { const S_ = secret, M = MEMO[S_.lvl], flips = Array.isArray(b.flips) ? b.flips.slice(0, 200) : []; let last = M.show - .3, open = null, matched = new Set(), miss = 0;
     for (const f of flips) { const i = Math.round(+f.i), t = +f.t; if (!(i >= 0 && i < S_.cards.length) || !(t >= last) || t > secs + 1.5) return { skill: 0, why: 'the flips did not add up' }; last = t; if (matched.has(i) || i === open) continue;
       if (open == null) { open = i; continue; } if (S_.cards[open] === S_.cards[i]) { matched.add(open); matched.add(i); } else miss++; open = null; }
@@ -129,5 +132,5 @@ function score(op, secret, b, secs) {
   return { skill: 0, why: 'unknown game' };
 }
 // what to show after the round (the decoded message, the real places, the right calls)
-function reveal(op, secret) { if (op === 'cipher') return { plain: secret }; if (op === 'border') return { truth: secret.truth }; if (op === 'market') return { best: Math.round(mktBest(secret.P)) }; return {}; }
+function reveal(op, secret) { if (DS.OPS.includes(op)) return {}; if (op === 'cipher') return { plain: secret }; if (op === 'border') return { truth: secret.truth }; if (op === 'market') return { best: Math.round(mktBest(secret.P)) }; return {}; }
 module.exports = { OPS, LVLS, DUEL_NAMES, TITLES, make, score, reveal, MSL, mslPos, CAPS, kmBetween, MKTS, mktBest, mktPlay, snipePos, rngOf };

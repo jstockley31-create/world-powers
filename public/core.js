@@ -821,7 +821,17 @@ const COVERT = {
   missile: { n: 'Missile defense', spies: 0, cost: 0, skill: 'missile', solo: 1, d: 'Missiles streak across the radar towards your cities. Tap to fire interceptors and choose which threats to stop first. You score for every city saved and every interceptor you have left.' },
   capital: { n: 'Pin the capital', spies: 0, cost: 0, skill: 'capital', solo: 1, d: 'A capital city is named and you pin it on the world map. The closer your pin, the more you score. Tap once to zoom in, tap again to drop the pin.' },
   border: { n: 'Border checkpoint', spies: 0, cost: 0, skill: 'border', solo: 1, d: 'Travellers arrive with their papers. Check each one against today\'s rules, then approve or deny before the queue builds. Every right call scores and every wrong one costs you.' },
-  market: { n: 'Market sprint', spies: 0, cost: 0, skill: 'market', solo: 1, d: 'A price ticks up and down against the clock. Buy low and sell high as many times as you can to finish with the most money. Both players get the same price path.' }
+  market: { n: 'Market sprint', spies: 0, cost: 0, skill: 'market', solo: 1, d: 'A price ticks up and down against the clock. Buy low and sell high as many times as you can to finish with the most money. Both players get the same price path.' },
+  atc: { n: 'Air traffic control', spies: 0, cost: 0, skill: 'atc', solo: 1, d: 'Aircraft pour into your airspace. Tap one, then tap its runway, and keep them apart on the way down. Every safe landing scores and every collision costs you.' },
+  bomb: { n: 'Bomb disposal', spies: 0, cost: 0, skill: 'bomb', solo: 1, d: 'Read the manual, then cut the wires in exactly the right order before the clock runs out. Three wrong cuts and the bomb goes off.' },
+  convoy: { n: 'Naval convoy', spies: 0, cost: 0, skill: 'convoy', solo: 1, d: 'Steer your supply ship up a mined channel. Dodge the drifting mines, scoop up the floating crates and bring the hull home in one piece.' },
+  signal: { n: 'Signal intercept', spies: 0, cost: 0, skill: 'signal', solo: 1, d: 'Tune your receiver until your wave sits exactly on top of the enemy signal, then lock it. Closer matches and faster locks score more.' },
+  supply: { n: 'Supply lines', spies: 0, cost: 0, skill: 'supply', solo: 1, d: 'Link every city to the capital with as little road as you can. The closer you get to the shortest possible network, the higher you score.' },
+  spy: { n: 'Spot the spy', spies: 0, cost: 0, skill: 'spy', solo: 1, d: 'One person in the crowd matches the description. Find them and tap them before they melt away. The crowd grows every round, and wrong arrests cost you.' },
+  satellite: { n: 'Satellite photo', spies: 0, cost: 0, skill: 'satellite', solo: 1, d: 'Two satellite passes over the same base. Something moved, something vanished, something was repainted. Tap every change you can find.' },
+  budget: { n: 'Budget balance', spies: 0, cost: 0, skill: 'budget', solo: 1, d: 'Share out the treasury so spending matches revenue to the dollar, inside every ministry\'s limits. Quick sums under pressure.' },
+  rescue: { n: 'Rooftop rescue', spies: 0, cost: 0, skill: 'rescue', solo: 1, d: 'Fly a rescue helicopter over a city under fire. Hold to climb, let go to drop, skim the rooftops to pick people up and stay clear of the flak.' },
+  tank: { n: 'Tank gunnery', spies: 0, cost: 0, skill: 'tank', solo: 1, d: 'Five targets across the hills, one shell each. Set the angle and the charge, allow for the wind and land it on the mark.' }
 };
 // World Council resolutions. kind: 'punish' and 'protect' name a target nation; 'global' applies to everyone. h = how long it lasts.
 const RESOLUTIONS = {
@@ -2431,7 +2441,7 @@ function Core(PD, CARDS) {
   const COVERT_ID = { any: .2, assassinate: .45 }; // chance a failed operation's agents are identified
   // skill operations are played as a mini-game: the start pays and starts the cooldown, the server scores the game (0 to 1),
   // and the result is then rolled with odds set mostly by that score (always between about 15% and 90%)
-  const MGAME = { cdH: 2, feeF: .08, min: 250000, max: 1e8, need: .3, k: { heist: .5, cipher: .35, warplans: .6, assassinate: .75, missile: .65, capital: .45, border: .55, market: .5 }, ghost: .5, lvl: { easy: .6, medium: 1, hard: 1.5 }, xp: 8 };
+  const MGAME = { cdH: 2, feeF: .08, min: 250000, max: 1e8, need: .3, k: { heist: .5, cipher: .35, warplans: .6, assassinate: .75, missile: .65, capital: .45, border: .55, market: .5, atc: .65, bomb: .55, convoy: .6, signal: .45, supply: .5, spy: .5, satellite: .5, budget: .45, rescue: .65, tank: .6 }, ghost: .5, lvl: { easy: .6, medium: 1, hard: 1.5 }, xp: 8 };
   const mgPrize = (W, u, op, lvl) => Math.round(clamp(taxIncome(W, u) * (MGAME.k[op] || 0), MGAME.min, MGAME.max) * (MGAME.lvl[lvl] || 1) / 1000) * 1000;
   const mgFee = (W, u, op, lvl) => Math.round(mgPrize(W, u, op, lvl) * MGAME.feeF / 1000) * 1000;
   const mgWait = (W, u, op) => { const n = W.A[u]; return Math.max(0, ((n && n.mgT && n.mgT[op]) || 0) + tq(W, MGAME.cdH * HOUR) - W.now); };
@@ -3148,14 +3158,14 @@ function Core(PD, CARDS) {
     const TM = x.trek ? trekMods(x) : null, paid = x.c || E.cost.cash, O = expedOdds(W, u, x.k, risk, x.trek ? false : push), lc = E.n.toLowerCase(), roll = rng(); let txt, art = null;
     if (TM) { O.lose = clamp(O.lose + TM.d, .01, .75); O.mult *= TM.m; }
     const giveArt = () => { const own = n.arts || {}, pool = ARTS.filter(a => a.k === x.k && !own[a.id]); if (!pool.length) return null; const a = pool[Math.floor(rng() * pool.length)]; n.arts = { ...own, [a.id]: W.now }; return a; };
-    const pay = v => { v = Math.round(v); const sh = E.share, rv = E.res === 'tech' ? 'goods' : E.res; let parts = [], note = '';
+    const pay = v => { v = Math.round(v); n.tally = n.tally || {}; n.tally.exV = (n.tally.exV || 0) + v; /* Treasure Hunter record */ const sh = E.share, rv = E.res === 'tech' ? 'goods' : E.res; let parts = [], note = '';
       if (sh && RES[rv]) { /* the resource part is at most two days of what the nation itself makes or uses (never under 20,000), and never more than its warehouses have room for; the rest of the find's value comes as cash, so a rich nation no longer brings home a month of the whole world's supply */ const pr_ = production(W, u)[rv] || 0, cs_ = consumption(n)[rv] || 0, lim = Math.max(20000, Math.round(Math.max(pr_, cs_) * 288)), room = storeOn(W) && STORE.res.includes(rv) ? Math.max(0, storeRoom(W, u, rv)) : Infinity; const full = Math.round(v * sh / RES[rv].p), amt = Math.max(0, Math.min(full, lim, room)), extra = full - amt; if (amt > 0) { n.res[rv] = (n.res[rv] || 0) + amt; parts.push(`${num(amt)} ${rv}`); } v -= Math.round(full * RES[rv].p); if (extra > 0) { const sold = Math.round(extra * RES[rv].p * STORE.sellF); v += sold; note = ` (including ${money(sold)} for ${num(extra)} more ${rv} your warehouses had no room for, sold on the world market)`; } }
       n.cash += v; parts.push(money(v) + note); return parts.join(' and '); };
     if (x.back != null) { const got = pay(x.back); txt = `↩ The ${lc} turned back${x.backAt ? ` at ${x.backAt}` : ''} and came home safe with ${got}.`; }
     else if (roll < O.lose) { const tl = Math.round((n.troops || 0) * R.tr * (push ? 1.5 : 1)); n.troops = Math.max(0, (n.troops || 0) - tl); n.approval = clamp(n.approval - 3, 0, 100);
       txt = `💀 Disaster: ${E.boom}. The ${lc} was lost${tl ? ` along with ${num(tl)} troops` : ''}. The nation mourns.`; }
     else if (roll < O.lose + O.empty) { const r = Math.round(paid * EXP.refund); n.cash += r; txt = `The ${lc} came back empty-handed. Selling off the gear got back ${money(r)}.`; }
-    else if (!legacy && rng() < O.leg) { const v = paid * EXP.legX * O.mult, got = pay(v); art = giveArt(); n.approval = clamp(n.approval + 5, 0, 100); gainXP(W, u, 60);
+    else if (!legacy && rng() < O.leg) { const v = paid * EXP.legX * O.mult, got = pay(v); art = giveArt(); n.tally.exLeg = (n.tally.exLeg || 0) + 1; n.approval = clamp(n.approval + 5, 0, 100); gainXP(W, u, 60);
       let tl = 0; if (E.res === 'tech') { tl = Math.max(2, Math.round((n.tech || 0) * .02)); n.tech = (n.tech || 0) + tl; }
       txt = `🌟 LEGENDARY FIND: ${E.leg[0]}! The ${lc} discovered ${E.leg[1]}: ${got}${tl ? `, and ${tl} tech levels` : ''}${art ? `, plus the ${art.n}` : ''}. +5 approval, +60 XP.`;
       pushOut(W, u, { type: 'news', x: `🌟 ${n.name}'s ${lc} has made a legendary find: ${E.leg[0].toLowerCase()}!` }); W.news.push(`🌟 ${n.name}'s ${lc} has made a legendary find: ${E.leg[0].toLowerCase()}!`); }
@@ -3186,7 +3196,7 @@ function Core(PD, CARDS) {
     const atk = X * atkMult(n) * (.85 + rng() * .3), def = campDef(W, u, c) * (.9 + rng() * .2), win = atk > def, ra = def / (atk + def), lossA = Math.min(X, Math.round(X * ra * CAMP.lossA));
     n.troops -= lossA; const R = { h, lv: c.lv, name: L.n, X, win, atk: Math.round(atk), def: Math.round(def), lossA, loot: 0, res: null, xp: 0 };
     if (win) { const cash = Math.round(pl.loot * (.8 + rng() * .4)); n.cash += cash; R.loot = cash; const rk = ['steel', 'oil', 'goods', 'food'][Math.floor(rng() * 4)], want = Math.round(cash * .25 / RES[rk].p), room = storeOn(W) && STORE.res.includes(rk) ? Math.max(0, storeRoom(W, u, rk)) : Infinity, amt = Math.max(0, Math.min(want, room)); if (amt > 0) { n.res[rk] = (n.res[rk] || 0) + amt; R.res = { k: rk, n: amt }; }
-      R.xp = L.xp; gainXP(W, u, L.xp); n.tally = n.tally || {}; n.tally.camps = (n.tally.camps || 0) + 1; const i = W.CAMPS.indexOf(c); if (i >= 0) W.CAMPS.splice(i, 1); W.campch = true;
+      R.xp = L.xp; gainXP(W, u, L.xp); n.tally = n.tally || {}; n.tally.camps = (n.tally.camps || 0) + 1; n.tally.cl = { ...(n.tally.cl || {}) }; n.tally.cl[c.lv || 0] = (n.tally.cl[c.lv || 0] || 0) + 1; const i = W.CAMPS.indexOf(c); if (i >= 0) W.CAMPS.splice(i, 1); W.campch = true;
       news(W, u, `${L.ic} ${n.name} stormed the ${L.n.toLowerCase()} at ${pname(h)} and scattered the rebels.`); log(n, `Your troops took the ${L.n.toLowerCase()} at ${pname(h)}: ${money(cash)}${R.res ? ` and ${num(amt)} ${rk}` : ''} seized, ${num(lossA)} troops lost.`, W); }
     else { gainXP(W, u, 5); R.xp = 5; log(n, `Your raid on the ${L.n.toLowerCase()} at ${pname(h)} was beaten back: ${num(lossA)} troops lost.`, W); }
     touch(W, u); return { msg: win ? `Victory! The ${L.n.toLowerCase()} fell: ${money(R.loot)} seized.` : `The rebels held. ${num(lossA)} troops lost.`, camp: R }; }
@@ -3941,5 +3951,210 @@ function Core(PD, CARDS) {
     recruitBatch, navyBatch, airBatch, spyCap, expandCost, settleCost, actCheck, researchCost, maxTrain, infraCost, fortCost, rallyCost, campaignCost, dailyGrant, left, expandTargets, startOk, hexAge, route, canAttack, defense, navalDefense, atkMult, atkCost, techF, moraleF,
     condOk, normalize, exec, tick, startEvent, applyEff, fmtT, log, news, note, touch, setRel, CARDS };
 }
-return { SX, SXK, sxStep, sxIndex, sxPrice, EXSCN, EXMAP, TREK, CAMP, WARGAME, HV_TIER, DEBT_PROPOSE_MAX, UWONDERS, UW, GRAND, GRAND_TIER, GRANDC, grandP, PUNITS, WARCOST, ARMYUP, COSMETICS, CHAMP_COLORS, CHAMP_COLOR_NAMES, isChampion, Core, DISARM, NUKEACC, CAPMOVE, DEV, GAMES, DISASTER, REBEL, CRISIS, CRISES, BLOC, BPROJ, LAWS, WONDERS, EXPEDS, MISSIONS, ACH, FLAG_LAYOUTS, FLAG_EMBLEMS, FLAG_COLORS, FLAG_HEX, flagSVG, AUTO_TAX, CHAINS, NUKE, WARHEAD, GEN_TYPES, MIN, HOUR, TICK, TICKS_PER_YEAR, RES, TYPE, CAPP, RANKS, GOV, COLORS, ACTS, DEFCFG, DEFBUDGET, EFFKEYS, COVERT, RESOLUTIONS, EVENTS, money, moneyS, num, clamp };
+/*DSIM<*/
+// ===== DUEL GAMES, SECOND SET: puzzle generation, the game rules and the scoring, shared by the server and the page. =====
+// Every game here is deterministic: the page plays it and sends what the player did, and the server plays the same moves
+// again to get the score. Only + - * / and square roots are used in the moving games, so both sides get the same numbers.
+const DSIM = (() => {
+  const TPS = 30, cl = (v, a, b) => Math.max(a, Math.min(b, v)), hyp = (x, y) => Math.sqrt(x * x + y * y), PI = 3.141592653589793;
+  const r2 = x => Math.round(x * 100) / 100, r4 = x => Math.round(x * 10000) / 10000;
+  const dsin = x => { x = x - Math.floor((x + PI) / (2 * PI)) * 2 * PI; if (x > PI / 2) x = PI - x; else if (x < -PI / 2) x = -PI - x; const q = x * x; return x * (1 - q / 6 * (1 - q / 20 * (1 - q / 42 * (1 - q / 72 * (1 - q / 110))))); };
+  const dcos = x => dsin(x + PI / 2);
+  const tri = p => { p = p - Math.floor(p); return p < .5 ? 4 * p - 1 : 3 - 4 * p; }; // a triangle wave, -1 to 1 and back
+  const dec = s => typeof s === 'string' ? s.slice(0, 7600).split('.').filter(x => x !== '').slice(0, 3200).map(x => { const v = parseInt(x, 36); return isFinite(v) ? v : 0; }) : [];
+  const enc = a => a.map(x => Math.round(x).toString(36)).join('.');
+  const tf = (t, fast, slow) => cl(1 - (t - fast) / Math.max(1, slow - fast), 0, 1);
+  const LI = { easy: 0, medium: 1, hard: 2 };
+  const OPS = ['atc', 'bomb', 'convoy', 'signal', 'supply', 'spy', 'satellite', 'budget', 'rescue', 'tank'];
+  const NAMES = { atc: 'an air traffic duel', bomb: 'a bomb disposal duel', convoy: 'a convoy duel', signal: 'a signals duel', supply: 'a supply lines duel', spy: 'a spot-the-spy duel', satellite: 'a satellite photo duel', budget: 'a budget duel', rescue: 'a rescue duel', tank: 'a gunnery duel' };
+  const TITLES = { atc: 'Tower chief', bomb: 'Bomb squad ace', convoy: 'Admiral of the convoy', signal: 'Master of signals', supply: 'Quartermaster general', spy: 'Spycatcher', satellite: 'Eye in the sky', budget: 'Iron chancellor', rescue: 'Angel of the rooftops', tank: 'Master gunner' };
+
+  // ---------- AIR TRAFFIC CONTROL ----------
+  const ATC = { W: 320, H: 220, R: 11, lv: [{ n: 8, time: 40, sp: [.8, 1], k: 2 }, { n: 11, time: 42, sp: [.9, 1.2], k: 3 }, { n: 14, time: 45, sp: [1, 1.35], k: 3 }] };
+  const atcMake = (L, r) => { const K = ATC.lv[L], pads = [{ x: 88, y: 152, k: 0 }, { x: 236, y: 70, k: 1 }, { x: 250, y: 176, k: 2 }].slice(0, K.k), planes = [], span = (K.time - 13) * TPS;
+    for (let i = 0; i < K.n; i++) { const side = r.int(0, 4), sp = K.sp[0] + r() * (K.sp[1] - K.sp[0]); let x, y; if (side === 0) { x = -10; y = 20 + r() * 180; } else if (side === 1) { x = 330; y = 20 + r() * 180; } else if (side === 2) { x = 20 + r() * 280; y = -10; } else { x = 20 + r() * 280; y = 230; }
+      const ax = 110 + r() * 100, ay = 70 + r() * 80, d = hyp(ax - x, ay - y); planes.push({ t: Math.round(i * span / K.n + r() * 40) + 20, x: r2(x), y: r2(y), hx: r4((ax - x) / d * sp), hy: r4((ay - y) / d * sp), sp: r4(sp), k: i < K.k ? i : r.int(0, K.k) }); }
+    return { kind: 'atc', planes, pads, time: K.time, W: ATC.W, H: ATC.H, R: ATC.R }; };
+  const atc = { w: 5,
+    init: G => ({ tick: 0, p: G.planes.map(q => ({ s: 0, x: q.x, y: q.y, tx: 0, ty: 0, pad: -1, in: 0 })), landed: 0, crashed: 0, gone: 0, ev: [] }),
+    done: (st, G) => st.tick >= G.time * TPS || st.p.every(p => p.s >= 5),
+    step(st, G, cmds) { const t = st.tick;
+      G.planes.forEach((q, i) => { const p = st.p[i]; if (p.s === 0 && t >= q.t) p.s = 1; });
+      for (const c of cmds) { const p = st.p[c[1]], q = G.planes[c[1]]; if (!p || p.s < 1 || p.s > 4) continue;
+        if (c[2] === 0) { const pad = G.pads[c[3]]; if (!pad || pad.k !== q.k) continue; p.s = 2; p.tx = pad.x; p.ty = pad.y; p.pad = c[3]; } else { p.s = 3; p.pad = -1; p.tx = cl(c[3], 8, G.W - 8); p.ty = cl(c[4], 8, G.H - 8); } }
+      G.planes.forEach((q, i) => { const p = st.p[i];
+        if (p.s === 1) { p.x += q.hx; p.y += q.hy; const inside = p.x > 0 && p.x < G.W && p.y > 0 && p.y < G.H; if (inside) p.in = 1; else if (p.in) { p.s = 7; st.gone++; st.ev.push({ k: 'gone', i, x: p.x, y: p.y }); } }
+        else if (p.s === 2 || p.s === 3) { const dx = p.tx - p.x, dy = p.ty - p.y, d = hyp(dx, dy); if (d <= q.sp) { p.x = p.tx; p.y = p.ty; if (p.s === 2) { p.s = 5; st.landed++; st.ev.push({ k: 'land', i, x: p.x, y: p.y }); } else p.s = 4; } else { p.x += dx / d * q.sp; p.y += dy / d * q.sp; } } });
+      for (let i = 0; i < st.p.length; i++) { const a = st.p[i]; if (a.s < 1 || a.s > 4) continue; for (let j = i + 1; j < st.p.length; j++) { const b = st.p[j]; if (b.s < 1 || b.s > 4) continue; if (hyp(a.x - b.x, a.y - b.y) < G.R) { a.s = 6; b.s = 6; st.crashed += 2; st.ev.push({ k: 'crash', i, j, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }); break; } } }
+      st.tick++; },
+    result(st, G) { const n = G.planes.length; return { skill: cl((st.landed - .5 * st.crashed) / n, 0, 1), why: `${st.landed} of ${n} aircraft landed${st.crashed ? `, ${st.crashed} lost in collisions` : ''}${st.gone ? `, ${st.gone} left your airspace` : ''}` }; } };
+
+  // ---------- NAVAL CONVOY ----------
+  const CV = { W: 200, vy: 1.6, dx: 2.4, y0: 40, seg: 80, lv: [{ m: 13, p0: 150, p1: 240, a: 34 }, { m: 19, p0: 110, p1: 200, a: 46 }, { m: 25, p0: 80, p1: 160, a: 56 }] };
+  const cvMake = (L, r) => { const K = CV.lv[L], time = 40, len = CV.y0 + time * TPS * CV.vy, ns = Math.ceil(len / CV.seg) + 6, lb = [], rb = [];
+    for (let i = 0; i < ns; i++) { lb.push(i < 2 ? 10 : r.int(8, 40)); rb.push(i < 2 ? CV.W - 10 : CV.W - r.int(8, 40)); }
+    const mines = [], crates = [], y1 = len - 70;
+    for (let i = 0; i < K.m; i++) { const y = Math.round(230 + (y1 - 230) * (i + r() * .7) / K.m), a = r.int(0, K.a), x0 = r.int(52 + a, CV.W - 52 - a + 1); mines.push({ y, x0, a, per: r.int(K.p0, K.p1), ph: r.int(0, 400) }); }
+    for (let i = 0; i < 8; i++) crates.push({ y: Math.round(190 + (y1 - 190) * (i + .2 + r() * .6) / 8), x: r() < .5 ? r.int(46, 78) : r.int(123, 155) });
+    return { kind: 'convoy', lb, rb, mines, crates, time, W: CV.W, vy: CV.vy, y0: CV.y0, seg: CV.seg, len: Math.round(len) }; };
+  const cvBank = (G, y) => { const f = y / G.seg, i = cl(Math.floor(f), 0, G.lb.length - 2), u = cl(f - i, 0, 1); return [G.lb[i] + (G.lb[i + 1] - G.lb[i]) * u, G.rb[i] + (G.rb[i + 1] - G.rb[i]) * u]; };
+  const cvMineX = (m, tick) => m.x0 + m.a * tri((tick + m.ph) / m.per);
+  const convoy = { w: 2,
+    init: G => ({ tick: 0, x: G.W / 2, tx: G.W / 2, y: G.y0, hull: 3, got: 0, md: G.mines.map(() => 0), cd: G.crates.map(() => 0), ev: [] }),
+    done: (st, G) => st.hull <= 0 || st.tick >= G.time * TPS,
+    step(st, G, cmds) { for (const c of cmds) st.tx = cl(c[1], 0, G.W);
+      const d = st.tx - st.x; st.x += cl(d, -CV.dx, CV.dx); st.y = G.y0 + st.tick * G.vy; const bk = cvBank(G, st.y); st.x = cl(st.x, bk[0] + 8, bk[1] - 8);
+      G.mines.forEach((m, i) => { if (st.md[i] || m.y - st.y > 14 || st.y - m.y > 14) return; const mx = cvMineX(m, st.tick); if (hyp(mx - st.x, m.y - st.y) < 11) { st.md[i] = 1; st.hull--; st.ev.push({ k: 'mine', x: mx, y: m.y }); } });
+      G.crates.forEach((c, i) => { if (st.cd[i] || c.y - st.y > 15 || st.y - c.y > 15) return; if (hyp(c.x - st.x, c.y - st.y) < 13) { st.cd[i] = 1; st.got++; st.ev.push({ k: 'crate', x: c.x, y: c.y }); } });
+      st.tick++; },
+    result(st, G) { const nc = G.crates.length, prog = cl((st.y - G.y0) / (G.len - G.y0), 0, 1);
+      if (st.hull <= 0) return { skill: cl(.3 * prog * (.5 + .5 * st.got / nc), 0, .3), why: `sunk ${Math.round(prog * 100)}% of the way with ${st.got} of ${nc} crates` };
+      if (prog < .98) return { skill: cl(.3 * prog * st.got / nc, 0, .3), why: `turned back ${Math.round(prog * 100)}% of the way with ${st.got} of ${nc} crates` };
+      return { skill: cl(st.got / nc * (.5 + .5 * st.hull / 3) + .1 * st.hull / 3 * (1 - st.got / nc), 0, 1), why: `convoy through with ${st.hull} of 3 hull and ${st.got} of ${nc} supply crates` }; } };
+
+  // ---------- ROOFTOP RESCUE ----------
+  const RS = { H: 200, vx: 2, hx: 70, up: .105, g: .085, vmax: 2.6, ground: 186, r: 7, lv: [{ h0: 36, h1: 92, gun: .3, per: [100, 130] }, { h0: 40, h1: 108, gun: .5, per: [84, 116] }, { h0: 46, h1: 122, gun: .7, per: [70, 100] }] };
+  const rsMake = (L, r) => { const K = RS.lv[L], time = 40, len = RS.hx + time * TPS * RS.vx, bs = [], guns = []; let x = 250;
+    while (x < len - 170) { const w = r.int(46, 82), gap = r.int(56, 112), h = r.int(K.h0, K.h1 + 1); bs.push({ x, w, h, p: 0 }); if (r() < K.gun) guns.push({ x: x + w + Math.round(gap / 2), per: r.int(K.per[0], K.per[1] + 1), ph: r.int(0, 200) }); x += w + gap; }
+    const idx = r.shuffle(bs.map((b, i) => i)).slice(0, Math.min(8, bs.length)); for (const i of idx) bs[i].p = 1;
+    return { kind: 'rescue', bs, guns, time, H: RS.H, vx: RS.vx, hx: RS.hx, ground: RS.ground, len: Math.round(len), n: idx.length }; };
+  const rsShellY = (G, gn, tick) => G.ground - 4 - ((tick + gn.ph) % gn.per) / gn.per * (G.ground - 14);
+  const rescue = { w: 2,
+    init: G => ({ tick: 0, y: 70, vy: 0, hold: 0, hull: 3, inv: 0, got: 0, pd: G.bs.map(() => 0), ev: [] }),
+    done: (st, G) => st.hull <= 0 || st.tick >= G.time * TPS,
+    step(st, G, cmds) { for (const c of cmds) st.hold = c[1] ? 1 : 0;
+      st.vy = cl(st.vy + (st.hold ? -RS.up : RS.g), -RS.vmax, RS.vmax); st.y += st.vy; if (st.y < 10) { st.y = 10; if (st.vy < 0) st.vy = 0; } if (st.inv > 0) st.inv--;
+      const wx = G.hx + st.tick * G.vx, hit = (x, y) => { if (st.inv <= 0) { st.hull--; st.inv = 45; st.ev.push({ k: 'hit', x, y }); } };
+      if (st.y + RS.r > G.ground) { hit(wx, G.ground); st.y = G.ground - RS.r - 1; st.vy = -1.9; }
+      for (let i = 0; i < G.bs.length; i++) { const b = G.bs[i]; if (wx + 10 <= b.x || wx - 10 >= b.x + b.w) continue; const roof = G.ground - b.h;
+        if (st.y + RS.r > roof) { hit(wx, roof); st.y = roof - RS.r - 1; st.vy = -1.9; }
+        else if (b.p && !st.pd[i] && wx > b.x + 4 && wx < b.x + b.w - 4 && roof - (st.y + RS.r) < 25) { st.pd[i] = 1; st.got++; st.ev.push({ k: 'save', x: wx, y: roof, i }); } }
+      for (const gn of G.guns) { if (wx - gn.x > 10 || gn.x - wx > 10) continue; const sy = rsShellY(G, gn, st.tick); if (sy - st.y < 9 && st.y - sy < 9) hit(gn.x, sy); }
+      st.tick++; },
+    result(st, G) { const n = G.n || 1; if (st.hull <= 0) return { skill: cl(.35 * st.got / n, 0, .35), why: `shot down after rescuing ${st.got} of ${n}` };
+      return { skill: cl(st.got / n * (.7 + .3 * st.hull / 3), 0, 1), why: `${st.got} of ${n} rescued, ${st.hull} of 3 hull left` }; } };
+
+  function run(S, G, b, secs) { const inp = dec(b && b.in), st = S.init(G), w = S.w, maxT = Math.min(G.time * TPS, Math.round((secs + 2) * TPS)), end = cl(b && b.end != null ? Math.round(+b.end) || 0 : maxT, 0, maxT), cmds = [];
+    for (let i = 0; i + w <= inp.length; i += w) cmds.push(inp.slice(i, i + w));
+    for (let i = 0; i < cmds.length; i++) if (cmds[i][0] < 0 || cmds[i][0] > maxT || (i && cmds[i][0] < cmds[i - 1][0])) return null;
+    let k = 0; while (st.tick < end && !S.done(st, G)) { const cur = []; while (k < cmds.length && cmds[k][0] <= st.tick) cur.push(cmds[k++]); S.step(st, G, cur); } return st; }
+
+  // ---------- TANK GUNNERY ----------
+  const TK = { W: 320, H: 200, g: .1, tx: 22, lv: [{ wind: .003, time: 70 }, { wind: .006, time: 65 }, { wind: .01, time: 60 }] };
+  const tkMake = (L, r) => { const K = TK.lv[L], raw = []; let h = 150; for (let i = 0; i < 33; i++) { h = cl(h + (r() - .5) * 46, 92, 178); raw.push(h); }
+    const ter = raw.map((v, i) => Math.round((raw[Math.max(0, i - 1)] + 2 * v + raw[Math.min(32, i + 1)]) / 4)); for (let i = 0; i < 5; i++) ter[i] = ter[2];
+    const xs = []; let guard = 0; while (xs.length < 5 && guard++ < 400) { const x = r.int(104, 306); if (xs.every(q => Math.abs(q - x) >= 26)) xs.push(x); } while (xs.length < 5) xs.push(110 + xs.length * 40);
+    const G = { kind: 'tank', ter, tg: xs.map(x => ({ x })), wind: xs.map(() => r4((r() * 2 - 1) * K.wind)), time: K.time, W: TK.W, H: TK.H };
+    const reach = i => { for (let a = 20; a <= 80; a += 3) for (let p = 20; p <= 100; p += 2) if (tkShot(G, i, a, p).pts > .85) return true; return false; }; // every target can be hit: one hidden behind a ridge is moved
+    for (let i = 0; i < 5; i++) for (let k = 0; k < 14 && !reach(i); k++) { const x = r.int(104, 306); if (G.tg.every((q, j) => j === i || Math.abs(q.x - x) >= 22)) G.tg[i].x = x; }
+    return G; };
+  const tkY = (G, x) => { const f = cl(x, 0, G.W) / 10, i = cl(Math.floor(f), 0, 31), u = f - i; return G.ter[i] + (G.ter[i + 1] - G.ter[i]) * u; };
+  function tkShot(G, i, a, p) { a = cl(Math.round(a), 5, 85); p = cl(Math.round(p), 20, 100); const ang = a * PI / 180, v = 1.6 + p * .07, w = G.wind[i] || 0, tg = G.tg[i], ty = tkY(G, tg.x) - 4;
+    let x = TK.tx + dcos(ang) * 11, y = tkY(G, TK.tx) - 8 - dsin(ang) * 11, vx = dcos(ang) * v, vy = -dsin(ang) * v, out = false, best = 1e9; const path = [[x, y]];
+    for (let n = 0; n < 1200; n++) { vx += w; vy += TK.g; x += vx; y += vy; path.push([x, y]); const d = hyp(x - tg.x, y - ty); if (d < best) best = d; if (x < -4 || x > G.W + 4) { out = true; break; } if (y >= tkY(G, x)) break; if (best <= 7) break; }
+    const d = best <= 7 ? Math.min(best, hyp(x - tg.x, y - ty)) : hyp(x - tg.x, y - ty); return { path, x, y, d, out, hit: best <= 7, pts: out ? 0 : cl(1 - (d - 7) / 46, 0, 1) }; }
+  function tkScore(G, b, secs) { const sh = Array.isArray(b.shots) ? b.shots.slice(0, 5) : []; let last = 0, sum = 0, hits = 0;
+    for (let i = 0; i < sh.length; i++) { const t = +sh[i].t; if (!(t >= last + .5) || t > secs + 1.5) return { skill: 0, why: 'the shots did not add up' }; last = t; const s = tkShot(G, i, +sh[i].a || 0, +sh[i].p || 0); sum += s.pts; if (s.hit) hits++; }
+    if (hits === 5 && last < 7) return { skill: 0, why: 'too fast to be real' };
+    return { skill: cl(sum / 5 * (.88 + .12 * tf(last, 18, G.time)), 0, 1), why: sh.length ? `${hits} direct hit${hits === 1 ? '' : 's'} from ${sh.length} shot${sh.length === 1 ? '' : 's'}` : 'no shot was fired' }; }
+
+  // ---------- BOMB DISPOSAL ----------
+  const BCOL = ['red', 'blue', 'yellow', 'green', 'white'], BM = [{ b: 2, w: 4, time: 60, g: 1, dir: 0 }, { b: 3, w: 5, time: 75, g: 2, dir: 1 }, { b: 3, w: 6, time: 85, g: 3, dir: 1 }];
+  const bombMake = (L, r) => { const K = BM[L], pool = r.shuffle(['led', 'str']), xc = r.int(0, 5), groups = K.g === 1 ? [pool[0]] : K.g === 2 ? pool : r.shuffle(['led', 'str', 'c' + xc]), bombs = [];
+    for (let i = 0; i < K.b; i++) { const wires = []; for (let j = 0; j < K.w; j++) wires.push({ c: r.int(0, 5), s: r() < .32 ? 1 : 0 }); if (!wires.some(w => w.s)) wires[r.int(0, K.w)].s = 1;
+      bombs.push({ wires, led: r() < .75 ? wires[r.int(0, K.w)].c : r.int(0, 5), serial: r.int(1000, 10000) }); }
+    const T = { led: 'wires the same colour as the warning light', str: 'striped wires' }, nm = g => T[g] || `${BCOL[+g.slice(1)]} wires`, ord = ['First', 'Then', 'After that'];
+    const rules = groups.map((g, i) => `${ord[i]} cut the ${nm(g)}.`).concat(['Cut every other wire last.', K.dir ? 'Inside each step: left to right if the serial number is odd, right to left if it is even.' : 'Inside each step, work from left to right.']);
+    return { kind: 'bomb', bombs, groups, dir: K.dir, rules, time: K.time }; };
+  const bombOrder = (G, bi) => { const B = G.bombs[bi], rev = G.dir && B.serial % 2 === 0, gi = w => { for (let k = 0; k < G.groups.length; k++) { const g = G.groups[k]; if (g === 'led' ? w.c === B.led : g === 'str' ? !!w.s : w.c === +g.slice(1)) return k; } return G.groups.length; };
+    return B.wires.map((w, i) => [gi(w), rev ? -i : i, i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]); };
+  const bombInit = G => ({ cur: 0, k: 0, strikes: 0, bs: 0, cut: {}, defused: 0, boom: 0, okCuts: 0 });
+  function bombCut(st, G, i) { if (st.cur >= G.bombs.length) return 'over'; const ord = bombOrder(G, st.cur); i = Math.round(+i); if (!(i >= 0 && i < ord.length) || st.cut[i]) return 'skip';
+    if (ord[st.k] === i) { st.cut[i] = 1; st.k++; st.okCuts++; if (st.k >= ord.length) { st.defused++; st.cur++; st.k = 0; st.bs = 0; st.cut = {}; return 'defused'; } return 'ok'; }
+    st.strikes++; st.bs++; if (st.bs >= 3) { st.boom++; st.cur++; st.k = 0; st.bs = 0; st.cut = {}; return 'boom'; } return 'bad'; }
+  function bombScore(G, b, secs) { const cuts = Array.isArray(b.cuts) ? b.cuts.slice(0, 80) : [], st = bombInit(G); let last = 0;
+    for (const c of cuts) { const t = +c.t; if (!(t >= last + .12) || t > secs + 1.5) return { skill: 0, why: 'the cuts did not add up' }; last = t; bombCut(st, G, c.i); }
+    const B = G.bombs.length, W = G.bombs[0].wires.length; if (st.defused === B && last < B * W * .45) return { skill: 0, why: 'too fast to be real' };
+    const part = st.cur < B ? st.k / W * .5 : 0;
+    return { skill: cl((st.defused + part) / B * (.6 + .4 * tf(last, B * W * 1.6, G.time)) - .06 * st.strikes, 0, 1), why: `${st.defused} of ${B} bombs defused${st.boom ? `, ${st.boom} went off` : ''}${st.strikes ? `, ${st.strikes} wrong cut${st.strikes === 1 ? '' : 's'}` : ''}` }; }
+
+  // ---------- SIGNAL INTERCEPT ----------
+  const SG = [{ n: 4, ph: 0, time: 50 }, { n: 5, ph: 0, time: 50 }, { n: 5, ph: 1, time: 60 }];
+  const sigMake = (L, r) => { const K = SG[L], sig = []; for (let i = 0; i < K.n; i++) sig.push({ f: r.int(8, 93), a: r.int(15, 96), p: K.ph ? r.int(0, 100) : 0 }); return { kind: 'signal', sig, ph: K.ph, time: K.time }; };
+  const sigErr = (G, s, v) => { const pd = Math.abs((v[2] || 0) - s.p), pc = Math.min(pd, 100 - pd); return Math.max(0, Math.abs(v[0] - s.f) - 2) + Math.max(0, Math.abs(v[1] - s.a) - 2) + (G.ph ? Math.max(0, pc - 3) : 0); };
+  const sigPts = (G, s, v) => cl(1 - sigErr(G, s, v) / 28, 0, 1);
+  function sigScore(G, b, secs) { const L = Array.isArray(b.locks) ? b.locks.slice(0, G.sig.length) : []; let last = 0, sum = 0;
+    for (let i = 0; i < L.length; i++) { const t = +L[i].t, v = (Array.isArray(L[i].v) ? L[i].v : []).slice(0, 3).map(x => cl(Math.round(+x) || 0, 0, 100)); if (!(t >= last + .5) || t > secs + 1.5) return { skill: 0, why: 'the locks did not add up' }; last = t; sum += sigPts(G, G.sig[i], v); }
+    const n = G.sig.length; if (L.length === n && sum > n - .01 && last < n * 1.6) return { skill: 0, why: 'too fast to be real' };
+    return { skill: cl(sum / n * (.75 + .25 * tf(last, n * 4, G.time)), 0, 1), why: L.length ? `${L.length} of ${n} signals locked, ${Math.round(sum / L.length * 100)}% match on average` : 'no signal was locked' }; }
+
+  // ---------- SUPPLY LINES ----------
+  const SU = { W: 300, H: 190, km: 4, lv: [{ n: 7, time: 50 }, { n: 9, time: 60 }, { n: 12, time: 70 }] };
+  const supMake = (L, r) => { const K = SU.lv[L], pts = []; let guard = 0; while (pts.length < K.n && guard++ < 4000) { const x = r.int(24, SU.W - 23), y = r.int(24, SU.H - 23); if (pts.every(q => hyp(q.x - x, q.y - y) >= 38)) pts.push({ x, y }); }
+    return { kind: 'supply', pts, time: K.time, W: SU.W, H: SU.H, km: SU.km }; };
+  const supLen = (G, a, b) => hyp(G.pts[a].x - G.pts[b].x, G.pts[a].y - G.pts[b].y) * G.km;
+  function supMst(G) { const n = G.pts.length, inT = [true], d = G.pts.map((p, i) => supLen(G, 0, i)); let tot = 0; for (let k = 1; k < n; k++) { let bi = -1; for (let i = 0; i < n; i++) if (!inT[i] && (bi < 0 || d[i] < d[bi])) bi = i; inT[bi] = true; tot += d[bi]; for (let i = 0; i < n; i++) if (!inT[i]) d[i] = Math.min(d[i], supLen(G, bi, i)); } return tot; }
+  function supEval(G, edges) { const n = G.pts.length, par = G.pts.map((p, i) => i), find = x => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; }, seen = {}; let len = 0, cnt = 0;
+    for (const e of (edges || []).slice(0, 40)) { const a = Math.round(+e[0]), b = Math.round(+e[1]); if (!(a >= 0 && a < n && b >= 0 && b < n) || a === b) continue; const key = a < b ? a + '-' + b : b + '-' + a; if (seen[key]) continue; seen[key] = 1; len += supLen(G, a, b); cnt++; par[find(a)] = find(b); }
+    const root = find(0); let reach = 0; for (let i = 0; i < n; i++) if (find(i) === root) reach++; return { len, cnt, reach, all: reach === n }; }
+  function supScore(G, b, secs) { const E = supEval(G, Array.isArray(b.e) ? b.e : []), n = G.pts.length, mst = supMst(G), t = cl(+b.t || secs, 0, secs + 1.5);
+    if (!E.all) return { skill: cl(.3 * (E.reach - 1) / (n - 1), 0, .3), why: `${E.reach - 1} of ${n - 1} cities linked to the capital` };
+    if (t < n * .5) return { skill: 0, why: 'too fast to be real' };
+    const ratio = mst / Math.max(mst, E.len), q = cl((ratio - .7) / .3, 0, 1);
+    return { skill: cl((.35 + .65 * q) * (.85 + .15 * tf(t, n * 2.2, G.time)), 0, 1), why: `every city linked with ${Math.round(E.len).toLocaleString('en-US')} km of road (the least possible is ${Math.round(mst).toLocaleString('en-US')} km)` }; }
+
+  // ---------- SPOT THE SPY ----------
+  const SP = { W: 320, H: 200, hat: ['red', 'blue', 'yellow', 'green', 'black'], coat: ['grey', 'brown', 'navy', 'olive', 'maroon'], item: ['nothing', 'a briefcase', 'an umbrella', 'a backpack'], lv: [{ r: 5, n0: 8, n1: 14, time: 45 }, { r: 6, n0: 10, n1: 20, time: 50 }, { r: 6, n0: 14, n1: 26, time: 55 }] };
+  const spyMake = (L, r) => { const K = SP.lv[L], rounds = [];
+    for (let k = 0; k < K.r; k++) { const n = Math.round(K.n0 + (K.n1 - K.n0) * k / (K.r - 1)), T = [r.int(0, 5), r.int(0, 5), r.int(0, 4)], figs = [], tg = r.int(0, n);
+      for (let i = 0; i < n; i++) { let a; if (i === tg) a = T.slice(); else { let g = 0; do { a = [r.int(0, 5), r.int(0, 5), r.int(0, 4)]; if (r() < .6) { const keep = r.int(0, 3); a = T.slice(); const ch = r() < .5 || keep === 0 ? [keep] : [keep, (keep + 1) % 3]; for (const c of ch) a[c] = (T[c] + 1 + r.int(0, c === 2 ? 3 : 4)) % (c === 2 ? 4 : 5); } } while (a[0] === T[0] && a[1] === T[1] && a[2] === T[2] && g++ < 20); if (a[0] === T[0] && a[1] === T[1] && a[2] === T[2]) a[0] = (a[0] + 1) % 5; }
+        figs.push({ x0: r4(r()), y: r.int(78, 186), v: r.int(320, 760), h: a[0], c: a[1], it: a[2] }); }
+      rounds.push({ figs, tg }); }
+    return { kind: 'spy', rounds, time: K.time, W: SP.W, H: SP.H }; };
+  const spyPos = (f, tk) => { const p = f.x0 + tk / f.v, q = p - Math.floor(p); return { x: 160 + 144 * tri(p), dir: q < .5 ? 1 : -1 }; };
+  const spyDesc = f => `${SP.hat[f.h][0].toUpperCase() + SP.hat[f.h].slice(1)} hat, ${SP.coat[f.c]} coat, carrying ${SP.item[f.it]}`;
+  function spyScore(G, b, secs) { const taps = Array.isArray(b.taps) ? b.taps.slice(0, 60) : [], R = G.rounds.length; let last = 0, cur = 0, found = 0, wrong = 0;
+    for (const tp of taps) { const t = +tp.t; if (!(t >= last + .15) || t > secs + 1.5) return { skill: 0, why: 'the taps did not add up' }; last = t; if (cur >= R || Math.round(+tp.r) !== cur) continue; if (Math.round(+tp.i) === G.rounds[cur].tg) { found++; cur++; } else wrong++; }
+    if (found === R && last < R * .7) return { skill: 0, why: 'too fast to be real' };
+    return { skill: cl(found / R * (.7 + .3 * tf(last, R * 2.2, G.time)) - .07 * wrong, 0, 1), why: `${found} of ${R} spies caught${wrong ? `, ${wrong} wrong arrest${wrong === 1 ? '' : 's'}` : ''}` }; }
+
+  // ---------- SATELLITE PHOTO ----------
+  const SAT = { W: 300, H: 190, lv: [{ d: 5, n: 22 }, { d: 6, n: 27 }, { d: 7, n: 32 }] };
+  const satMake = (L, r) => { const K = SAT.lv[L], objs = []; let guard = 0;
+    while (objs.length < K.n && guard++ < 6000) { const x = r.int(18, SAT.W - 17), y = r.int(18, SAT.H - 17); if (objs.every(o => hyp(o.x - x, o.y - y) >= 29)) objs.push({ k: r.int(0, 8), x, y, r: r.int(0, 4), c: r.int(0, 3) }); }
+    const pick = r.shuffle(objs.map((o, i) => i)).slice(0, K.d), diffs = pick.map(i => { const o = objs[i]; let m = r.int(0, 4); if (m === 3 && (o.k === 3 || o.k === 6 || o.k === 7)) m = 1; return { i, m, dx: (r() < .5 ? -1 : 1) * r.int(8, 12), dy: (r() < .5 ? -1 : 1) * r.int(6, 10) }; });
+    return { kind: 'satellite', objs, diffs, sd: r.int(1, 1e9), time: 60, W: SAT.W, H: SAT.H }; };
+  function satScore(G, b, secs) { const F = Array.isArray(b.f) ? b.f.slice(0, 60) : [], D = G.diffs.length, got = {}; let last = 0, n = 0, wrong = 0;
+    for (const x of F) { const t = +x.t, j = Math.round(+x.j); if (!(t >= last + .15) || t > secs + 1.5) return { skill: 0, why: 'the taps did not add up' }; last = t; if (j >= 0 && j < D) { if (!got[j]) { got[j] = 1; n++; } } else wrong++; }
+    if (n === D && last < D * .8) return { skill: 0, why: 'too fast to be real' };
+    return { skill: cl(n / D * (.7 + .3 * tf(last, D * 2.5, G.time)) - .05 * wrong, 0, 1), why: `${n} of ${D} changes spotted${wrong ? `, ${wrong} false alarm${wrong === 1 ? '' : 's'}` : ''}` }; }
+
+  // ---------- BUDGET BALANCE ----------
+  const BG = { names: ['Defense', 'Health', 'Education', 'Science', 'Roads', 'Police', 'Energy', 'Farming'], lv: [{ r: 4, m: 3, c: 0, time: 60 }, { r: 5, m: 4, c: 1, time: 70 }, { r: 5, m: 4, c: 2, time: 80 }] };
+  const bgMake = (L, r) => { const K = BG.lv[L], rounds = [];
+    for (let k = 0; k < K.r; k++) { const nm = r.shuffle(BG.names.slice()).slice(0, K.m), v = nm.map(() => 5 * r.int(4, 21)), cons = [];
+      if (K.c >= 2) { v[1] = 5 * r.int(3, 10); v[0] = 2 * v[1]; cons.push(['dbl', 0, 1]); }
+      if (K.c >= 1) { const a = K.m - 2, b = K.m - 1; if (v[a] === v[b]) v[a] += 5; cons.push(v[a] > v[b] ? ['ge', a, b] : ['ge', b, a]); }
+      const mins = v.map(x => Math.max(5, x - 5 * r.int(1, 5))), maxs = v.map(x => x + 5 * r.int(1, 6));
+      rounds.push({ nm, mins, maxs, cons, rev: v.reduce((s, x) => s + x, 0) }); }
+    return { kind: 'budget', rounds, time: K.time }; };
+  const bgConTxt = (R, c) => c[0] === 'dbl' ? `${R.nm[c[1]]} must get exactly double ${R.nm[c[2]]}.` : `${R.nm[c[1]]} must get more than ${R.nm[c[2]]}.`;
+  const bgConOk = (c, v) => c[0] === 'dbl' ? v[c[1]] === 2 * v[c[2]] : v[c[1]] > v[c[2]];
+  const bgOk = (R, v) => Array.isArray(v) && v.length === R.nm.length && v.every((x, i) => x === Math.round(x) && x % 5 === 0 && x >= R.mins[i] && x <= R.maxs[i]) && v.reduce((s, x) => s + x, 0) === R.rev && R.cons.every(c => bgConOk(c, v));
+  function bgScore(G, b, secs) { const A = Array.isArray(b.r) ? b.r.slice(0, G.rounds.length) : [], N = G.rounds.length; let last = 0, ok = 0;
+    for (let i = 0; i < A.length; i++) { const t = +A[i].t; if (!(t >= last + .4) || t > secs + 1.5) return { skill: 0, why: 'the budgets did not add up' }; last = t; if (bgOk(G.rounds[i], (A[i].v || []).map(x => +x))) ok++; else break; }
+    if (ok === N && last < N * 1.2) return { skill: 0, why: 'too fast to be real' };
+    return { skill: cl(ok / N * (.6 + .4 * tf(last, N * 5, G.time)), 0, 1), why: `${ok} of ${N} budgets balanced${ok === N ? ` in ${Math.round(last)} s` : ''}` }; }
+
+  const SIMS = { atc, convoy, rescue };
+  function make(op, lvl, r) { const L = LI[lvl] == null ? 1 : LI[lvl]; const pub = op === 'atc' ? atcMake(L, r) : op === 'convoy' ? cvMake(L, r) : op === 'rescue' ? rsMake(L, r) : op === 'tank' ? tkMake(L, r) : op === 'bomb' ? bombMake(L, r) : op === 'signal' ? sigMake(L, r) : op === 'supply' ? supMake(L, r) : op === 'spy' ? spyMake(L, r) : op === 'satellite' ? satMake(L, r) : op === 'budget' ? bgMake(L, r) : null;
+    if (!pub) throw new Error('Unknown game.'); pub.lvl = lvl; return { secret: pub, pub }; }
+  function score(op, G, b, secs) { b = b || {};
+    if (SIMS[op]) { const st = run(SIMS[op], G, b, secs); if (!st) return { skill: 0, why: 'the moves did not add up' }; return SIMS[op].result(st, G); }
+    if (op === 'tank') return tkScore(G, b, secs); if (op === 'bomb') return bombScore(G, b, secs); if (op === 'signal') return sigScore(G, b, secs); if (op === 'supply') return supScore(G, b, secs);
+    if (op === 'spy') return spyScore(G, b, secs); if (op === 'satellite') return satScore(G, b, secs); if (op === 'budget') return bgScore(G, b, secs); return { skill: 0, why: 'unknown game' }; }
+  return { TPS, OPS, NAMES, TITLES, make, score, SIMS, enc, dec, dsin, dcos, tri, hyp, cvBank, cvMineX, rsShellY, RS, CV, tkY, tkShot, TK, BCOL, bombOrder, bombInit, bombCut, sigErr, sigPts, supLen, supMst, supEval, SP, spyPos, spyDesc, bgConTxt, bgConOk, bgOk };
+})();
+/*>DSIM*/
+return { DSIM, SX, SXK, sxStep, sxIndex, sxPrice, EXSCN, EXMAP, TREK, CAMP, WARGAME, HV_TIER, DEBT_PROPOSE_MAX, UWONDERS, UW, GRAND, GRAND_TIER, GRANDC, grandP, PUNITS, WARCOST, ARMYUP, COSMETICS, CHAMP_COLORS, CHAMP_COLOR_NAMES, isChampion, Core, DISARM, NUKEACC, CAPMOVE, DEV, GAMES, DISASTER, REBEL, CRISIS, CRISES, BLOC, BPROJ, LAWS, WONDERS, EXPEDS, MISSIONS, ACH, FLAG_LAYOUTS, FLAG_EMBLEMS, FLAG_COLORS, FLAG_HEX, flagSVG, AUTO_TAX, CHAINS, NUKE, WARHEAD, GEN_TYPES, MIN, HOUR, TICK, TICKS_PER_YEAR, RES, TYPE, CAPP, RANKS, GOV, COLORS, ACTS, DEFCFG, DEFBUDGET, EFFKEYS, COVERT, RESOLUTIONS, EVENTS, money, moneyS, num, clamp };
 });

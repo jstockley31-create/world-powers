@@ -2657,7 +2657,15 @@ const RECS = [
   { k: 'saint', ic: '🕊', n: 'The Generous', d: 'Most aid given to other nations', min: 1e8, $: 1, v: n => (n.tally || {}).aidV || 0 },
   { k: 'taxman', ic: '🧾', n: 'The Taxman', d: 'Most tax collections', min: 100, v: n => (n.cnt || {}).tax || 0 },
   { k: 'dutiful', ic: '✅', n: 'Mission Master', d: 'Most daily missions completed', min: 10, v: n => (n.tally || {}).missions || 0 },
-  { k: 'titan', ic: '🏛', n: 'Titan of Prestige', d: 'Most prestige', min: 20, v: n => n.prestige || 0 }];
+  { k: 'titan', ic: '🏛', n: 'Titan of Prestige', d: 'Most prestige', min: 20, v: n => n.prestige || 0 },
+  { k: 'rebelhunter', ic: '🎯', n: 'Rebel Hunter', d: 'Most rebel camps raided (all kinds)', min: 5, v: n => (n.tally || {}).camps || 0 },
+  { k: 'outpostraider', ic: '⛺', n: 'Outpost Raider', d: 'Most rebel outposts raided', min: 3, v: n => ((n.tally || {}).cl || {})[0] || 0 },
+  { k: 'campbreaker', ic: '🏕', n: 'Camp Breaker', d: 'Most rebel camps raided', min: 3, v: n => ((n.tally || {}).cl || {})[1] || 0 },
+  { k: 'stormer', ic: '🏰', n: 'Stronghold Stormer', d: 'Most rebel strongholds stormed', min: 1, v: n => ((n.tally || {}).cl || {})[2] || 0 },
+  { k: 'bondbaron', ic: '📜', n: 'Bond Baron', d: 'Most money held in war bonds', min: 1e8, $: 1, v: (n, u) => { try { return tbHeld(u, tbMode()) || 0; } catch (e) { return 0; } } },
+  { k: 'wallstreet', ic: '📈', n: 'Wall Street Wolf', d: 'Biggest share portfolio on the stock exchange', min: 1e8, $: 1, v: n => { try { return sxVal(n) || 0; } catch (e) { return 0; } } },
+  { k: 'treasure', ic: '💎', n: 'Treasure Hunter', d: 'Most treasure brought back from expeditions', min: 1e8, $: 1, v: n => (n.tally || {}).exV || 0 },
+  { k: 'legend', ic: '🌟', n: 'Legend Seeker', d: 'Most legendary finds on expeditions', min: 1, v: n => (n.tally || {}).exLeg || 0 }];
 S.records = S.records && typeof S.records === 'object' ? S.records : {};
 const recFmt = (R, v) => R.$ ? WP.moneyS(v) : Math.round(v).toLocaleString('en-US');
 function recLoop() { try { if (lateOff()) return; const now = Date.now(), first = !S.recInit, cand = Object.entries(S.docs).filter(([k, d]) => k.startsWith('nations/') && d && !d.ai && S.users[k.slice(8)] && !S.users[k.slice(8)].banned).map(([k, d]) => [k.slice(8), d]); const moves = [];
