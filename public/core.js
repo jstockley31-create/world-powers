@@ -1118,6 +1118,47 @@ function Core(PD, CARDS) {
   const pxGdp = n => n && n.px && n.px.gdp != null ? Math.min(n.px.gdp, n.gdp || 0) : (n && n.gdp) || 0;
   const pxInc = (W, u) => { const n = W.A[u], live = taxIncome(W, u); return n && n.px && n.px.inc != null ? Math.min(n.px.inc, live) : live; };
   function pxRefresh(W, u) { const n = W.A[u]; if (!n || n.ai) return false; if (n.px && n.px.next > W.now && n.px.next <= W.now + PXH()) return false; n.px = { gdp: n.gdp || 0, inc: Math.round(taxIncome(W, u)), t: W.now, next: pxNext(W.now) }; return true; }
+  const SPEC_RES = .5;
+  // ---------- REGIONAL SPECIALTIES (Dec 3): every country in the world has one signature industry that only its provinces can build, in three levels. ----------
+  // Whoever holds the province can build it; it is lost if the province changes hands. Most give more of a resource and a little GDP; resorts add approval, strongholds add defence.
+  const SPEC = { max: 3, costX: 1, cdMin: 10, gdpCap: .08, apCap: 5, kinds: {
+    oil: { n: 'Giant oil fields', ic: '🛢', res: 'oil', gdp: .0008 }, crop: { n: 'Cash-crop plantations', ic: '🌿', res: 'food', gdp: .0012 }, grain: { n: 'Breadbasket farms', ic: '🌾', res: 'food', gdp: .0006 },
+    mine: { n: 'Deep mines', ic: '⛏', res: 'steel', gdp: .0008 }, tech: { n: 'Electronics plants', ic: '💻', res: 'goods', gdp: .0008 }, lux: { n: 'Luxury houses', ic: '🍷', res: 'goods', gdp: .0016 },
+    tour: { n: 'Resorts', ic: '🏖', gdp: .0014, ap: .25 }, trade: { n: 'Trade hubs', ic: '⚓', gdp: .0025 }, fish: { n: 'Fishing fleets', ic: '🎣', res: 'food', gdp: .0006 },
+    fort: { n: 'Mountain strongholds', ic: '🏔', def: .08, gdp: .0004 }, craft: { n: 'Local workshops', ic: '🧵', res: 'goods', gdp: .0006 } },
+    by: { oil: 'Saudi Arabia,United Arab Emirates,Qatar,Kuwait,Iraq,Iran,Oman,Libya,Venezuela,Nigeria,Angola,Kazakhstan,Azerbaijan,Norway,Brunei,Algeria,Russia,Turkmenistan,Yemen,Trinidad and Tobago,Gabon,Equatorial Guinea,South Sudan,Congo,Chad',
+      crop: "Cuba,Dominican Republic,Haiti,Jamaica,Brazil,Colombia,Ethiopia,Sri Lanka,India,Côte d'Ivoire,Ghana,Vietnam,Indonesia,Honduras,Guatemala,Costa Rica,Nicaragua,El Salvador,Uganda,Rwanda,Burundi,Madagascar,Cameroon,Malawi,Zimbabwe,Ecuador,Philippines",
+      grain: 'Ukraine,Canada,Argentina,Poland,Romania,Hungary,Uruguay,Paraguay,Belarus,Moldova,Bulgaria,Serbia,Sudan,Uzbekistan',
+      mine: 'South Africa,Chile,Peru,DR Congo,Zambia,Botswana,Namibia,Mongolia,Bolivia,Guinea,Sierra Leone,Liberia,Mauritania,Niger,Mali,Burkina Faso,Papua New Guinea,Sweden,Australia,Suriname,Guyana',
+      tech: 'Japan,South Korea,Taiwan,China,Germany,Malaysia,Czechia,Slovakia,Finland,Israel,United States,Thailand,Mexico,Bangladesh,Pakistan,Turkey,Slovenia,Estonia',
+      lux: 'France,Italy,Spain,Portugal,Switzerland,Belgium,Luxembourg,Austria,Georgia',
+      tour: 'Greece,Bahamas,Fiji,Croatia,Cyprus,Northern Cyprus,Morocco,Tunisia,Nepal,Bhutan,Iceland,New Zealand,Vanuatu,New Caledonia,Solomon Islands,Puerto Rico,Belize,Cambodia,Jordan,Montenegro,Albania,Tanzania,Kenya,Lebanon,Palestine,East Timor',
+      trade: 'Egypt,Panama,Netherlands,Denmark,United Kingdom,Ireland,Djibouti',
+      fish: 'Greenland,Falkland Islands,French Southern Lands,Somalia,Somaliland,Western Sahara,Senegal,Mozambique,Guinea-Bissau,Gambia,Benin,Togo,Latvia,Lithuania,Eritrea',
+      fort: 'Afghanistan,Tajikistan,Kyrgyzstan,Armenia,Bosnia and Herzegovina,North Macedonia,Kosovo,Lesotho,Eswatini,North Korea,Syria,Laos,Myanmar,Central African Republic' },
+    // what it is called in a few famous places
+    nm: { Cuba: 'Tobacco farms', Brazil: 'Coffee estates', Colombia: 'Coffee estates', Ethiopia: 'Coffee estates', 'Sri Lanka': 'Tea gardens', India: 'Tea and spice estates', "Côte d'Ivoire": 'Cocoa plantations', Ghana: 'Cocoa plantations', Madagascar: 'Vanilla plantations', Jamaica: 'Sugar and rum estates', 'Dominican Republic': 'Sugar and rum estates', Ecuador: 'Banana plantations', Zimbabwe: 'Tobacco farms',
+      'South Africa': 'Diamond and gold mines', Botswana: 'Diamond mines', Chile: 'Copper mines', 'DR Congo': 'Cobalt mines', Niger: 'Uranium mines', Australia: 'Iron ore mines', Sweden: 'Iron ore mines',
+      Japan: 'Electronics plants', 'South Korea': 'Chip foundries', Taiwan: 'Chip foundries', China: 'Mega-factories', Germany: 'Car plants', 'United States': 'Tech campuses', Israel: 'Tech campuses', Bangladesh: 'Textile mills', Pakistan: 'Textile mills', Turkey: 'Textile mills', Mexico: 'Assembly plants',
+      France: 'Vineyards', Spain: 'Vineyards', Portugal: 'Vineyards', Georgia: 'Vineyards', Italy: 'Fashion houses', Switzerland: 'Watchmakers and banks', Belgium: 'Chocolatiers', Luxembourg: 'Private banks',
+      Egypt: 'Canal tolls', Panama: 'Canal tolls', Netherlands: 'Great ports', 'United Kingdom': 'Financial district', Kenya: 'Safari lodges', Tanzania: 'Safari lodges', Nepal: 'Trekking lodges', Cambodia: 'Temple tours', Jordan: 'Ancient-city tours', Russia: 'Oil and gas fields', Norway: 'Offshore oil rigs', 'North Korea': 'Bunker networks' } };
+  const SPECK = (() => { const m = {}; for (const [k, list] of Object.entries(SPEC.by)) for (const c of list.split(',')) m[c] = k; return m; })();
+  const specOf = h => { const p = P[h]; if (!p) return null; const cn = CN[p.ci], k = SPECK[cn] || 'craft', K = SPEC.kinds[k]; return { k, ...K, n: SPEC.nm[cn] || K.n, country: cn }; };
+  const specLvl = (n, h) => (n && n.spec && n.spec[h]) || 0;
+  const specOn = W => !(W.cfg && W.cfg.spec === false);
+  // the nation-wide part: GDP and approval from every specialty it holds (capped), worked out once per world
+  function specSum(W, u) { const c = W._ss || (W._ss = {}); if (c[u]) return c[u]; const n = W.A[u]; let gdp = 0, ap = 0, lv = 0; if (specOn(W) && n && n.spec) for (const h of Object.keys(n.spec)) { if (owner(W, +h) !== u) continue; const l = n.spec[h], K = specOf(+h); lv += l; gdp += (K.gdp || 0) * l; ap += (K.ap || 0) * l; } return c[u] = { gdp: Math.min(SPEC.gdpCap, gdp), ap: Math.min(SPEC.apCap, ap), lv }; }
+  const specCost = (W, u, lvl) => { const c = devCost(W, u, lvl + 1); return { cash: Math.round(c.cash * SPEC.costX / 1e5) * 1e5, steel: c.steel, goods: c.goods }; };
+  function specUp(W, u, h) { const n = W.A[u]; if (!n) fail('Found a nation first.'); h = Number(h); if (!Number.isInteger(h) || !P[h]) fail('Unknown province.'); if (!specOn(W)) fail('Regional specialties are switched off.');
+    if (owner(W, h) !== u) fail('You can only build in your own provinces.'); const K = specOf(h), lvl = specLvl(n, h) + 1; if (lvl > SPEC.max) fail(`${pname(h)} already has the best ${K.n.toLowerCase()}.`);
+    if (devLvl(n, h) < lvl) fail(`Level ${lvl} ${K.n.toLowerCase()} need ${pname(h)} developed to ${DEV.names[lvl]} first.`);
+    if ((W.DIS || []).some(x => x.h == h && x.until > W.now)) fail(`${pname(h)} is a disaster zone. Build once it recovers.`);
+    if (left(W, n, 'spec')) fail(`Your specialist builders are busy: ${fmtT(left(W, n, 'spec'))}.`);
+    const c = specCost(W, u, lvl); if (n.cash < c.cash || (n.res.steel || 0) < c.steel || (n.res.goods || 0) < c.goods) fail(`Level ${lvl} ${K.n.toLowerCase()} cost ${money(c.cash)}${c.steel ? `, ${num(c.steel)} steel` : ''}${c.goods ? `, ${num(c.goods)} goods` : ''}.`);
+    n.cash -= c.cash; n.res.steel -= c.steel; n.res.goods -= c.goods; n.spec = n.spec || {}; n.spec[h] = lvl; n.cd.spec = W.now + tq(W, SPEC.cdMin * MIN * W.cfg.cd); W._ss = null; gainXP(W, u, 6 * lvl);
+    log(n, `${K.ic} ${K.n} (level ${lvl}) built in ${pname(h)} for ${money(c.cash)}.`, W); if (lvl === SPEC.max) news(W, u, `${K.ic} ${n.name} finished its ${K.n.toLowerCase()} in ${pname(h)}.`);
+    touch(W, u); W.selHex = h; return { msg: `${K.ic} ${K.n} level ${lvl} in ${pname(h)}: ${specTxt(K, lvl)}.` }; }
+  const specTxt = (K, l) => [K.res ? `+${Math.round(SPEC_RES * l * 100)}% ${K.res} from this province` : '', K.def ? `+${Math.round(K.def * l * 100)}% defence here` : '', K.gdp ? `+${(K.gdp * l * 100).toFixed(2)}% GDP` : '', K.ap ? `+${(K.ap * l).toFixed(2)} approval` : ''].filter(Boolean).join(', ');
   const devCost = (W, u, lvl) => { const n = W.A[u], i = lvl - 1; return { cash: Math.round(DEV.base * Math.sqrt(Math.max(1, pxGdp(n) * DEV.gdpPct / DEV.base)) * DEV.mult[i] / 1e5) * 1e5, /* rises with the square root of GDP: a nation 35x richer pays about 6x more, so growing actually makes development feel cheaper */ steel: DEV.steel[i], goods: DEV.goods[i] }; };
   // a province changes hands: the new owner gets its development, one level lower (war and upheaval damage it)
   function xferDev(W, from, to, h, drop) { const a = W.A[from], b = W.A[to], l = devLvl(a, h); if (a && a.bat && a.bat[h]) { a.bat = { ...a.bat }; delete a.bat[h]; } if (a && a.dev) delete a.dev[h]; if (b && l - (drop || 0) > 0) { b.dev = b.dev || {}; b.dev[h] = l - (drop || 0); } }
@@ -1196,7 +1237,7 @@ function Core(PD, CARDS) {
     const n = W.A[u], b = budget(n);
     const pc = 187.5 * (1 + soft(n.tech, 10) * .04) * (1 + soft(n.infra, 10) * .05) * (.7 + (n.edu == null ? 50 : n.edu) / 100 * .6) * (.85 + (n.health == null ? 50 : n.health) / 100 * .3)
       * (1 + tradeVal(W, u) * .03) * (1 + soft(devTotal(W, u), 20) * DEV.gdp) * fxMul(n, 'gdp') * (1 - (n.unemp == null ? 6 : n.unemp) / 100) * (.8 + n.stability / 500) * (1 - Math.max(0, (n.infl || 0) - 5) / 100)
-      * (sanctioned(n) ? .85 : 1) * (rogue(W, n) ? .85 : 1) * (radOn(W, n) ? .94 : 1) * nukeF(W, n, .6, .85, .95) * Math.pow(.96, wars(W, u).filter(v => !(W.A[v] && W.A[v].ai && W.A[v].ai.boss)).length) * CREDIT.gdp[rating(W, n)] * (.92 + (n.iq == null ? 50 : n.iq) / 100 * .16) * taxDrag(n) * (1 + TALL.gdp * tallLvl(W, u)) * W.m.gdp;
+      * (sanctioned(n) ? .85 : 1) * (rogue(W, n) ? .85 : 1) * (radOn(W, n) ? .94 : 1) * nukeF(W, n, .6, .85, .95) * Math.pow(.96, wars(W, u).filter(v => !(W.A[v] && W.A[v].ai && W.A[v].ai.boss)).length) * CREDIT.gdp[rating(W, n)] * (.92 + (n.iq == null ? 50 : n.iq) / 100 * .16) * taxDrag(n) * (1 + TALL.gdp * tallLvl(W, u)) * (1 + specSum(W, u).gdp) * W.m.gdp;
     return n.pop * pc;
   }
   // development aid: nations far behind the world leader earn up to +50% tax revenue, shrinking as they catch up
@@ -1247,6 +1288,7 @@ function Core(PD, CARDS) {
     if (h == n.cap) { for (const k in CAPP) q[k] += CAPP[k]; } else { const t = TYPE[pr.t] || TYPE.P; for (const k in t.p) q[k] += t.p[k]; }
     if (pr.r) q.food += 5; if (pr.m) q.steel += 4; if (pr.co) q.goods += 3;
     if ((W.DIS || []).some(x => x.h == h && x.until > W.now)) dk *= .3; // a disaster zone produces little until it recovers
+    { const sl = specOn(W) ? specLvl(n, h) : 0; if (sl) { const K = specOf(h); if (K.res) q[K.res] = q[K.res] * (1 + SPEC_RES * sl) + 2 * sl; } }
     for (const k in q) q[k] *= dk; return q; }
   function prodMul(W, u) { const n = W.A[u], m = (1 + rankOf(n.xp) * .1) * (1 + soft(n.infra, 10) * .05) * W.cfg.income * adminF(W, u) * (1 + TALL.prod * tallLvl(W, u)) * (1 + UPG.infra.list.grid.f * infraF(n, 'grid')), pf = fxMul(n, 'prod');
     return k => m * pf * (k === 'food' ? W.m.food * (radOn(W, n) && n.rad.acc ? NUKEACC.crops : 1) : k === 'oil' ? W.m.oil : 1); }
@@ -1381,8 +1423,28 @@ function Core(PD, CARDS) {
     if (sea(h).some(k => owner(W, k) === u && isCoastal(k))) return { rt: 'sea', km: 0 };
     let km = Infinity, same = false; for (const k of mine) { km = Math.min(km, kmBetween(k, h)); if (COMP[k] === COMP[h]) same = true; }
     const n_ = W.A[u], st = n_ && n_.outposts ? Object.keys(n_.outposts).some(o => owner(W, +o) === u && kmBetween(+o, h) <= OUTPOST.stageKm) : false; // staged from an outpost: no distance penalty
-    return { rt: same ? 'march' : 'ocean', km: st ? 0 : Math.round(km), staged: st || undefined };
+    let via; if (!st) { const b = basesFor(W, u).find(a => a !== owner(W, h) && hexesOf(W, a).some(k => kmBetween(+k, h) <= OUTPOST.stageKm)); if (b) via = { base: W.A[b].name }; else if (csgOn(W, u, owner(W, h)) && coastOf(W, owner(W, h)).some(k => kmBetween(+k, h) <= CSG.km)) via = { csg: 1 }; }
+    return { rt: same ? 'march' : 'ocean', km: st || via ? 0 : Math.round(km), staged: st || !!via || undefined, ...(via || {}) };
   }
+  // BASING RIGHTS (Dec 3): an ally, or a member of your alliance, can let you stage attacks from their land. An attack on a province within outpost range of theirs launches with no distance penalty.
+  const basesFor = (W, u) => { const c = W._bf || (W._bf = {}); if (c[u]) return c[u]; return c[u] = W.cfg.basing === false ? [] : Object.keys(W.A).filter(a => a !== u && W.A[a].basing && W.A[a].basing[u] && friendOf(W, u, a)); };
+  function basingSet(W, u, v, on) { const n = W.A[u], t = W.A[v]; if (!n) fail('Found a nation first.'); if (!t || v === u) fail('Unknown nation.'); if (W.cfg.basing === false) fail('Basing rights are switched off.');
+    if (on && !friendOf(W, u, v)) fail(`Only an ally or a member of your alliance can be given basing rights.`); n.basing = n.basing || {}; if (on) n.basing[v] = W.now; else delete n.basing[v]; W._bf = null; touch(W, u, v);
+    note(W, v, 'diplo', on ? `🛬 ${n.name} granted you basing rights: your attacks on provinces within ${num(OUTPOST.stageKm)} km of their land now launch from there, with no distance penalty.` : `${n.name} withdrew your basing rights.`);
+    return { msg: on ? `${t.name} may now stage attacks from your land.` : `${t.name} can no longer stage attacks from your land.` }; }
+  // CARRIER ON STATION (Dec 3): a nation with a Supercarrier can park the group off the coast of a nation it is at war with. After the sail it works as a forward airbase:
+  // air strikes on that nation hit harder and lose fewer aircraft, and invasions of provinces near that coast launch with no distance penalty.
+  const CSG = { sailMin: 30, km: 1500, air: 1.15, lost: .85 };
+  const csgOn = (W, u, v) => { const n = W.A[u], c = n && n.csg; return !!(c && v && c.v === v && c.t <= W.now && ((n.pu || {}).carrier || 0) > 0 && atWar(W, u, v)); };
+  function csgSet(W, u, v) { const n = W.A[u]; if (!n) fail('Found a nation first.'); if (!v) { if (!n.csg) fail('Your carrier group is already in port.'); delete n.csg; touch(W, u); return { msg: 'Your carrier group is sailing home.' }; }
+    const t = W.A[v]; if (!t || v === u) fail('Unknown nation.'); if (!(((n.pu || {}).carrier || 0) > 0)) fail('You need a Supercarrier (Projects & Prestige page) to put a carrier group on station.');
+    if (!atWar(W, u, v)) fail(`You are not at war with ${t.name}.`); if (!coastOf(W, u).length) fail('Your carriers need a coastal province to sail from.'); if (!coastOf(W, v).length) fail(`${t.name} has no coast to reach from the sea.`);
+    if (n.csg && n.csg.v === v) fail(`Your carrier group is already ${n.csg.t > W.now ? 'on its way there' : 'on station there'}.`);
+    n.csg = { v, t: W.now + tq(W, CSG.sailMin * MIN) }; touch(W, u, v); note(W, v, 'attack', `🚢 ${n.name}'s carrier strike group is sailing for your coast.`);
+    return { msg: `Your carrier group will be on station off ${t.name} in ${fmtT(n.csg.t - W.now)}.` }; }
+  // COORDINATED OFFENSIVE (Dec 3): when allies or alliance members have hit the same nation in the last 30 minutes, your own invasion or strike is 10% stronger for each of them, up to 30%.
+  const COORD = { min: 30, per: .1, max: .3 };
+  const coordF = (W, u, v) => { const hb = W.cfg.coord === false ? null : (W.A[v] || {}).hitBy; if (!hb) return { f: 1, who: [] }; const who = Object.keys(hb).filter(a => a !== u && W.A[a] && W.now - hb[a] < COORD.min * MIN && friendOf(W, u, a)); return { f: 1 + Math.min(COORD.max, COORD.per * who.length), who: who.map(a => W.A[a].name) }; };
   // airborne invasions: when the only way in is by sea and the fleet can't do it (no warships, or no coast), aircraft can fly troops in instead
   const AIRBORNE = { tech: 4, min: 20, per: 10, str: .6, costX: 1.6 };
   const navalOk = (W, u, rt) => { const me = W.A[u]; return rt === 'sea' ? (me.ships || 0) > 0 : rt === 'ocean' ? hasCoast(W, u) && (me.ships || 0) >= 5 : true; };
@@ -1439,13 +1501,14 @@ function Core(PD, CARDS) {
     const armWhy = armorWhy(r.rt, me), ARM = mode === 'armor' && !armWhy, AO = armorOf(me, X);
     const cost = { cash: Math.round(base.cash * cx), oil: Math.ceil(base.oil * cx * (ARM ? 1 + (ARMOR.oilX - 1) * AO.sh : 1)) + AIR * 2, food: Math.ceil(base.food * cx), steel: ARM ? Math.ceil(AO.cov * ARMOR.steel) : 0 };
     const sup = jointSupport(W, u, v), supStr = sup.reduce((t, x) => t + x.str, 0);
-    const atk = (X * (ARM ? AO.atk : 1) + AIR * 20) * atkMult(me) * mult * (rogue(W, d) ? 1.15 : 1) * Math.sqrt(gapF(me, d)) + supStr, def = defense(W, h, u);
+    const CO = coordF(W, u, v);
+    const atk = (X * (ARM ? AO.atk : 1) + AIR * 20) * atkMult(me) * mult * (rogue(W, d) ? 1.15 : 1) * Math.sqrt(gapF(me, d)) * CO.f + supStr, def = defense(W, h, u);
     // chance: average over the battle's random spread (attack ±15%, defense ±10%), times the chance of winning at sea first
     const grid = (a, b, sa, sb) => { let w = 0; for (let i = 0; i < 20; i++) for (let j = 0; j < 20; j++) if (a * (1 - sa + 2 * sa * (i + .5) / 20) > b * (1 - sb + 2 * sb * (j + .5) / 20)) w++; return w / 400; };
     let chance = def > 0 ? grid(atk, def, .15, .1) : 1;
     if (SEA && d.ships > 0) chance *= grid((me.ships || 0) * 25 * techF(me), navalDefense(W, h), .15, .1);
     if (AIRB && d.air > 0) chance *= 1 - Math.min(.5, d.air / (d.air + AIR * 1.5) * .25); // some transports may be shot down
-    return { rt: r.rt, km: r.km, via: r.via, staged: r.staged, mult, costX: cx, X, AIR, maxX, perShip: AIRB ? AIRBORNE.per : perShip, cost, atk: Math.round(atk), def: Math.round(def), chance, sup, supStr: Math.round(supStr), bat: batOf(W, d, h), mode: ARM ? 'armor' : 'inf', armWhy, dev: devLvl(d, h), lossF: ARM ? AO.loss : 1, arm: AO, regroupMin: r.rt === 'ocean' || AIRB ? 60 : r.rt === 'march' ? 45 : 30 };
+    return { rt: r.rt, km: r.km, via: r.via, staged: r.staged, base: r.base, csg: r.csg, coord: CO.who.length ? { pct: Math.round((CO.f - 1) * 100), who: CO.who } : undefined, mult, costX: cx, X, AIR, maxX, perShip: AIRB ? AIRBORNE.per : perShip, cost, atk: Math.round(atk), def: Math.round(def), chance, sup, supStr: Math.round(supStr), bat: batOf(W, d, h), mode: ARM ? 'armor' : 'inf', armWhy, dev: devLvl(d, h), lossF: ARM ? AO.loss : 1, arm: AO, regroupMin: r.rt === 'ocean' || AIRB ? 60 : r.rt === 'march' ? 45 : 30 };
   }
   const terrainF = (h, rt) => (P[h].m ? 1.25 : 1) * (P[h].r && rt === 'land' ? 1.15 : 1);
   const opLvl = (n, h) => n && n.outposts && n.outposts[h] ? Math.min(OUTLV.max, Math.max(1, (n.opl || {})[h] || 1)) : 0;
@@ -1453,7 +1516,8 @@ function Core(PD, CARDS) {
   // distance to the nearest base: the capital, or an outpost (whose reach grows with its level)
   function supplyKm(W, u, h) { const n = W.A[u]; if (!n || !P[n.cap] || !P[h]) return 0; let d = kmBetween(+h, +n.cap); for (const k of Object.keys(n.outposts || {})) if (owner(W, +k) === u) d = Math.min(d, Math.max(0, kmBetween(+h, +k) - OUTLV.km[opLvl(n, k)])); return d; }
   const supplyOn = W => !!(W.cfg && W.cfg.supply !== false);
-  function supplyF(W, u, h) { const n = W.A[u]; if (!supplyOn(W) || !n || (n.ai && n.ai.boss) || +h === +n.cap || (W.OWN[h] && W.OWN[h].cap)) return 1; const d = supplyKm(W, u, h); return d <= SUPPLY.full ? 1 : d <= SUPPLY.mid ? SUPPLY.midF : SUPPLY.farF; }
+  const CRUISE = { cutH: 6, unrestH: 3 }; // Dec 3: a cruise missile that lands also wrecks roads and depots: that province drops one supply step for 6 hours, and if it was already far from the capital, separatists stir there for 3 hours
+  function supplyF(W, u, h) { const n = W.A[u]; if (!supplyOn(W) || !n || (n.ai && n.ai.boss) || +h === +n.cap || (W.OWN[h] && W.OWN[h].cap)) return 1; const d = supplyKm(W, u, h), cut = n.cut && n.cut[h] > W.now; return d <= SUPPLY.full ? (cut ? SUPPLY.midF : 1) : d <= SUPPLY.mid && !cut ? SUPPLY.midF : SUPPLY.farF; }
   // a big empire's army is spread thin: every province past 10 weakens the defence of each non-capital province a little (30 provinces 72%, 60 58%, 100 50%)
   const spreadF = (W, v) => { const k = hexesOf(W, v).length; return k > 10 ? Math.pow(10 / k, .3) : 1; };
   // LATE-GAME PURCHASES (they buy power and standing, never income; prices are set in hours of the buyer's own tax income so they stay expensive as nations grow).
@@ -1484,7 +1548,7 @@ function Core(PD, CARDS) {
   function defense(W, h, attacker) {
     const v = owner(W, h), n = W.A[v], tp = (n.troops || 0) * .5; let t = tp + Math.min((n.air || 0) * 10, tp); /* the air force supports the army: it can add at most as much again as the troops, so a nation can't hold every province with planes alone */ for (const a of allies(W, v)) if (a !== attacker) t += (W.A[a].troops || 0) * .1;
     const rt = attacker ? route(W, attacker, h) : 'land';
-    return t * (1 + UPG.min.list.defense.f * minL(n, 'defense')) * techF(n) * (1 + soft(n.fort, 8) * .1) * (1 + rankOf(n.xp) * .08) * holdF(W, n, h) * oilF(n) * GOV[n.gov].mil * moraleF(n) * terrainF(h, rt) * ((n.regroup || 0) > W.now ? .75 : 1) * (W.OWN[h] && W.OWN[h].cap ? ((n.capMoved || 0) + CAPMOVE.fortH * HOUR > W.now ? 1.15 : 1.5) * (n.nuke && !rogue(W, n) ? 2 : 1) : spreadF(W, v)) * genF(n, 'defense') * puF(n, 'def') * fxMul(n, 'def') * outpostDef(W, n, h) * supplyF(W, v, h) * batF(W, n, h) * (mercOn(n, 'def', W.now) ? 1 + MERC.f : 1) * (1 + HQ.def * hqLv(W, v)) * (measure(W, n, 'guarantee') ? 1.2 : 1) * ((n.ai && n.ai.boss && n.ai.defX) || 1);
+    return t * (1 + UPG.min.list.defense.f * minL(n, 'defense')) * techF(n) * (1 + soft(n.fort, 8) * .1) * (1 + rankOf(n.xp) * .08) * holdF(W, n, h) * (specOn(W) && specLvl(n, h) && specOf(h).def ? 1 + specOf(h).def * specLvl(n, h) : 1) * oilF(n) * GOV[n.gov].mil * moraleF(n) * terrainF(h, rt) * ((n.regroup || 0) > W.now ? .75 : 1) * (W.OWN[h] && W.OWN[h].cap ? ((n.capMoved || 0) + CAPMOVE.fortH * HOUR > W.now ? 1.15 : 1.5) * (n.nuke && !rogue(W, n) ? 2 : 1) : spreadF(W, v)) * genF(n, 'defense') * puF(n, 'def') * fxMul(n, 'def') * outpostDef(W, n, h) * supplyF(W, v, h) * batF(W, n, h) * (mercOn(n, 'def', W.now) ? 1 + MERC.f : 1) * (1 + HQ.def * hqLv(W, v)) * (measure(W, n, 'guarantee') ? 1.2 : 1) * ((n.ai && n.ai.boss && n.ai.defX) || 1);
   }
   const navalDefense = (W, h) => { const v = owner(W, h), n = W.A[v]; return (n.ships || 0) * 25 * techF(n) * 1.2; };
   const bestGen = (n, type) => (n.gens || []).filter(g => g.type === type).reduce((b, g) => !b || g.stars > b.stars ? g : b, null);
@@ -1842,7 +1906,8 @@ function Core(PD, CARDS) {
         result.sanctioned = sanctioned(me); return { msg: 'The airdrop was shot down.', battle: result }; } }
     // 2) land battle with air support
     const SUP = jointSupport(W, u, v), supStr = SUP.reduce((t, x) => t + x.str, 0), batK = batOf(W, d, h);
-    const atk = ((X * (ARM ? AO.atk : 1) + AIR * 20) * atkMult(me) * routeMult(RCH, me) * (rogue(W, d) ? 1.15 : 1) * Math.sqrt(gapF(me, d)) + supStr) * (.85 + rng() * .3), def = defense(W, h, u) * (.9 + rng() * .2); const win = atk > def, ra = def / (atk + def);
+    const CO = coordF(W, u, v); if (CO.who.length) result.coord = { pct: Math.round((CO.f - 1) * 100), who: CO.who };
+    const atk = ((X * (ARM ? AO.atk : 1) + AIR * 20) * atkMult(me) * routeMult(RCH, me) * (rogue(W, d) ? 1.15 : 1) * Math.sqrt(gapF(me, d)) * CO.f + supStr) * (.85 + rng() * .3), def = defense(W, h, u) * (.9 + rng() * .2); const win = atk > def, ra = def / (atk + def);
     if (SUP.length) { result.joint = []; for (const x of SUP) { const n = W.A[x.a], lt = Math.min(n.troops || 0, Math.round(x.X * ra * .6)), la = Math.min(n.air || 0, Math.round(x.air * ra * .3)); n.troops -= lt; n.air = (n.air || 0) - la; n.cd = n.cd || {}; n.cd.joint = W.now + tq(W, JOINT.cdMin * MIN); n.jcd = n.cd.joint; result.joint.push({ name: x.name, X: x.X, air: x.air, lost: lt, airLost: la });
       log(n, `Your forces joined ${me.name}'s assault on ${pname(h)}, ${d.name}: ${num(x.X)} troops sent, ${num(lt)} lost. ${win ? 'The province fell.' : 'The attack was repelled.'}`, W); note(W, x.a, 'war', `⚔ ${num(x.X)} of your troops joined ${me.name}'s assault on ${pname(h)} (${win ? 'won' : 'lost'}): ${num(lt)} lost.`); gainXP(W, x.a, win ? 10 : 3); touch(W, x.a); } }
     if (batK) result.bat = batK;
@@ -1923,7 +1988,7 @@ function Core(PD, CARDS) {
       if (!(count >= 5) || count > (me.air || 0)) fail(`Send between 5 and ${num(me.air || 0)} aircraft.`);
       if (me.res.oil < count * 3) fail(`Needs ${num(count * 3)} oil.`);
       me.res.oil -= count * 3; const icp = (d.air || 0) / ((d.air || 0) + count + 1);
-      lost = Math.min(count, Math.round(count * icp * .6 + count * .03)); me.air -= lost; P = (count - lost) * techF(me) * gapF(me, d) * cdF(d);
+      const cs = csgOn(W, u, v); lost = Math.min(count, Math.round((count * icp * .6 + count * .03) * (cs ? CSG.lost : 1))); me.air -= lost; P = (count - lost) * techF(me) * gapF(me, d) * cdF(d) * (cs ? CSG.air : 1);
     } else if (kind === 'missile') {
       if ((me.tech || 0) < MISSILE.tech) fail(`Missiles require tech level ${MISSILE.tech}.`);
       const mx = maxMissiles(me); if (!(count >= 1) || count > mx) fail(`Launch between 1 and ${mx} missiles.`);
@@ -1933,6 +1998,7 @@ function Core(PD, CARDS) {
       // a far more advanced target's air defences shoot down more of the missiles, and the ones that land do less (together: the tech gap factor)
       const g = gapF(me, d), hp = clamp(.85 - soft(d.fort, 8) * .04, .4, .9) * Math.min(1, Math.sqrt(g)), dm = domeOn(W, d, hh); for (let i = 0; i < count; i++) { if (dm && rng() < domeMis(d)) { icept++; continue; } if (rng() < hp) hits++; } P = hits * 12 * techF(me) * (g < 1 ? Math.sqrt(g) : g) * cdF(d);
     } else fail('Unknown strike.');
+    const CO = coordF(W, u, v); P *= CO.f;
     const dmg = {};
     if (target === 'stock') { const f = Math.min(.3, P * .004) * storeKeep(d); for (const r in RES) { dmg[r] = Math.floor((d.res[r] || 0) * f); d.res[r] -= dmg[r]; } }
     else if (target === 'infra') { const lv = P >= 40 ? 2 : P >= 15 ? 1 : 0; dmg.infra = Math.min(d.infra || 0, lv); d.infra -= dmg.infra; dmg.gdp = Math.min(.05, P * .0008); d.gdp = (d.gdp || 0) * (1 - dmg.gdp); }
@@ -1951,7 +2017,7 @@ function Core(PD, CARDS) {
     aggrHit(W, u, v, kind === 'air' ? 'air strike' : 'missile strike');
     { const bk = hits > 0 ? batter(W, v, hh) : 0; (W.strikeFx = W.strikeFx || []).push({ id: rid(), by: u, byName: me.name, to: v, toName: d.name, from: me.cap, h: hh, place: pname(hh), kind, n: count, lost, hits, icept, target, bat: bk, t: W.now }); if (bk) note(W, v, 'attack', `💥 ${pname(hh)} is battered by ${me.name}'s strike: its defense is down ${Math.round(bk * BATTER.per * 100)}% for ${BATTER.h} hours.`); }
     if (icept) { note(W, v, 'attack', `🛡 Your Golden Dome shot down ${icept} of ${count} missile${count > 1 ? 's' : ''} fired by ${me.name}.`); }
-    return { msg: `Strike complete — ${sum}.${icept ? ` Their Golden Dome shot down ${icept} of your ${count} missiles.` : ''}`, strike: { kind, target, count, lost, hits, icept, dmg, sum, h: hh } };
+    return { msg: `Strike complete — ${sum}.${icept ? ` Their Golden Dome shot down ${icept} of your ${count} missiles.` : ''}${CO.who.length ? ` Coordinated with ${CO.who.join(', ')}: +${Math.round((CO.f - 1) * 100)}%.` : ''}`, strike: { kind, target, count, lost, hits, icept, dmg, sum, h: hh } };
   }
   // DIRTY BOMB: a missile with radioactive material. Cheaper and far weaker than a nuke, but it leaves a radioactive cloud over one province for 24 hours.
   function canDirty(W, u, v) {
@@ -2056,8 +2122,9 @@ function Core(PD, CARDS) {
       sum = `${num(dmg.troops)} troops killed${dmg.fort ? ', fortifications −1' : ''}`;
     } else if (k === 'cruise') {
       icept = domeOn(W, d, h) && R() < domeMis(d) * H.domeX ? 1 : 0;
-      if (!icept) { if (devLvl(d, h) > 0 && lv(1)) { d.dev[h]--; dmg.dev = 1; } dmg.infra = Math.min(d.infra || 0, lv(H.infra)); d.infra -= dmg.infra; dmg.troops = Math.floor((d.troops || 0) * H.troops); d.troops -= dmg.troops; d.stability = clamp(d.stability - 2, 0, 100); }
-      sum = icept ? `${d.name}'s Golden Dome shot it down` : `a precision hit on ${place}${dmg.dev ? ' destroyed a development level' : ''}${dmg.infra ? ', infrastructure −1' : ''}, ${num(dmg.troops)} troops killed`;
+      if (!icept) { if (devLvl(d, h) > 0 && lv(1)) { d.dev[h]--; dmg.dev = 1; } dmg.infra = Math.min(d.infra || 0, lv(H.infra)); d.infra -= dmg.infra; dmg.troops = Math.floor((d.troops || 0) * H.troops); d.troops -= dmg.troops; d.stability = clamp(d.stability - 2, 0, 100);
+        if (W.cfg.cruiseCut !== false && +h !== +d.cap && supplyOn(W)) { const far = supplyKm(W, v, h) > SUPPLY.full; d.cut = d.cut || {}; d.cut[h] = W.now + CRUISE.cutH * HOUR; dmg.cut = 1; if (far) { d.unrest = d.unrest || {}; d.unrest[h] = Math.max(d.unrest[h] || 0, W.now + CRUISE.unrestH * HOUR); dmg.unrest = 1; } } }
+      sum = icept ? `${d.name}'s Golden Dome shot it down` : `a precision hit on ${place}${dmg.dev ? ' destroyed a development level' : ''}${dmg.infra ? ', infrastructure −1' : ''}, ${num(dmg.troops)} troops killed${dmg.cut ? `, roads and depots hit: its supply is cut for ${CRUISE.cutH} hours` : ''}${dmg.unrest ? `, and unrest is spreading there for ${CRUISE.unrestH} hours` : ''}`;
     } else if (k === 'carpet') {
       fxKind = 'air'; const A_ = Math.min(me.air, 200), E = d.air || 0; me.res.oil -= H.oilPer * A_; lost = Math.min(A_, Math.round(A_ * (E / (E + A_ * 2 + 1)) * .35)); me.air -= lost;
       const f = (A_ - lost) / Math.max(1, A_); dmg.pop = Math.floor((d.pop || 0) * H.pop * f); d.pop -= dmg.pop; dmg.troops = Math.floor((d.troops || 0) * H.troops * f); d.troops -= dmg.troops; dmg.infra = f > .5 ? Math.min(d.infra || 0, lv(H.infra)) : 0; d.infra -= dmg.infra; d.stability = clamp(d.stability - H.st, 0, 100); d.approval = clamp(d.approval - 3, 0, 100);
@@ -2997,11 +3064,11 @@ function Core(PD, CARDS) {
     if (n.cash < 0) n.morale = clamp(n.morale - 3, 0, 100);
     // public opinion
     const apT = 55 - (n.tax - 20) * 1.2 + g.ap - w * (n.gov === 'dem' ? 10 : n.gov === 'dic' ? 3 : 6) - (foodShort ? 15 : 0) - (goodsShort ? 8 : 0) - (sanctioned(n) ? 6 : 0) + Math.min(5, traders(W, u).length) * 1.5
-      - Math.max(0, n.unemp - 6) * .8 - Math.max(0, n.infl - 4) * .5 + (n.health - 50) * .08 + (n.edu - 50) * .03 + W.m.apBonus + fxAdd(n, 'ap') + CREDIT.ap[rating(W, n)];
+      - Math.max(0, n.unemp - 6) * .8 - Math.max(0, n.infl - 4) * .5 + (n.health - 50) * .08 + (n.edu - 50) * .03 + W.m.apBonus + specSum(W, u).ap + fxAdd(n, 'ap') + CREDIT.ap[rating(W, n)];
     n.approval = clamp(n.approval + (apT - n.approval) * .1, 0, 100);
     if (n.overC) delete n.overC; // (the old size upkeep is gone)
     let stT = 30 + n.approval * .5 + g.st + n.fort + fxAdd(n, 'st') + CREDIT.st[rating(W, n)] - w * 5 - (n.aggr || 0) * .1 - Math.max(0, n.unemp - 10) * .5; if (n.tax > TAXDRAG.from && n.approval < TAXDRAG.apLow) stT = Math.min(stT, TAXDRAG.stBase + n.approval * 2); n.stability = clamp(n.stability + (stT - n.stability) * .08, 0, 100);
-    n.aggr = Math.max(0, (n.aggr || 0) - W.m.aggrDecay); if (n.hitBy) for (const k of Object.keys(n.hitBy)) if (W.now - n.hitBy[k] > 48 * HOUR) delete n.hitBy[k];
+    n.aggr = Math.max(0, (n.aggr || 0) - W.m.aggrDecay); if (n.hitBy) for (const k of Object.keys(n.hitBy)) if (W.now - n.hitBy[k] > 48 * HOUR) delete n.hitBy[k]; if (n.cut) for (const k of Object.keys(n.cut)) if (n.cut[k] < W.now) delete n.cut[k]; if (n.spec) for (const k of Object.keys(n.spec)) if (owner(W, +k) !== u) { delete n.spec[k]; W._ss = null; } if (n.csg && !(W.A[n.csg.v] && atWar(W, u, n.csg.v) && ((n.pu || {}).carrier || 0) > 0)) delete n.csg; if (n.basing) for (const k of Object.keys(n.basing)) if (!W.A[k] || !friendOf(W, u, k)) delete n.basing[k];
     if (nuked(W, n)) { n.pop *= .998; n.stability = clamp(n.stability - .2, 0, 100); }
     if (n.rad || n.rads) { const k = Math.min(RAD_MAX, radClouds(W, n).length); // each cloud drains on its own
       if (k) { n.pop *= Math.pow(.9993, k); n.stability = clamp(n.stability - .05 * k, 0, 100); n.approval = clamp(n.approval - .03 * k, 0, 100); }
@@ -3945,6 +4012,8 @@ function Core(PD, CARDS) {
       case 'act': return act(W, u, String(c.k), c.arg, rng);
       case 'decide': return decide(W, u, String(c.id), c.o, rng);
       case 'joint': return jointSet(W, u, c.share);
+      case 'basing': return basingSet(W, u, String(c.v), !!c.on);
+      case 'station': return csgSet(W, u, c.v ? String(c.v) : '');
       case 'attack': return attack(W, u, c.h, c.x, c.air, rng, !!c.vassal, c.mode === 'armor' ? 'armor' : 'inf');
       case 'strike': return strike(W, u, String(c.v), String(c.kind), String(c.target), c.n, rng, c.h);
       case 'nuke': return buildNuke(W, u);
@@ -3998,6 +4067,7 @@ function Core(PD, CARDS) {
       case 'cosmetic': return cosmetic(W, u, String(c.slot), c.k == null ? null : String(c.k));
       case 'crisis': return crisisCmd(W, u, String(c.op || ''), c.amt, rng);
       case 'develop': return develop(W, u, c.h);
+      case 'spec': return specUp(W, u, c.h);
       case 'movecap': return moveCap(W, u, c.h, c.name);
       case 'disarm': return decommission(W, u);
       case 'domeup': return domeUp(W, u);
@@ -4034,7 +4104,7 @@ function Core(PD, CARDS) {
   }
 
 
-  return { EXLEAD, EXGEAR, EXGEARN, EXGEARFX, EXRIVAL, EXSKILL, EXROLES, EXSTORY, crewBonus, GUIDE, guideState, fastStart, catchF, CATCH, nearOutpost, LOYAL, mysteryPrize, MYST, softFx, pxRefresh, pxGdp, pxInc, PXH, seasRuleDelta, routeCost, blocStageCost, gainXP, LEGEND, legendLvl, legendPts, legendF, legendUsed, BOSSNUKE, whRestock, expedResolve, grandP, campAt, campPlan, campSpawn, campLoot, wgOn, WONDER_MAX, wonderCount, INFRA_LV, infraLv, infraF, infraDesc, progNeed, BOOST_CAP, boostSum, ARMOR, armorWhy, armorLv, armorOf, tankBatch, TANK, STEELUP, domeKm, domeCovers, STANDBY, sdOf, sdTroops, STORE, storeCaps, storeDeep, storeHours, storeUpkeep, popCap, gdpTarget, storeRoom, spoilSafe, spoilRate, storeOn, storeStep, MERC, HQ, SPACE, mercOn, hqLv, BATTER, batOf, batF, JOINT, jointSupport, supplyOn, OUTLV, SUPPLY, opLvl, supplyKm, supplyF, opUpCost, opUpCheck, provInfo, hexRaw, EXRISK, EXP, ARTS, expedCost, expedOdds, expLvl, trekMods, trekSpend, trekBack, trekDb, trekP, trekKind, FIN, finAdd, finSync, slVideo, vpRank, bacVal, crashPoint, crashAt, aidMissionMin, legacy, legacyCount, landCount, TALL, tallLvl, SLOT_LINES, DOMEFIX, domeFixCost, hasCoast, UPG, minL, lvlL, hasInfra, upCost, progCost, reserveCap, routesOf, routePay, routeCut, routeCost, routeOk, cdF, storeKeep, covertCheck, covertCost, covertLock, TAP, dirtyCost, warheadCost, PACT_CAUSE, RARE, rareCost, RES_SLOW, resSlow, TAXDRAG, taxDrag, fairOn, fairScore, liveScore, oldScore, keptAllies, FAIR, FAIR_FROM, covert, covertBegin, cipherIntel, nukeRogue, unrestF, spreadF, CONQ, garrison, conqList, AUTOBUY, autoUnit, autoBuyTick, MUN, munLeft, munRoom, gapF, hvScale, rName, ADMIN, VASSAL, COMEBACK, comebackTick, shieldOn, OUTPOST, outpostCheck, outpostCost, outpostDef, RUSH, CASINO, casinoMax, bjVal, rushTick, starterRoom, overPaused, adminCap, adminState, provAdmin, adminF, officeCost, vassalsOf, OVER, overTick, farLands, holdF, startStrict, startDist, ACH_TIER, ACH_XP, RANK_TAX, promoCash, achGrant, HEAVY, canHeavy, heavyCostTxt, domeLvl, domeMis, domeNuke, canDomeUp, nukeAccident, capMoveCost, canMoveCap, devLvl, devTotal, devCost, routeW, routeStart, tradeVal, gamesOn, gamesF, gamesRank, gamesEnd, disasterHit, foundRebel, breakAway, crisisOn, crisisGoal, crisisRank, crisisEnd, crisisGive, blocOf, sameBloc, blocCap, blocStageCost, blocGoalReward, blocGoalState, blocScore, blocTick, AIRBORNE, airborneOk, P, CN, land, sea, nbrs, pname, measure, pactWar, defending, hitRecently, maxMissiles, NTEST, oceanSite, oceanName, setLandTest, DOME, domeOn, domeEmp, canDome, getCard, orderMult, orderEdge, lawSlots, lawCost, wonderHolder, missionsFor, mReward, fxMul, fxAdd, tcap, STAGE_H, canDeal, bundleTxt, achCheck, rogue, ROGUE_AT, ROGUE_MIN, AI_AGGR_CAP, RELEASE, PROV_MAX, provCheck, BOOST_KEYS, boostTxt, DIRTY, canDirty, INSPECT, inspectFee, OVER, overAt, overstretch, BRIBE, bribeNeeded, bribePrice, bribeRecent, radOn, airBatch, navyBatch, aggrScale, rogueCheck, nuked, nukeF, canWarhead, canLaunch, warheadReady, WARHEAD, devAid, canStrike, bestGen, genF, streakMult, GARRISON, MISSILE, NUKE, GEN_TYPES, CHAINS, troopCap, soft, reach, attackPlan, kmBetween, world, mods, computeOwn, owner, hexesOf, rankOf, rankName, maxHex, R, atWar, warSince, pact, offered, others, wars, allies, traders, embargoed, sanctioned, oilF, cheap, power, score, isCoastal, hasCoast,
+  return { SPEC, specOf, specLvl, specCost, specSum, specTxt, COORD, CSG, CRUISE, csgOn, basesFor, coordF, EXLEAD, EXGEAR, EXGEARN, EXGEARFX, EXRIVAL, EXSKILL, EXROLES, EXSTORY, crewBonus, GUIDE, guideState, fastStart, catchF, CATCH, nearOutpost, LOYAL, mysteryPrize, MYST, softFx, pxRefresh, pxGdp, pxInc, PXH, seasRuleDelta, routeCost, blocStageCost, gainXP, LEGEND, legendLvl, legendPts, legendF, legendUsed, BOSSNUKE, whRestock, expedResolve, grandP, campAt, campPlan, campSpawn, campLoot, wgOn, WONDER_MAX, wonderCount, INFRA_LV, infraLv, infraF, infraDesc, progNeed, BOOST_CAP, boostSum, ARMOR, armorWhy, armorLv, armorOf, tankBatch, TANK, STEELUP, domeKm, domeCovers, STANDBY, sdOf, sdTroops, STORE, storeCaps, storeDeep, storeHours, storeUpkeep, popCap, gdpTarget, storeRoom, spoilSafe, spoilRate, storeOn, storeStep, MERC, HQ, SPACE, mercOn, hqLv, BATTER, batOf, batF, JOINT, jointSupport, supplyOn, OUTLV, SUPPLY, opLvl, supplyKm, supplyF, opUpCost, opUpCheck, provInfo, hexRaw, EXRISK, EXP, ARTS, expedCost, expedOdds, expLvl, trekMods, trekSpend, trekBack, trekDb, trekP, trekKind, FIN, finAdd, finSync, slVideo, vpRank, bacVal, crashPoint, crashAt, aidMissionMin, legacy, legacyCount, landCount, TALL, tallLvl, SLOT_LINES, DOMEFIX, domeFixCost, hasCoast, UPG, minL, lvlL, hasInfra, upCost, progCost, reserveCap, routesOf, routePay, routeCut, routeCost, routeOk, cdF, storeKeep, covertCheck, covertCost, covertLock, TAP, dirtyCost, warheadCost, PACT_CAUSE, RARE, rareCost, RES_SLOW, resSlow, TAXDRAG, taxDrag, fairOn, fairScore, liveScore, oldScore, keptAllies, FAIR, FAIR_FROM, covert, covertBegin, cipherIntel, nukeRogue, unrestF, spreadF, CONQ, garrison, conqList, AUTOBUY, autoUnit, autoBuyTick, MUN, munLeft, munRoom, gapF, hvScale, rName, ADMIN, VASSAL, COMEBACK, comebackTick, shieldOn, OUTPOST, outpostCheck, outpostCost, outpostDef, RUSH, CASINO, casinoMax, bjVal, rushTick, starterRoom, overPaused, adminCap, adminState, provAdmin, adminF, officeCost, vassalsOf, OVER, overTick, farLands, holdF, startStrict, startDist, ACH_TIER, ACH_XP, RANK_TAX, promoCash, achGrant, HEAVY, canHeavy, heavyCostTxt, domeLvl, domeMis, domeNuke, canDomeUp, nukeAccident, capMoveCost, canMoveCap, devLvl, devTotal, devCost, routeW, routeStart, tradeVal, gamesOn, gamesF, gamesRank, gamesEnd, disasterHit, foundRebel, breakAway, crisisOn, crisisGoal, crisisRank, crisisEnd, crisisGive, blocOf, sameBloc, blocCap, blocStageCost, blocGoalReward, blocGoalState, blocScore, blocTick, AIRBORNE, airborneOk, P, CN, land, sea, nbrs, pname, measure, pactWar, defending, hitRecently, maxMissiles, NTEST, oceanSite, oceanName, setLandTest, DOME, domeOn, domeEmp, canDome, getCard, orderMult, orderEdge, lawSlots, lawCost, wonderHolder, missionsFor, mReward, fxMul, fxAdd, tcap, STAGE_H, canDeal, bundleTxt, achCheck, rogue, ROGUE_AT, ROGUE_MIN, AI_AGGR_CAP, RELEASE, PROV_MAX, provCheck, BOOST_KEYS, boostTxt, DIRTY, canDirty, INSPECT, inspectFee, OVER, overAt, overstretch, BRIBE, bribeNeeded, bribePrice, bribeRecent, radOn, airBatch, navyBatch, aggrScale, rogueCheck, nuked, nukeF, canWarhead, canLaunch, warheadReady, WARHEAD, devAid, canStrike, bestGen, genF, streakMult, GARRISON, MISSILE, NUKE, GEN_TYPES, CHAINS, troopCap, soft, reach, attackPlan, kmBetween, world, mods, computeOwn, owner, hexesOf, rankOf, rankName, maxHex, R, atWar, warSince, pact, offered, others, wars, allies, traders, embargoed, sanctioned, oilF, cheap, power, score, isCoastal, hasCoast,
     noLimit: () => NOADM, effTax, routeDays: () => ROUTE_D, freeze, thaw, uwOwner, uwStage, puUpkeepH, warCostH, armyF, puF, budget, domeUpkeep, debtRatio, rating, interestRate, CREDIT, radClouds, PEACE_H, TREATY_BREAK, peaceSince, gdpTarget, taxIncome, spendPerTick, upkeep, production, consumption, popCap, prices, spreads, maxBorrow, LOYAL, loyalF, MGAME, mgPrize, mgFee, mgWait, mgShare, mgCheck, mgBegin, mgPay, MKT, mkOn, mktTick, mktDemand, mkRef, mkStock, mkLimit, mkLeft, mkUsed, mkRoomSell, emerRoom, emerUnit,
     recruitBatch, navyBatch, airBatch, spyCap, expandCost, settleCost, actCheck, researchCost, maxTrain, infraCost, fortCost, rallyCost, campaignCost, dailyGrant, left, expandTargets, startOk, hexAge, route, canAttack, defense, navalDefense, atkMult, atkCost, techF, moraleF,
     condOk, normalize, exec, tick, startEvent, applyEff, fmtT, log, news, note, touch, setRel, CARDS };
