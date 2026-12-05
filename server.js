@@ -306,6 +306,29 @@ function touch(uid, req) { const m = meta(uid); if (m.lastSeen && Date.now() - m
 const COADMIN_OK = new Set(['overview', 'player', 'ipbans', 'ipblock', 'ipunblock', 'ban', 'unban', 'mute', 'kick', 'clear-chat', 'clear-user-chat', 'report-done', 'bug-done', 'announce', 'poll', 'bug-img', 'finale-preview', 'scriptcheck', 'cheatreview', 'hcrelease']); // moderation only; the World economy, Test lab and World market tabs are also open to them read-only (see adminRoute)
 const isStaff = u => !!(u && (u.admin || u.coadmin));
 S.coLog = Array.isArray(S.coLog) ? S.coLog : [];
+// ================= HELPDESK FAQ ANSWERS (Dec 5) =================
+// Free and self-contained: when a player writes to the Helpdesk, the server looks for the FAQ entries that best match the question and, when the match is good, mails them back at once.
+// The question still goes to the owner exactly as before, so nobody is left with only an automatic answer. Nothing leaves the server.
+let HDFAQ = null;
+const hdTxt = h => String(h || '').replace(/<(br|\/p|\/li|\/tr|\/h\d)\s*\/?>/gi, '\n').replace(/<li[^>]*>/gi, '• ').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;|&rsquo;|&lsquo;/g, "'").replace(/&ldquo;|&rdquo;/g, '"').replace(/&mdash;|&ndash;/g, '-').replace(/&[a-z]+;/g, ' ').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+const HD_STOP = new Set('the a an and or but of to in on for with is are was were be been it its this that these those i you my your me we our do does did can could would should how what when where why who which will not no yes if then than so as at by from have has had get got there their they them he she his her about into out up down over under more most very just also any some keep work works happen happens use using make need want way much many thing things game play player players go going know tell please help thanks thank hello hey still again now one two new'.split(' '));
+const HD_SYN = { cash: 'money', treasury: 'money', gold: 'money', army: 'troops', soldiers: 'troops', military: 'troops', nuke: 'nuclear', nukes: 'nuclear', ally: 'alliance', allies: 'alliance', bloc: 'alliance', province: 'territory', provinces: 'territory', land: 'territory', fight: 'attack', invade: 'attack', battle: 'attack', pw: 'password', login: 'sign', rename: 'name', gas: 'oil', fuel: 'oil', stocks: 'stock', shares: 'stock', spies: 'spy', casino: 'slots' };
+const hdTok = t => (String(t || '').toLowerCase().match(/[a-z0-9']+/g) || []).map(w => w.replace(/'s$/, '')).map(w => HD_SYN[w] || w).map(w => w.replace(/(ing|ed|es|s)$/, m => (w.length - m.length >= 3 ? '' : m))).map(w => HD_SYN[w] || w).filter(w => w.length >= 3 && !HD_STOP.has(w));
+const hdStem = w => w.replace(/ies$/, 'y').replace(/(ing|ed|es|s)$/, m => (w.length - m.length >= 3 ? '' : m));
+const hdTok2 = t => (String(t || '').toLowerCase().match(/[a-z0-9']+/g) || []).map(w => w.replace(/'s$/, '')).map(w => HD_SYN[w] || w).map(hdStem).map(w => HD_SYN[w] || w).filter(w => w.length >= 3 && !HD_STOP.has(w));
+function hdFaqLoad() { if (HDFAQ) return HDFAQ; const list = [];
+  try { const html = fs.readFileSync(path.join(__dirname, 'public', 'faq.html'), 'utf8'), re = /<details[^>]*>\s*<summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g; let m;
+    while ((m = re.exec(html))) { const q = hdTxt(m[1]), a = hdTxt(m[2]); if (!q || !a) continue; const tq = hdTok2(q), ta = hdTok2(a), ft = {}, fb = {}; for (const w of tq) ft[w] = (ft[w] || 0) + 1; for (const w of ta.slice(0, 120)) fb[w] = (fb[w] || 0) + 1; list.push({ q, a, ft, fb, lt: tq.length || 1, lb: Math.min(120, ta.length) || 1 }); } } catch (e) { logErr('helpdesk FAQ: ' + (e.stack || e)); }
+  const dt = {}, db = {}; for (const e of list) { for (const w in e.ft) dt[w] = (dt[w] || 0) + 1; for (const w in e.fb) db[w] = (db[w] || 0) + 1; }
+  const at = list.reduce((a, e) => a + e.lt, 0) / Math.max(1, list.length), ab = list.reduce((a, e) => a + e.lb, 0) / Math.max(1, list.length);
+  return HDFAQ = { list, dt, db, at, ab }; }
+// The title of an entry (its question) counts three times as much as its answer, and only the opening of the answer is searched, so a passing mention deep in a long answer does not win.
+// "sure" marks a match strong enough to send unasked: most of the question's meaningful words are in the entry's title.
+function hdFaqFind(text, max) { const F = hdFaqLoad(), N = F.list.length, qs = [...new Set(hdTok2(text))]; if (!N || !qs.length) return [];
+  const idf = (d, w) => Math.log(1 + (N - (d[w] || 0) + .5) / ((d[w] || 0) + .5)), bm = (f, l, avg) => f * 2.2 / (f + 1.2 * (.25 + .75 * l / avg));
+  const known = qs.filter(w => F.dt[w] || F.db[w]), tot = known.reduce((a, w) => a + idf(F.db, w), 0) || 1;
+  return F.list.map(e => { let st = 0, sb = 0, inT = 0; for (const w of known) { if (e.ft[w]) { st += idf(F.dt, w) * bm(e.ft[w], e.lt, F.at); inT += idf(F.db, w); } if (e.fb[w]) sb += idf(F.db, w) * bm(e.fb[w], e.lb, F.ab); } return { q: e.q, a: e.a, s: st * 3 + sb, title: inT / tot }; })
+    .filter(x => x.s > 0).sort((a, b) => b.s - a.s).filter((x, i, A) => A.findIndex(y => y.q.toLowerCase() === x.q.toLowerCase()) === i).slice(0, max || 3).map((x, i, A) => ({ q: x.q, a: x.a, score: Math.round(x.s * 10) / 10, title: Math.round(x.title * 100), sure: x.title >= .5 && known.length >= 1 && (i > 0 || !A[1] || x.s >= A[1].s * 1.15 || A[1].title >= .5) })); }
 // Helpdesk: players mail questions to 'helpdesk'; the owner answers from the admin page and the answer arrives in the player's mail. Private: never on /fair or the audit log.
 S.helpdesk = S.helpdesk && typeof S.helpdesk === 'object' && !Array.isArray(S.helpdesk) ? S.helpdesk : {};
 const HD = 'helpdesk', HD_MAX = 400;
@@ -322,7 +345,13 @@ function hdIn(me, b) {
   const ids = Object.keys(S.helpdesk); if (ids.length > HD_MAX) { const old = ids.filter(k => !S.helpdesk[k].open).sort((x, y) => S.helpdesk[x].last - S.helpdesk[y].last); for (const k of old.slice(0, ids.length - HD_MAX)) delete S.helpdesk[k]; }
   S.mail[me.id] = [{ id: rid(), from: me.id, to: HD, t, subj, body, box: 'out', read: true }, ...(S.mail[me.id] || [])].slice(0, 200);
   for (const [id, u] of Object.entries(S.users)) if (u.admin) addNote(id, 'mail', `❓ New Helpdesk question from ${nationName(me.id)}: ${subj}. Answer it in the Helpdesk tab of the admin page.`);
-  stat('mail'); persist(); return { ok: true, helpdesk: true };
+  // free instant help: the best-matching FAQ answers are mailed back at once (only when the match is clear, and not for a reply in an ongoing conversation). The question stays open for the owner.
+  let faq = 0; try { const prevAuto = T.msgs.slice(-6).some(m => m.auto && t - m.t < 864e5), hits = !prevAuto && !/^re:/i.test(subj) ? hdFaqFind(subj + ' ' + body, 3).filter(x => x.sure || x.title >= 40) : [];
+    if (hits.length) { const cut = x => x.length > 900 ? x.slice(0, 880).replace(/\s+\S*$/, '') + '…' : x, rs = ('Re: ' + subj).slice(0, 80), at = t + 1;
+      const fb = `Thanks for your question. A person from the game staff will read it and answer here. While you wait, ${hits.length > 1 ? 'these answers from the FAQ may already help' : 'this answer from the FAQ may already help'}:\n\n${hits.map(x => `❓ ${x.q}\n${cut(x.a)}`).join('\n\n')}\n\nThe full FAQ is at worldpowersgame.com/faq. If this answered your question, you do not need to do anything.`;
+      T.msgs = [...T.msgs, { id: rid(), t: at, from: 'staff', by: '📖 FAQ helper (automatic)', auto: 1, subj: rs, body: fb }].slice(-100);
+      S.mail[me.id] = [{ id: rid(), from: HD, to: me.id, t: at, subj: rs, body: fb, box: 'in', read: false }, ...(S.mail[me.id] || [])].slice(0, 200); sendTo(me.id, 'mail', { unread: S.mail[me.id].filter(m => m.box === 'in' && !m.read).length }); faq = hits.length; } } catch (e) { logErr('helpdesk FAQ answer: ' + (e.stack || e)); }
+  stat('mail'); persist(); return { ok: true, helpdesk: true, faq };
 }
 function coLog(me, p, b, ok, note) { S.coLog.unshift({ t: Date.now(), by: me.name, id: me.id, act: p.replace('/api/admin/', ''), target: b && typeof b.id === 'string' && S.users[b.id] ? S.users[b.id].name : null, detail: b ? JSON.stringify(Object.fromEntries(Object.entries(b).filter(([k]) => k !== 'id' && k !== 'password'))).slice(0, 300) : '', ok, note: note || null }); S.coLog = S.coLog.slice(0, 2000); persist(); }
 function audit(by, action, target, detail) { S.audit.unshift({ t: Date.now(), by, action, target: target || null, detail: detail || null }); S.audit = S.audit.slice(0, 500);
@@ -4373,6 +4402,7 @@ async function handle(req, res) {
     }
 
     // ---- mail ----
+    if (p === '/api/faqfind' && req.method === 'GET') { if (limited('faqf:' + me.id, 30, 60e3)) return send(res, 429, { error: 'Slow down.' }); const q = String((new URL(req.url, 'http://x')).searchParams.get('q') || '').slice(0, 400); return send(res, 200, { hits: hdFaqFind(q, 3).filter(x => x.sure || x.title >= 40).map(x => ({ q: x.q, a: x.a.length > 420 ? x.a.slice(0, 400).replace(/\s+\S*$/, '') + '…' : x.a })) }); }
     if (p === '/api/mail' && req.method === 'GET') return send(res, 200, { mail: (S.mail[me.id] || []).map(m => ({ ...m, fromName: nationName(m.from), toName: nationName(m.to), fromLeader: m.from === HD ? 'Game staff' : m.from === me.id ? me.name : nationName(m.from), toLeader: m.to === HD ? 'Game staff' : m.to === me.id ? me.name : nationName(m.to) })) });
     if (p === '/api/mail/send' && req.method === 'POST') {
       if (limited('mail:' + me.id, 10, 10 * 60e3)) return send(res, 429, { error: 'You are sending mail too quickly. Try again in a few minutes.' });
