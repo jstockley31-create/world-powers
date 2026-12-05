@@ -2075,25 +2075,42 @@ async function spyRoute(p, req, res, me) {
 // targets in four waves, so the world is exploding as the season ends. Nothing in the game changes (no damage, no stats, no rogue status).
 // The season then finishes on the exact second instead of at the next world update, and players see a congratulations screen before
 // their page switches back to the real world.
-let FIN = null, finDone = null;
-function finaleBuild(se, preview) {
-  const W = mkWorld(), A = W.A, end = preview ? Date.now() + 60000 : se.end;
+let FIN = null, finDone = null, PRE = null;
+// THE BRINK (Dec 4): the 30 seconds before the finale. Purely for show, nothing in the game changes: nations "declare war" on each other in World Chat (only on screen, never saved),
+// stealth bombers take off and cross the globe, and the earth shakes a few times. Then the finale's last minute begins.
+// everyone who took part in the season, for the roll of names beside the globe during the ending (nation names only; players first, by size)
+function finaleNames(W, se) { try { const A = W.A, out = [], seen = new Set(), add = (u, n) => { n = String(n || '').trim(); if (!n || seen.has(n.toLowerCase())) return; seen.add(n.toLowerCase()); out.push({ n, u }); };
+    for (const u of Object.keys(A).filter(u => A[u] && A[u].name && !A[u].ai && S.users[u]).sort((a, b) => core.hexesOf(W, b).length - core.hexesOf(W, a).length)) add(u, A[u].name);
+    for (const f of S.fallen || []) if (f && f.name && f.u && (se.played || {})[f.u] && S.users[f.u]) add(f.u, f.name);
+    return out.slice(0, 150); } catch (e) { return []; } }
+function preludeBuild(se, preview) { const W = mkWorld(), A = W.A, start = preview ? Date.now() : se.end - 90000, rnd = n => Math.floor(Math.random() * n);
+  const ids = Object.keys(A).filter(u => A[u] && A[u].name && A[u].cap != null && P_OK(A[u].cap) && !(A[u].ai && A[u].ai.boss)).sort((a, b) => (A[a].ai ? 1 : 0) - (A[b].ai ? 1 : 0) || core.hexesOf(W, b).length - core.hexesOf(W, a).length).slice(0, 18);
+  const wars = [], flights = [], owned = Object.keys(W.OWN).map(Number); if (ids.length < 2) return { id: 'pre-' + (preview ? 'preview-' : '') + se.id, name: se.name || 'Season', start, wars, flights, shakes: [] };
+  const seen = new Set(), order = ids.slice().sort(() => Math.random() - .5);
+  for (let i = 0; i < 16; i++) { const a = order[i % order.length]; let b = ids[rnd(ids.length)], g = 0; while ((b === a || seen.has(a + '|' + b)) && g++ < 12) b = ids[rnd(ids.length)]; if (b === a) continue; seen.add(a + '|' + b); seen.add(b + '|' + a);
+    wars.push({ at: start + 1500 + i * 1700 + rnd(700), a: A[a].name, b: A[b].name }); }
+  for (let i = 0; i < Math.min(12, ids.length * 2); i++) { const u = ids[i % ids.length], pool = owned.filter(h => W.OWN[h].u !== u); if (!pool.length) continue; const h = pool[rnd(pool.length)];
+    flights.push({ id: `pre-${se.id}-${i}-${rnd(1e6)}`, from: A[u].cap, h, by: u, to: W.OWN[h].u, at: start + 2500 + i * 1900 + rnd(900) }); }
+  return { id: 'pre-' + (preview ? 'preview-' : '') + se.id, name: se.name || 'Season', start, wars, flights, shakes: [5000, 12500, 20000, 26500].map(x => start + x), preview: !!preview, names: finaleNames(W, se) }; }
+function finaleBuild(se, preview, addMs) {
+  const W = mkWorld(), A = W.A, end = preview ? Date.now() + 60000 + (addMs || 0) : se.end;
   let shooters = Object.keys(A).filter(u => A[u] && A[u].nuke && A[u].cap != null && P_OK(A[u].cap));
   if (!shooters.length) shooters = Object.keys(A).filter(u => A[u] && A[u].cap != null).sort((a, b) => core.hexesOf(W, b).length - core.hexesOf(W, a).length).slice(0, 6); // no nuclear nations: the biggest six put on the show
   const owned = Object.keys(W.OWN).map(Number), L = [];
   for (const u of shooters) [30, 24, 18, 13].forEach((w, i) => { const pool = owned.filter(h => W.OWN[h].u !== u); if (!pool.length) return; const h = pool[Math.floor(Math.random() * pool.length)];
     L.push({ id: `fin-${se.id}-${u}-${i}`, from: A[u].cap, h, by: u, to: W.OWN[h].u, at: end - w * 1000 + Math.floor(Math.random() * 3500) }); });
   let lead = null; if (preview) { try { lead = S.seasons.cur ? seasonTable(W, S.seasons.cur).slice(0, 3).map(x => W.A[x.u] && W.A[x.u].name).filter(Boolean) : null; } catch (e) {} }
-  return { id: (preview ? 'preview-' : '') + se.id, name: se.name || 'Season', end, launches: L, preview: !!preview, lead };
+  return { id: (preview ? 'preview-' : '') + se.id, name: se.name || 'Season', end, launches: L, preview: !!preview, lead, names: finaleNames(W, se) };
 }
-// during the finale's last minute the game is frozen: no more actions, everyone just watches the season end
-const finaleLock = () => { const se = S.seasons && S.seasons.cur, now = Date.now(); return !!(se && se.status === 'live' && se.end && now >= se.end - 60000); };
+// during the ending (The Brink and the final minute) the game is frozen: no more actions, everyone just watches the season end
+const finaleLock = () => { const se = S.seasons && S.seasons.cur, now = Date.now(); return !!(se && se.status === 'live' && se.end && now >= se.end - 90000); }; // from the first second of The Brink (90 s before the end)
 const FINALE_LOCK_MSG = { error: 'The season is ending. Everything is locked while the finale plays.' };
 // a player who was not online for the finale sees it once, as a replay, the next time they open the game (until the next season starts)
 function finaleReplayFor(uid) { const F = S.finaleLast, now = Date.now(); if (!F || !uid || F.seen[uid] || now < F.end + 20000) return null; const u = S.users[uid]; if (!u || (u.created && u.created > F.end)) return null;
   const end = now + 62000; return { id: 'replay-' + F.id, rid: F.id, name: F.name, end, now, replay: true, top: F.top || null, launches: F.launches.map(L => ({ ...L, at: end + L.rel })) }; }
 function P_OK(h) { return Number.isInteger(+h) && +h >= 0 && +h < core.P.length; }
 setInterval(() => { const se = S.seasons && S.seasons.cur, now = Date.now(); if (!se || se.status !== 'live' || !se.end) return;
+  if (PRE !== se.id && now >= se.end - 90000 && now < se.end - 62000) { PRE = se.id; try { broadcast('prelude', { ...preludeBuild(se, false), now }); } catch (e) { logErr('Finale prelude could not start: ' + (e.stack || e)); } }
   if ((!FIN || FIN.id !== se.id) && now >= se.end - 60000 && now < se.end) { try { FIN = finaleBuild(se, false); broadcast('finale', { ...FIN, now }); S.finaleLast = { id: FIN.id, name: FIN.name, end: FIN.end, top: null, launches: FIN.launches.map(L => ({ ...L, rel: L.at - FIN.end })), seen: Object.fromEntries([...clients].map(c => [c.uid, 1])) }; } catch (e) { logErr('Season finale could not start: ' + (e.stack || e)); } }
   if (now >= se.end && finDone !== se.id) { finDone = se.id; if (S.finaleLast && S.finaleLast.id === se.id) for (const c of clients) S.finaleLast.seen[c.uid] = 1; try { const W = mkWorld(); seasonTick(W); W.welcome = null; commit(W); } catch (e) { logErr('Season finish at the end of the finale failed: ' + (e.stack || e)); } }
 }, 1000).unref();
@@ -2104,10 +2121,25 @@ setInterval(() => { const se = S.seasons && S.seasons.cur, now = Date.now(); if 
 // Accounts, chat, mail, notes, the Hall of Fame, casino records and admin data are never touched.
 const FRESH_FILE = path.join(DATA_DIR, 'season-realworld.json');
 const FRESH_KEYS = ['council', 'blocs', 'crisis', 'crisisHist', 'games', 'gamesHist', 'dis', 'camps', 'nextCamp', 'nextGames', 'nextDis', 'nextCrisis', 'event', 'nextEvent', 'lastEventKey', 'fallen', 'nukes', 'strikes', 'strikeLog', 'ntests', 'ntestPending', 'burn', 'bm', 'freedQ', 'freedLast', 'freedAt', 'bossFell', 'bossAnn', 'bossRem', 'overPause', 'overPauseSet', 'mkt', 'scoreHist'];
+// Things that live outside the nations but must not leak between the real world and a season: the Space Race firsts, the two casino jackpot pots and the share prices.
+function freshSepSnap() { try { return { space: (S.late && S.late.space) || null, jp: S.casino && S.casino.jp ? S.casino.jp.pot : null, jp2: S.casino && S.casino.jp2 ? S.casino.jp2.pot : null, sx: S.sx && S.sx.p ? { p: { ...S.sx.p }, F: { ...(S.sx.F || {}) } } : null }; } catch (e) { return null; } }
+// An auction or Mystery Box that is still open when the world changes is closed with no winner. Bids made with real money go back first (refund); season bids end with the season nation.
+function lateVoid(refund, why) { try { if (!S.late) return; const now = Date.now(), out = [];
+    for (const [key, ic, nm_, nx] of [['auc', '🔨', 'World Auction', 'aucNext'], ['box', '🎁', 'Mystery Box auction', 'boxNext']]) { const a = S.late[key]; if (!a) continue; const top = a.top, d = top && S.docs['nations/' + top.u];
+      if (refund && top && d) { applyGrant(d, { cash: top.amt, log: `${ic} The ${nm_} was closed because ${why}. Your bid of ${WP.moneyS(top.amt)} is back in your treasury.` }); if (S.users[top.u]) addNote(top.u, 'economy', `${ic} The ${nm_} was closed because ${why}. Your bid of ${WP.moneyS(top.amt)} is back in your treasury.`); }
+      S.late[key] = null; if (!(S.late[nx] > now + 6 * HOUR)) S.late[nx] = now + 6 * HOUR; out.push(`${nm_}${top ? ` (top bid ${WP.moneyS(top.amt)}${refund ? ', refunded' : ''})` : ''}`); }
+    if (out.length) audit('System', 'Open auctions closed with no winner', `${why}: ${out.join('; ')}`); } catch (e) { logErr('lateVoid: ' + (e.stack || e)); } }
+function freshSepRestore(snap) { const now = Date.now(), did = [];
+  try { lateVoid(false, 'the season ended'); } catch (e) {}
+  try { const sp = snap.sep && snap.sep.space; if (S.late) { if (sp && sp.firsts) { S.late.space = sp; did.push('Space Race firsts restored'); } else { const F = {}, SP = core.SPACE; SP.stages.forEach((St, i) => { const c = Object.entries(S.docs).filter(([k, n]) => k.startsWith('nations/') && n && (n.space || 0) > i && (n.badges || []).some(b => b && b.k === 'space' + i)).sort((x, y) => (y[1].spaceFirst || 0) - (x[1].spaceFirst || 0))[0]; if (c) F[i] = { u: c[0].slice(8), name: c[1].name, t: c[1].spaceT || snap.t || now }; }); S.late.space = { firsts: F }; did.push(`Space Race firsts rebuilt from the real nations (${Object.keys(F).length})`); } } } catch (e) { logErr('sep space: ' + (e.stack || e)); }
+  try { const seed = core.CASINO.jp.seed, q = snap.sep || {}; if (S.casino) { if (S.casino.jp) S.casino.jp.pot = q.jp > 0 ? q.jp : seed; if (S.casino.jp2) S.casino.jp2.pot = q.jp2 > 0 ? q.jp2 : seed; did.push('jackpots back to their real-world size'); } } catch (e) { logErr('sep jackpots: ' + (e.stack || e)); }
+  try { const X = S.sx; if (X && X.p) { let P = null, F = null; if (snap.sep && snap.sep.sx && snap.sep.sx.p) { P = snap.sep.sx.p; F = snap.sep.sx.F || {}; } else { const h = (X.hr || []).filter(x => x && x.t <= (snap.t || 0) && Array.isArray(x.p)).pop(); if (h) { P = {}; SXK.forEach((k, i) => { if (h.p[i] > 0) P[k] = h.p[i] * ((X.F || {})[k] || 1); }); } }
+      if (P && SXK.every(k => P[k] > 0)) { for (const k of SXK) X.p[k] = P[k]; if (F) X.F = { ...F }; X.mom = {}; X.pull = {}; X.jump = {}; did.push('share prices back to where the real world left them'); } } } catch (e) { logErr('sep prices: ' + (e.stack || e)); }
+  if (did.length) audit('System', 'Season kept separate from the real world', did.join('; ')); }
 function freshSave(se) { wgFinishAll('The world changed.');
   const nations = {}; for (const [k, v] of Object.entries(S.docs)) if (k.startsWith('nations/')) nations[k.slice(8)] = v;
   const meta_ = {}; for (const [u, m] of Object.entries(S.meta)) if (m && (m.fallen || m.rem)) meta_[u] = { fallen: m.fallen || null, rem: m.rem || null };
-  const snap = { v: 1, map2: !!S.map2, t: Date.now(), season: se.id, name: se.name, nations, keys: Object.fromEntries(FRESH_KEYS.map(k => [k, S[k] === undefined ? null : S[k]])), meta: meta_, rh: RH };
+  const snap = { v: 1, map2: !!S.map2, t: Date.now(), season: se.id, name: se.name, nations, keys: Object.fromEntries(FRESH_KEYS.map(k => [k, S[k] === undefined ? null : S[k]])), meta: meta_, rh: RH , sep: freshSepSnap() };
   const txt = JSON.stringify(snap), tmp = FRESH_FILE + '.tmp';
   fs.writeFileSync(tmp, txt); fs.renameSync(tmp, FRESH_FILE);
   try { fs.mkdirSync(BACKUP_DIR, { recursive: true }); fs.writeFileSync(path.join(BACKUP_DIR, `season-realworld-${se.id}.json`), txt); } catch (e) { logErr('Could not write the second copy of the real world: ' + e.message); }
@@ -2125,11 +2157,13 @@ function freshClear() {
   for (const m of Object.values(S.meta)) if (m) { m.fallen = null; m.rem = {}; }
   S.mkt = { on: !!(S.mkt && S.mkt.on), sup: S.mkt ? S.mkt.sup : undefined }; // a fresh world gets a freshly primed market
   RH = []; rhGz = null; try { fs.writeFileSync(RANK_FILE, '[]'); } catch (e) {} if (S.tb) { S.tb.sheets = {}; S.tb.sacc = {}; }
+  try { const seed = core.CASINO.jp.seed; if (S.casino) { if (S.casino.jp) S.casino.jp.pot = seed; if (S.casino.jp2) S.casino.jp2.pot = seed; } } catch (e) {} // the season gets its own jackpots; the real ones are saved with the real world
 }
 // the world loop's copy of the old world must never be written back after the switch
 function freshDropW(W) { if (!W) return; W.changed = new Set(); for (const k of Object.keys(W.A)) delete W.A[k]; W.OWN = {}; W.fallen = []; W.strikeFx = []; W.armFx = null; W.nukeFx = []; W.ntestFx = []; W.casinoEv = null; W.welcome = null; } // nothing from the old world (a missile, a test, a strike) may land in the new one
 function freshBegin(W, se) {
   pkCashAll('A season is starting'); // chips go home to the real nations before the real world is saved
+  lateVoid(true, 'a season is starting'); // real bids go home too
   const n = freshSave(se); freshClear(); freshDropW(W); SW = null; publicCache = null;
   S.fresh = { id: se.id, t: Date.now(), nations: n }; S.moneyLog = []; persist(true); // the check-up compares money with a day ago: a different world must not look like a 98% crash
   audit('System', 'Fresh season world started', `${se.name}: real world (${n} nations) saved to ${path.basename(FRESH_FILE)}`);
@@ -2171,6 +2205,7 @@ function freshRestore(by, why) {
   for (const m of Object.values(S.meta)) if (m) { m.fallen = null; m.rem = {}; }
   for (const [u, x] of Object.entries(snap.meta || {})) { const m = meta(u); m.fallen = x.fallen || null; m.rem = x.rem || {}; }
   RH = Array.isArray(snap.rh) ? snap.rh : []; rhGz = null; try { fs.writeFileSync(RANK_FILE, JSON.stringify(RH)); } catch (e) {} if (S.tb) { S.tb.sheets = {}; S.tb.sacc = {}; }
+  try { freshSepRestore(snap); } catch (e) { logErr('Season separation: ' + (e.stack || e)); }
   S.fresh = null; SW = null; publicCache = null; S.moneyLog = []; persist(true); // the restored world is on disk before the save file is retired
   try { if (!S.map2) map2Switch('the real world came back'); else if (!snap.map2) { map2GrantAll(); persist(true); } } catch (e) { logErr('Bigger map switch failed: ' + (e.stack || e)); }
   try { blocRepair(); } catch (e) {}
@@ -3836,7 +3871,7 @@ async function adminRoute(p, req, res, me) {
       return send(res, 200, { ok: true, config: nc });
     }
     case '/api/admin/announce': { const t = String(b.text || '').trim(); if (!t) return send(res, 400, { error: 'Type a message.' }); systemMessage(t); broadcast('announce', { text: t }); for (const id of Object.keys(S.users)) addNote(id, 'event', 'Announcement: ' + t.slice(0, 200)); audit(me.name, 'Announcement', null, t); return send(res, 200, { ok: true }); }
-    case '/api/admin/finale-preview': { const se = (S.seasons && S.seasons.cur) || { id: 'preview', name: 'Season' }; const f = finaleBuild(se, true); return send(res, 200, { ok: true, finale: { ...f, now: Date.now() } }); }
+    case '/api/admin/finale-preview': { const se = (S.seasons && S.seasons.cur) || { id: 'preview', name: 'Season' }; let pre = null; try { pre = preludeBuild(se, true); } catch (e) {} if (pre && !pre.wars.length) pre = null; const f = finaleBuild(se, true, pre ? 30000 : 0); return send(res, 200, { ok: true, prelude: pre ? { ...pre, now: Date.now() } : null, finale: { ...f, now: Date.now() } }); }
     case '/api/admin/clear-chat': { for (const k of Object.keys(S.docs)) if (k.startsWith('chat/')) setDoc('chat', k.slice(5), null); audit(me.name, 'Cleared chat'); return send(res, 200, { ok: true }); }
     case '/api/admin/event-start': { const k = String(b.key || ''); if (!WP.EVENTS[k]) return send(res, 400, { error: 'Unknown event.' }); if (S.event) endEvent(true); startEvent(k); audit(me.name, 'Started world event', WP.EVENTS[k].n); return send(res, 200, { ok: true }); }
     case '/api/admin/event-end': { if (S.event) { const n = WP.EVENTS[S.event.key].n; endEvent(); audit(me.name, 'Ended world event', n); } return send(res, 200, { ok: true }); }

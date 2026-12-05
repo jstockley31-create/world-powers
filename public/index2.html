@@ -2045,6 +2045,7 @@ on('doc',e=>{lastDoc=Date.now();const d=JSON.parse(e.data);if(st.me&&d.id===st.m
 on('user',e=>{const d=JSON.parse(e.data);if(d.name==null)delete st.users[d.id];else if(!st.me||d.id!==st.me.id)st.users[d.id]=d.name});
 on('config',e=>setCfg(JSON.parse(e.data)));
 on('reload',()=>{if(window.WP_HOLD){window.WP_RELOAD_WAIT=true;return} /* the season finale holds the switch to the real world until the player leaves the congratulations screen */setTimeout(()=>location.reload(),300+Math.random()*2500)});
+on('prelude',e=>{try{window.dispatchEvent(new CustomEvent('wp-prelude',{detail:JSON.parse(e.data)}))}catch(x){}});
 on('finale',e=>window.dispatchEvent(new CustomEvent('wp-finale',{detail:JSON.parse(e.data)})));
 on('finaleEnd',e=>window.dispatchEvent(new CustomEvent('wp-finaleend',{detail:JSON.parse(e.data)})));
 on('jail',e=>{try{window.dispatchEvent(new CustomEvent('wp-jail',{detail:JSON.parse(e.data)}))}catch(x){}});
@@ -3029,12 +3030,12 @@ function finaleStyle(){if($('finstyle'))return;const st_=document.createElement(
 #finend .pod b{font-size:20px}#finend button{margin-top:14px;font:600 16px Inter,system-ui,sans-serif;padding:12px 26px;border-radius:12px;border:0;background:#d4a64a;color:#1a1305;cursor:pointer}#finend button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 @keyframes finin{from{opacity:0;transform:scale(1.04)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){#finbar{animation:none}#finend{animation:none}}`;document.head.appendChild(st_)}
-function finale(f){if(!f||!f.end||(FINALE&&FINALE.id===f.id))return;const off=(f.now||Date.now())-Date.now(),T=f.end-off;if(Date.now()>T+20000)return;
+function finale(f){if(!f||!f.end||(FINALE&&FINALE.id===f.id))return;try{preStop()}catch(e){}const off=(f.now||Date.now())-Date.now(),T=f.end-off;if(Date.now()>T+20000)return;
  FINALE={id:f.id,f,T,timers:[],top:f.top||null,preview:!!f.preview,replay:!!f.replay};if(!f.preview&&!f.replay)window.WP_HOLD=true;finaleStyle();if(f.replay)WP.api('POST','/api/finale/seen',{id:f.id}).catch(()=>{});
  const bar=document.createElement('div');bar.id='finbar';bar.setAttribute('role','timer');bar.setAttribute('aria-live','off');bar.innerHTML=`<div class="k">☢ ${esc((f.name||'Season').toUpperCase())} · FINAL COUNTDOWN${f.preview?' · PREVIEW':f.replay?' · REPLAY':''}</div><div class="t">1:00</div>`;document.body.appendChild(bar);
  const flash=document.createElement('div');flash.id='finflash';document.body.appendChild(flash);
  /* everything is locked while the finale plays: a clear layer over the whole page catches every tap, click and key */
- const lock=document.createElement('div');lock.id='finlock';lock.setAttribute('aria-hidden','true');document.body.appendChild(lock);try{closeModal()}catch(e){}try{document.activeElement&&document.activeElement.blur()}catch(e){}
+ const lock=document.createElement('div');lock.id='finlock';lock.setAttribute('aria-hidden','true');document.body.appendChild(lock);preLock(false);finRoll(f.names,f.name);try{closeModal()}catch(e){}try{document.activeElement&&document.activeElement.blur()}catch(e){}
  FINALE.keys=ev=>{if(!$('finend')){ev.stopPropagation();if(ev.key!=='Tab')ev.preventDefault()}};window.addEventListener('keydown',FINALE.keys,true);
  const at=(ms,fn)=>{const d=ms-Date.now();FINALE.timers.push(setTimeout(fn,Math.max(0,d)))};
  let sirenOn=false,lastBoom=0;try{SND.siren(28);sirenOn=true}catch(e){}
@@ -3047,18 +3048,70 @@ function finale(f){if(!f||!f.end||(FINALE&&FINALE.id===f.id))return;const off=(f
    const dur=Math.max(10000,Math.min(16500,10000+d3.geoDistance(P[L.from].c,P[L.h].c)*3000));FINALE.timers.push(setTimeout(()=>{if(!FINALE)return;try{GL.nukeFlash(L.h)}catch(e){}flash.style.transition='none';flash.style.opacity='.55';requestAnimationFrame(()=>{flash.style.transition='opacity .9s ease-out';flash.style.opacity='0'});const n=performance.now();if(n-lastBoom>350){lastBoom=n;try{SND.boom()}catch(e){}}},dur))})}
  at(T+5500,()=>finaleEnd());
 }
-function finaleEnd(){if(!FINALE||$('finend'))return;const f=FINALE.f,top=FINALE.top||f.lead||null;try{SND.stopSiren()}catch(e){}const bar=$('finbar');if(bar)bar.remove();
+function finaleEnd(){if(!FINALE||$('finend'))return;finRollStop();const f=FINALE.f,top=FINALE.top||f.lead||null;try{SND.stopSiren()}catch(e){}const bar=$('finbar');if(bar)bar.remove();
  const el=document.createElement('div');el.id='finend';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Season complete');
  const medal=['🥇','🥈','🥉'];const pod=FINALE.noTop&&!top?'<p class="mu">The final standings are in the Hall of Fame.</p>':top&&top.length?`<div class="pod">${top.slice(0,3).map((n,i)=>`<div><b>${medal[i]}</b><span>${esc(n)}</span></div>`).join('')}</div>`:'<p class="mu" id="finpod">Final standings are being counted…</p>';
  el.innerHTML=`<div class="box"><div class="tr">🏆</div><h1>${esc(f.name||'The season')} is over!</h1><p>Congratulations, and thank you for playing. Every nation that took part helped make this season.</p>${FINALE.replay?'<p style="font-size:13px;color:#a99d80">You weren\u2019t online when the season ended, so here is how it finished.</p>':''}${FINALE.preview&&f.lead?'<p style="font-size:13px;color:#a99d80">Preview: the real screen shows the final top 3 here. Right now the leaders are:</p>':''}${pod}<p>${FINALE.preview?'This was a preview: nothing in the game changed.':'Your real nation is back exactly as you left it, with your season prizes added. The winners join the Hall of Fame forever.'}</p><button id="fincont">${FINALE.preview?'Close preview':FINALE.replay?'Continue':'Continue to my nation'}</button></div>`;
  document.body.appendChild(el);try{confetti();setTimeout(()=>{try{confetti()}catch(e){}},1400)}catch(e){}try{SND.play('win')}catch(e){}
  const go=()=>{if(FINALE&&(FINALE.preview||FINALE.replay)){finaleStop();return}window.WP_HOLD=false;location.reload()};$('fincont').addEventListener('click',go);setTimeout(()=>{try{$('fincont').focus()}catch(e){}},300);
  if(!FINALE.preview&&!FINALE.replay)FINALE.timers.push(setTimeout(go,60000)) /* the real world is already back on the server: move on after a minute even if nobody taps */}
-function finaleStop(){if(!FINALE)return;for(const t of FINALE.timers)clearTimeout(t);try{SND.stopSiren()}catch(e){}if(FINALE.keys)window.removeEventListener('keydown',FINALE.keys,true);for(const id of ['finbar','finflash','finend','finlock']){const e=$(id);if(e)e.remove()}FINALE=null;window.WP_HOLD=false;if(window.WP_RELOAD_WAIT)location.reload()}
+function finaleStop(){if(!FINALE)return;for(const t of FINALE.timers)clearTimeout(t);try{SND.stopSiren()}catch(e){}if(FINALE.keys)window.removeEventListener('keydown',FINALE.keys,true);finRollStop();for(const id of ['finbar','finflash','finend','finlock']){const e=$(id);if(e)e.remove()}FINALE=null;window.WP_HOLD=false;if(window.WP_RELOAD_WAIT)location.reload()}
+/* ---------- THE BRINK (Dec 4): the 30 seconds before the finale. Nothing in the game changes: it is all for show. The screen is locked from its first second.
+   Nations "declare war" on each other in World Chat (only on this screen), stealth bombers cross the globe, the earth shakes, then the final minute begins. ---------- */
+let PRELUDE=null,FINCHAT=[];
+function preStyle(){if($('prestyle'))return;const s=document.createElement('style');s.id='prestyle';s.textContent=`
+#prebar{position:fixed;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);z-index:9995;pointer-events:none;text-align:center;padding:8px 18px 9px;max-width:calc(100vw - 24px);min-width:240px;border-radius:14px;background:rgba(30,18,2,.9);border:1px solid #e3a008;color:#ffe9b0;font-family:Inter,system-ui,sans-serif;box-shadow:0 0 44px rgba(227,160,8,.45);animation:prepulse .9s ease-in-out infinite}
+#prebar .k{font-size:11px;letter-spacing:.14em;font-weight:800;color:#ffc94d}#prebar .h{font:800 clamp(19px,5.6vw,27px)/1.15 Cinzel,Georgia,serif;color:#fff;text-shadow:0 0 16px rgba(255,170,40,.8)}#prebar .s{font-size:13px;color:#ffdf9a;margin-top:2px}#prebar .s b{font-family:'JetBrains Mono',ui-monospace,monospace;color:#fff}
+@keyframes prepulse{0%,100%{box-shadow:0 0 22px rgba(227,160,8,.3)}50%{box-shadow:0 0 62px rgba(255,120,30,.8)}}
+#previg{position:fixed;inset:0;z-index:9994;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 52%,rgba(190,20,10,.42) 100%);animation:previg 1.5s ease-in-out infinite}
+#previg.hit{background:radial-gradient(ellipse at 50% 50%,rgba(255,200,120,.16) 0%,rgba(230,40,10,.6) 100%)}
+@keyframes previg{0%,100%{opacity:.45}50%{opacity:1}}
+#pretick{position:fixed;left:50%;bottom:max(84px,calc(env(safe-area-inset-bottom) + 84px));transform:translateX(-50%);z-index:9995;pointer-events:none;display:flex;flex-direction:column;gap:6px;align-items:center;width:min(560px,calc(100vw - 20px));font-family:Inter,system-ui,sans-serif}
+#pretick div{background:rgba(40,6,6,.92);border:1px solid #b8352d;color:#ffd9d4;border-radius:10px;padding:7px 14px;font-size:14px;font-weight:600;text-align:center;box-shadow:0 6px 22px rgba(0,0,0,.5);animation:pretin .35s ease-out}
+#pretick div.old{opacity:.5;transition:opacity .6s}
+@keyframes pretin{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+#prelock{position:fixed;inset:0;z-index:9993;background:transparent;cursor:default;touch-action:none}
+#finroll{position:fixed;z-index:9995;pointer-events:none;top:max(96px,calc(env(safe-area-inset-top) + 96px));bottom:max(150px,calc(env(safe-area-inset-bottom) + 150px));width:min(230px,44vw);font-family:Inter,system-ui,sans-serif;animation:pretin .8s ease-out}
+#finroll .hd{font:700 12px/1.3 Inter,system-ui,sans-serif;letter-spacing:.06em;color:#ffc94d;text-shadow:0 1px 6px #000;padding:0 0 6px;border-bottom:1px solid rgba(255,201,77,.45);margin-bottom:6px}
+#finroll .hd small{display:block;font-weight:500;letter-spacing:0;color:#e9dfc4;font-size:11px}
+#finroll .vp{position:absolute;left:0;right:0;top:44px;bottom:0;overflow:hidden;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 12%,#000 88%,transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 12%,#000 88%,transparent 100%)}
+#finroll .ls{position:absolute;left:0;right:0;top:0;animation:finroll linear infinite}
+#finroll .ls div{font:600 14px/1.2 Inter,system-ui,sans-serif;color:#fff;text-shadow:0 1px 5px #000,0 0 12px rgba(0,0,0,.9);padding:4px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#finroll .ls div.me{color:#ffd24a}#finroll .ls div.me::after{content:" ★"}
+@keyframes finroll{from{transform:translateY(var(--h0))}to{transform:translateY(-100%)}}
+@media (max-width:700px){#finroll{width:40vw}#finroll .ls div{font-size:12px;padding:3px 0}}
+@media (prefers-reduced-motion:reduce){#prebar,#previg{animation:none}#pretick div{animation:none}#finroll,#finroll .ls{animation:none}#finroll .vp{overflow:auto}}`;document.head.appendChild(s)}
+/* the roll of names: every nation that played, scrolling beside the globe from The Brink until the season ends */
+function finRoll(names,title){try{if($('finroll')||!names||!names.length)return;preStyle();const el=document.createElement('div');el.id='finroll';el.setAttribute('aria-hidden','true');const m=$('main'),L=m?Math.max(10,m.getBoundingClientRect().left+14):12;el.style.left=L+'px';
+ el.innerHTML=`<div class="hd">${esc((title||'Season').toUpperCase())}<small>Thank you to every nation that played</small></div><div class="vp"><div class="ls">${names.map(x=>`<div${x.u===uid?' class="me"':''}>${esc(x.n)}</div>`).join('')}</div></div>`;document.body.appendChild(el);
+ const vp=el.querySelector('.vp'),ls=el.querySelector('.ls');ls.style.setProperty('--h0',vp.clientHeight+'px');ls.style.animationDuration=Math.max(14,Math.round((ls.scrollHeight+vp.clientHeight)/34))+'s'}catch(e){}}
+function finRollStop(){const e=$('finroll');if(e)e.remove()}
+/* the ending locks the screen from its first second: a clear layer catches every tap and click, and keys are swallowed */
+function preLock(on){let e=$('prelock');if(on){if(!e){e=document.createElement('div');e.id='prelock';e.setAttribute('aria-hidden','true');document.body.appendChild(e)}if(!preLock.k){preLock.k=ev=>{ev.stopPropagation();if(ev.key!=='Tab')ev.preventDefault()};window.addEventListener('keydown',preLock.k,true)}try{closeModal()}catch(x){}try{document.activeElement&&document.activeElement.blur()}catch(x){}}else{if(e)e.remove();if(preLock.k){window.removeEventListener('keydown',preLock.k,true);preLock.k=null}}}
+function finPrelude(p){try{if(!p||!p.start||PRELUDE||FINALE)return;const off=(p.now||Date.now())-Date.now(),t0=p.start-off,t1=t0+30000;if(Date.now()>t1-1500)return;
+ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches,timers=[],at=(ms,fn)=>timers.push(setTimeout(()=>{if(!PRELUDE)return;try{fn()}catch(e){}},Math.max(0,ms-Date.now())));
+ PRELUDE={id:p.id,timers,spin:null};preStyle();preLock(true);if(!p.preview)window.WP_HOLD=true;finRoll(p.names,p.name);
+ const bar=document.createElement('div');bar.id='prebar';bar.setAttribute('role','status');bar.innerHTML=`<div class="k">⚠ ${esc((p.name||'Season').toUpperCase())}${p.preview?' · PREVIEW':''}</div><div class="h">THE WORLD IS ON THE BRINK</div><div class="s">Final countdown begins in <b id="pret">0:30</b></div>`;document.body.appendChild(bar);
+ const vig=document.createElement('div');vig.id='previg';document.body.appendChild(vig);const tick=document.createElement('div');tick.id='pretick';tick.setAttribute('aria-live','polite');document.body.appendChild(tick);
+ const clock=()=>{if(!PRELUDE)return;const s=Math.max(0,Math.ceil((t1-Date.now())/1000)),e=$('pret');if(e)e.textContent='0:'+String(s).padStart(2,'0');if(Date.now()<t1)timers.push(setTimeout(clock,250))};clock();
+ try{SND.siren(31)}catch(e){}
+ // everyone to the globe (the screen is locked from here on), zoomed out and slowly turning
+ at(t0+600,()=>{try{closeModal()}catch(e){}if(page!=='world'){page='world';render()}setTimeout(()=>{try{GL.st.scale=Math.min(GL.st.scale,1.05);PRELUDE&&(PRELUDE.spin=!!GL.st.spin);GL.spin(true);GL.redraw()}catch(e){}},450)});
+ // "war declarations": on this screen only, in World Chat and as headlines at the bottom
+ for(const w of p.wars||[])at(w.at-off,()=>{const x=`🚨 ${w.a} has declared war on ${w.b}!`;FINCHAT.push({t:Date.now(),x});if(FINCHAT.length>40)FINCHAT.shift();try{renderChat(true)}catch(e){}
+  const d=document.createElement('div');d.textContent=x;tick.appendChild(d);[...tick.children].slice(0,-1).forEach(c=>c.classList.add('old'));while(tick.children.length>3)tick.firstChild.remove();try{SND.play('note')}catch(e){}});
+ // stealth bombers take off from capitals and cross the world
+ for(const f of p.flights||[])if(P[f.from]&&P[f.h])at(f.at-off,()=>{GL.strike({id:f.id,t:Date.now(),from:f.from,h:f.h,by:f.by,to:f.to,kind:'air',heavy:'stealth',n:1,fin:1},true)});
+ // the earth shakes
+ for(const sh of p.shakes||[])at(sh-off,()=>{vig.classList.add('hit');setTimeout(()=>vig.classList.remove('hit'),700);try{SND.boom()}catch(e){}try{HAPT.buzz([120,60,220,60,120])}catch(e){}
+  if(!reduce){const k=[{transform:'translate(0,0)'},{transform:'translate(9px,-6px)'},{transform:'translate(-10px,7px)'},{transform:'translate(7px,5px)'},{transform:'translate(-6px,-7px)'},{transform:'translate(5px,3px)'},{transform:'translate(-3px,2px)'},{transform:'translate(0,0)'}];for(const id of['main','side','dock']){const e=$(id);if(e&&e.animate)e.animate(k,{duration:850,easing:'ease-out'})}}});
+ at(t1,()=>preStop())}catch(e){try{preStop()}catch(x){}}}
+function preStop(){if(!PRELUDE)return;for(const t of PRELUDE.timers)clearTimeout(t);try{if(PRELUDE.spin===false)GL.spin(false)}catch(e){}for(const id of['prebar','previg','pretick']){const e=$(id);if(e)e.remove()}PRELUDE=null;setTimeout(()=>{if(!PRELUDE&&!FINALE){preLock(false);finRollStop();window.WP_HOLD=false}},8000) /* the final countdown takes over the lock; if it never comes, let go */}
+window.addEventListener('wp-prelude',e=>finPrelude(e.detail));
 window.addEventListener('wp-finale',e=>finale(e.detail));
 window.addEventListener('wp-finaleend',e=>{const d=e.detail||{};if(!FINALE)return;FINALE.top=d.top&&d.top.length?d.top:null;FINALE.noTop=!FINALE.top;const p=$('finpod');if(p&&!FINALE.top){p.textContent='The final standings are in the Hall of Fame.'}if(p&&d.top&&d.top.length){const medal=['🥇','🥈','🥉'];p.outerHTML=`<div class="pod">${d.top.slice(0,3).map((n,i)=>`<div><b>${medal[i]}</b><span>${esc(n)}</span></div>`).join('')}</div>`}});
 // admins can watch the whole show on their own screen: open the game with #finale-preview (the admin panel has a button for it)
-async function finalePreview(){try{const r=await WP.api('POST','/api/admin/finale-preview',{});if(r&&r.finale)finale(r.finale)}catch(e){toast('Only admins can preview the finale.')}}
+async function finalePreview(){try{const r=await WP.api('POST','/api/admin/finale-preview',{});if(r&&r.finale){if(r.prelude&&r.prelude.wars&&r.prelude.wars.length){const off0=(r.finale.now||Date.now())-Date.now();finPrelude(r.prelude);setTimeout(()=>finale({...r.finale,now:Date.now()+off0}),30000)}else finale(r.finale)}}catch(e){toast('Only admins can preview the finale.')}}
 /* a special weapon's result for the player who fired it: a card that stays until it is closed (a pop-up was too easy to miss) */
 function strikeCard(H,tname,msg){if(WAR)wrFeed(msg,'ok');const old=$('stkcard');if(old)old.remove();const el=document.createElement('div');el.id='stkcard';el.className='sknote bt win';el.setAttribute('role','status');
  el.innerHTML=`<span class="ic">${H.ic||'💥'}</span><span><b>Your ${esc(H.n.toLowerCase())} hit ${esc(tname)}</b><small>${esc(String(msg||'').replace(/^[^:]*:\s*/,'').slice(0,140))}</small></span><button class="btn sm" data-sc="d">Details</button><button class="btn sm ghost" data-sc="x" aria-label="Dismiss">✕</button>`;
@@ -7013,7 +7066,7 @@ let teamSending=false;async function sendTeam(text){text=text.trim().slice(0,100
 function chatToBottom(){const go=()=>{const c=$('chat');if(c)c.scrollTop=c.scrollHeight};requestAnimationFrame(()=>{go();setTimeout(go,60)})}
 let chatPre='';
 function renderChat(force){if(chatMode==='team'&&myBloc())return renderTeamChat(force);{let k='';for(const[u,c]of Object.entries(CH)){const L=c&&c.m;k+=u+(L?L.length+'.'+(L.length?L[L.length-1].t:0):'')+','}for(const[u,n]of Object.entries(A)){const o=n.out;k+=u+n.name+n.color+((n.cos&&n.cos.chat)||'')+(n.flag?1:0)+(o&&o.length?o[0].t:0)+'|'}k+=':'+(X().muted||[]).length;if(!force&&k===chatPre&&lastChatKey)return;chatPre=k}const msgs=[];for(const[u,c]of Object.entries(CH)){if(u==='_system'){for(const m of c.m||[])msgs.push({s:1,t:m.t,x:m.x});continue}if(!A[u])continue;for(const m of c.m||[])msgs.push({u,t:m.t,x:m.x})}
- for(const e of chatNews())msgs.push({n:1,t:e.t,x:e.x,hot:HOTNEWS.test(e.x)});msgs.sort((a,b)=>a.t-b.t);{const seen=new Map();for(let i=msgs.length-1;i>=0;i--){const m=msgs[i];if(!m.n||m.hot)continue;const k=m.x,p=seen.get(k);if(p!=null&&p-m.t<6*HOUR)msgs.splice(i,1);else seen.set(k,m.t)}}const show=msgs.slice(-150);const key=show.length+':'+((show[show.length-1]||{}).t||0)+':'+Object.keys(A).length+':'+(X().muted||[]).length;if(!force&&key===lastChatKey)return;lastChatKey=key;
+ for(const e of chatNews())msgs.push({n:1,t:e.t,x:e.x,hot:HOTNEWS.test(e.x)});for(const e of FINCHAT)msgs.push({n:1,t:e.t,x:e.x,hot:true}); /* the finale's show lines: on this screen only */msgs.sort((a,b)=>a.t-b.t);{const seen=new Map();for(let i=msgs.length-1;i>=0;i--){const m=msgs[i];if(!m.n||m.hot)continue;const k=m.x,p=seen.get(k);if(p!=null&&p-m.t<6*HOUR)msgs.splice(i,1);else seen.set(k,m.t)}}const show=msgs.slice(-150);const key=show.length+':'+((show[show.length-1]||{}).t||0)+':'+Object.keys(A).length+':'+(X().muted||[]).length;if(!force&&key===lastChatKey)return;lastChatKey=key;
  const el=$('chat');const atBot=el.scrollHeight-el.scrollTop-el.clientHeight<40;
  el.innerHTML=show.map(m=>{const ts=new Date(m.t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false});if(m.s)return`<div class="m sys"><time>${ts}</time><b>Announcement</b> — ${nLinks(esc(m.x)).replace(/\n/g,'<br>')}</div>`;if(m.n)return`<div class="m n${m.hot?' hot':''}"><time>${ts}</time><span class="lbl">${m.hot?'Alert':'War'}</span>${nLinks(esc(m.x))}</div>`;if(isMutedByMe(m.u))return`<div class="m muted-msg"><time>${ts}</time>Message from a muted leader</div>`;const mt=mentionHtml(m.x);return`<div class="m${mt.me?' mention':''}"><time>${ts}</time><span class="who${cosChat(A[m.u])}" data-act="prof" data-a="${esc(m.u)}" style="color:${esc(A[m.u].color)}">${A[m.u].flag?flagOf(A[m.u],16,11)+' ':''}${esc(A[m.u].name)}${supBadge(m.u)}</span>${chatPics(mt.html.replace(/\n/g,'<br>'))}</div>`}).join('')||'<div class="mu">No messages yet.</div>';
  if(atBot||force)el.scrollTop=el.scrollHeight}
