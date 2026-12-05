@@ -49,6 +49,7 @@ fs.mkdirSync(BACKUP_DIR, { recursive: true });
 let S = { users: {}, sessions: {}, docs: {}, meta: {}, flags: [], audit: [], config: { ...WP.DEFCFG } };
 try { S = { ...S, ...JSON.parse(fs.readFileSync(FILE, 'utf8')) }; } catch (e) { if (e.code !== 'ENOENT') { console.error('Could not read', FILE, e.message); process.exit(1); } }
 S.config = { ...WP.DEFCFG, ...(S.config || {}) };
+if (!S.config.sizeFrom) S.config.sizeFrom = Date.now(); // Dec 5: size upkeep is phased in over 48 hours from the first start with it
 if (!S.gdpPricesV1) { S.config.gdpPrices = true; S.gdpPricesV1 = 1; } // Dec 5: prices that keep up with the economy start switched on (the owner approved them); the New features tab can switch them off
 if (!S.councilAutoOffV1) { S.config.councilAuto = false; S.councilAutoOffV1 = 1; } // automatic World Council resolutions are off; only players propose
 // one-time 24-hour pause on overstretch penalties, starting when this update first boots
@@ -3658,7 +3659,7 @@ async function adminRoute(p, req, res, me) {
   }
   if (p === '/api/admin/scorehr' && req.method === 'GET') return send(res, 200, { hist: S.scoreHr || {} });
   if (p === '/api/admin/features') { // owner only (in CO_NO): switches and oversight for the features added in December
-    const FLAGS = { gdpPrices: 'Prices that keep up with the economy', pmOn: 'Prediction market', pcOn: 'Player companies', terms: 'Peace with terms', lentCap: 'Allied-defense cap', fog: 'Fog of war', cine: 'Cinematic moments', faqAuto: 'Helpdesk FAQ answers', popTerr: 'Population by territory', allyCap: 'Clear sides (pact limit)' };
+    const FLAGS = { gdpPrices: 'Prices that keep up with the economy', pmOn: 'Prediction market', pcOn: 'Player companies', terms: 'Peace with terms', lentCap: 'Allied-defense cap', fog: 'Fog of war', cine: 'Cinematic moments', faqAuto: 'Helpdesk FAQ answers', popTerr: 'Population by territory', allyCap: 'Clear sides (pact limit)', sizeCost: 'Size upkeep (rising cost per province)' };
     const view = () => { const W = mkWorld(), nm = u => (W.A[u] || {}).name || (S.users[u] ? 'New leader' : 'Gone'), now = Date.now();
       return { flags: Object.entries(FLAGS).map(([k, t]) => ({ k, t, on: k === 'gdpPrices' || k === 'popTerr' ? S.config[k] === true : S.config[k] !== false })),
         pm: S.pm.m.map(m => ({ id: m.id, q: m.q, k: m.k, close: m.close, end: m.end, total: pmTotal(m), stakes: Object.entries(m.bets || {}).flatMap(([u, B]) => Object.entries(B).map(([o, a]) => ({ who: nm(u), on: (m.opts.find(x => x.id === o) || {}).n || o, amt: a }))).sort((a, b) => b.amt - a.amt) })),
