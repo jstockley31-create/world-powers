@@ -3658,7 +3658,7 @@ async function adminRoute(p, req, res, me) {
   }
   if (p === '/api/admin/scorehr' && req.method === 'GET') return send(res, 200, { hist: S.scoreHr || {} });
   if (p === '/api/admin/features') { // owner only (in CO_NO): switches and oversight for the features added in December
-    const FLAGS = { gdpPrices: 'Prices that keep up with the economy', pmOn: 'Prediction market', pcOn: 'Player companies', terms: 'Peace with terms', lentCap: 'Allied-defense cap', fog: 'Fog of war', cine: 'Cinematic moments', faqAuto: 'Helpdesk FAQ answers', popTerr: 'Population by territory' };
+    const FLAGS = { gdpPrices: 'Prices that keep up with the economy', pmOn: 'Prediction market', pcOn: 'Player companies', terms: 'Peace with terms', lentCap: 'Allied-defense cap', fog: 'Fog of war', cine: 'Cinematic moments', faqAuto: 'Helpdesk FAQ answers', popTerr: 'Population by territory', allyCap: 'Clear sides (pact limit)' };
     const view = () => { const W = mkWorld(), nm = u => (W.A[u] || {}).name || (S.users[u] ? 'New leader' : 'Gone'), now = Date.now();
       return { flags: Object.entries(FLAGS).map(([k, t]) => ({ k, t, on: k === 'gdpPrices' || k === 'popTerr' ? S.config[k] === true : S.config[k] !== false })),
         pm: S.pm.m.map(m => ({ id: m.id, q: m.q, k: m.k, close: m.close, end: m.end, total: pmTotal(m), stakes: Object.entries(m.bets || {}).flatMap(([u, B]) => Object.entries(B).map(([o, a]) => ({ who: nm(u), on: (m.opts.find(x => x.id === o) || {}).n || o, amt: a }))).sort((a, b) => b.amt - a.amt) })),
