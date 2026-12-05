@@ -141,7 +141,7 @@ const SX = { tickMin: 5, stepS: 1, fee: 0, min: 2.5e5, capGdp: .3, capFloor: 5e7
   // DIVIDENDS: shares held for a whole payout period earn a share of their price. Each company's yield follows the world: oil, steel and food
   // pay more when the world market runs short of them, defense pays more while wars rage, technology during the World Games and after space milestones.
   // A season pays more often and a little more, so holding is worth it in seven days too. Short sellers pay the dividend on the shares they owe.
-  div: { h: 12, hS: 1, seasonX: 2, /* Nov 30: seasons pay every hour at twice the normal yield */ day: { MOIL: .005, TITN: .005, AEGS: .004, NOVA: .0035, HRVS: .006 }, lo: .5, hi: 2 } };
+  div: { h: 12, hS: 1, seasonX: 2, /* Nov 30: seasons pay every hour at twice the normal yield */ day: { MOIL: .0075, TITN: .0075, AEGS: .006, NOVA: .00525, HRVS: .009 } /* Dec 5: half as much again, so holding good companies is worth it next to lending money */, lo: .5, hi: 2 } };
 const SXK = Object.keys(SX.secs);
 // one price step. st = { p: {sec: price}, comp: {sec: running average of past event moves} }; z = standard normal numbers (one for the market, one per
 // company); ev = [[kind, count, size 0.5..1.5]]. Returns the moves made. Pure: the same inputs always give the same step.
