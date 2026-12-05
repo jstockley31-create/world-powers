@@ -2849,6 +2849,18 @@ function gameAudit() {
   const order = { red: 0, amber: 1, info: 2, ok: 3 }; out.sort((a, b) => order[a.sev] - order[b.sev]);
   return { t: now, items: out, players: human.length, active: active.length };
 }
+// WAR MONITOR (Dec 4): a live scoreboard for everyone. Every 5 minutes (and at most once a minute while someone is watching) it records each real nation's score, provinces and power, the same figures the Rankings page shows.
+// Kept 12 hours, in memory only; after a restart it starts again from the hourly ranking points. Only nations active in the last 6 hours are sent, and only whether they were, never when.
+let LIVE = [], liveGz = null, liveAt = 0;
+function liveSample(force) { try { const now = Date.now(); if (!force && now - liveAt < 5 * 60e3) return; if (now - liveAt < 60e3) return; liveAt = now; const W = mkWorld(), row = {};
+  for (const u of Object.keys(W.A)) { if (W.A[u].ai || u === 'admin-test') continue; row[u] = [Math.round(core.score(W, u)), core.hexesOf(W, u).length, Math.round(core.power(W, u))]; }
+  if (!LIVE.length) for (const pt of RH) if (now - pt.t <= 12 * HOUR && now - pt.t > 10 * 60e3) { const r = {}; for (const u of Object.keys(row)) if (pt.n[u]) r[u] = [pt.n[u][0], pt.n[u][3], pt.n[u][2]]; LIVE.push([pt.t, r]); }
+  LIVE.push([now, row]); LIVE = LIVE.filter(x => now - x[0] <= 12 * HOUR); liveGz = null; } catch (e) { try { logErr('War monitor: ' + (e.stack || e)); } catch (x) {} } }
+setInterval(() => liveSample(false), 60e3).unref();
+function liveBody() { if (liveGz) return liveGz; const now = Date.now(), act = Object.keys((LIVE[LIVE.length - 1] || [0, {}])[1]).filter(u => now - ((S.meta[u] || {}).lastSeen || 0) <= 6 * HOUR);
+  const names = {}; for (const u of act) { const n = S.docs['nations/' + u]; if (n) names[u] = [n.name, n.color || '#8b98a5']; }
+  const pts = LIVE.map(([t, r]) => [t, Object.fromEntries(act.filter(u => r[u]).map(u => [u, r[u]]))]);
+  return liveGz = zlib.gzipSync(JSON.stringify({ t: now, act, names, pts })); }
 function rankPoint(W) {
   const n = {}; for (const u of Object.keys(W.A)) n[u] = [core.score(W, u), Math.round(W.A[u].gdp || 0), Math.round(core.power(W, u)), core.hexesOf(W, u).length];
   const now = Date.now(), wc = worldCash(W); RH.push({ t: now, n, c: wc.all, cp: wc.players }); /* world money totals only: each treasury stays private */ RH = RH.filter(p => now - p.t <= 7 * 24 * HOUR); rhGz = null;
@@ -3256,7 +3268,7 @@ function warRoom(W, nations) {
     const key = [id, v].sort().join('|'); if (seen.has(key)) continue; seen.add(key);
     const ra = ((nations[id] || {}).rel || {})[v] || {}, rb = ((nations[v] || {}).rel || {})[id] || {}, since = Math.max(ra.war || 0, rb.war || 0), by = (ra.war || 0) >= (rb.war || 0) ? id : v, other = by === id ? v : id;
     const hits = k => (nations[k] && nations[k].out || []).filter(e => e.type === 'battle' && e.to === (k === by ? other : by) && now - e.t < 864e5).length;
-    wars.push({ by, byName: nm(by), byAI: BOTS.isBot(by), vs: other, vsName: nm(other), vsAI: BOTS.isBot(other), since, aggrBy: Math.round((nations[by] || {}).aggr || 0), aggrVs: Math.round((nations[other] || {}).aggr || 0), battlesBy: hits(by), battlesVs: hits(other), pact: !!(ra.def || rb.def) });
+    wars.push({ by, byName: nm(by), byAI: BOTS.isBot(by), vs: other, vsName: nm(other), vsAI: BOTS.isBot(other), since, aggrBy: Math.round((nations[by] || {}).aggr || 0), aggrVs: Math.round((nations[other] || {}).aggr || 0), battlesBy: hits(by), battlesVs: hits(other), pact: !!(ra.def || rb.def), offer: [id, v].filter(x => ((((nations[x] || {}).rel || {})[x === id ? v : id] || {}).peace || 0) > since) });
   }
   wars.sort((a, b) => b.since - a.since);
   const hot = Object.entries(nations).filter(([, n]) => (n.aggr || 0) >= 20).map(([id, n]) => ({ id, name: n.name, ai: BOTS.isBot(id), boss: !!(n.ai && n.ai.boss), aggr: Math.round(n.aggr), sanctioned: core.sanctioned(n), rogue: core.rogue(W, n), wars: core.wars(W, id).length })).sort((a, b) => b.aggr - a.aggr);
@@ -3597,6 +3609,13 @@ async function adminRoute(p, req, res, me) {
     setDoc('nations', b.a, A_); setDoc('nations', b.b, B_); systemMessage(`🕊 The administrators have imposed peace between ${A_.name} and ${B_.name}.`);
     audit(me.name, 'Forced peace', `${A_.name} ↔ ${B_.name}`); return send(res, 200, { ok: true });
   }
+  // Dec 4: cancel a peace offer one nation made to another (for an offer sent by mistake). The war goes on.
+  if (p === '/api/admin/peace-cancel' && req.method === 'POST') {
+    const b = (req._body || await readBody(req, 1024)), A_ = typeof b.a === 'string' && Object.prototype.hasOwnProperty.call(S.docs, 'nations/' + b.a) ? S.docs['nations/' + b.a] : null, B_ = typeof b.b === 'string' && Object.prototype.hasOwnProperty.call(S.docs, 'nations/' + b.b) ? S.docs['nations/' + b.b] : null;
+    if (!A_ || !B_ || b.a === b.b) return send(res, 400, { error: 'Pick two nations.' }); const r_ = (A_.rel || {})[b.b]; if (!r_ || !r_.peace) return send(res, 400, { error: `${A_.name} has no open peace offer to ${B_.name}.` });
+    r_.peace = 0; setDoc('nations', b.a, A_); addNote(b.a, 'diplo', `🕊 The administrators cancelled your peace offer to ${B_.name}. The war goes on.`); addNote(b.b, 'diplo', `🕊 ${A_.name}'s peace offer was cancelled by the administrators. The war goes on.`);
+    audit(me.name, 'Cancelled peace offer', `${A_.name} → ${B_.name}`); return send(res, 200, { ok: true });
+  }
   // ---------- admin fix-it tools: repair one nation, an alliance, the whole world; compensate players ----------
   if (p === '/api/admin/fix' && req.method === 'POST') { // Players → a nation → Fix problems (also works on AI nations)
     const b = (req._body || await readBody(req, 2048)), id = String(b.id || ''), key = 'nations/' + id; if (!Object.prototype.hasOwnProperty.call(S.docs, key) || !S.docs[key]) return send(res, 404, { error: 'Unknown nation.' });
@@ -3930,6 +3949,11 @@ async function handle(req, res) {
       res.writeHead(good ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>World Powers</title><body style="margin:0;background:#0b1015;color:#e6edf3;font-family:Arial,sans-serif;display:grid;place-items:center;min-height:100vh"><div style="max-width:440px;padding:28px;text-align:center"><div style="letter-spacing:5px;color:#d4a64a;font-size:13px">WORLD POWERS</div><h1 style="font-family:Georgia,serif">${good ? 'You are unsubscribed' : 'That link did not work'}</h1><p style="color:#9aa7b4;line-height:1.6">${good ? 'You will not get season emails any more. You can turn them back on any time on your Account page.' : 'The unsubscribe link is incomplete. You can turn season emails off on your Account page instead.'}</p><p><a href="/play" style="color:#d4a64a">Back to the game</a></p></div></body>`); }
     if (req.method === 'GET' && p === '/api/nukes') return send(res, 200, { nukes: S.nukes.slice(0, 50) });
     if (req.method === 'GET' && p === '/api/worldcash') { if (!WCASH || Date.now() - WCASH.t > 60e3) WCASH = worldCash(mkWorld()); return send(res, 200, WCASH); }
+    if (req.method === 'GET' && p === '/api/warlive') {
+      liveSample(true); const gz = liveBody(), hdr = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Vary': 'Accept-Encoding' };
+      if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { res.writeHead(200, { ...hdr, 'Content-Encoding': 'gzip' }); return res.end(gz); }
+      res.writeHead(200, hdr); return res.end(zlib.gunzipSync(gz));
+    }
     if (req.method === 'GET' && p === '/api/rankhist') {
       const gz = rankHistBody(), hdr = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Vary': 'Accept-Encoding' };
       if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { res.writeHead(200, { ...hdr, 'Content-Encoding': 'gzip' }); return res.end(gz); }

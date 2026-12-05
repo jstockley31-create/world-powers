@@ -2407,7 +2407,9 @@ function Core(PD, CARDS) {
     const sum = detonate(W, u, v, h, false);
     // mutually assured destruction: an armed warhead fires back automatically (and the attacker's own dome may stop it)
     let mad = '';
-    if (warheadReady(W, d) && W.A[u] && d.autoFire !== false) { if (domeOn(W, W.A[u], W.A[u].cap) && R() < domeNuke(W.A[u])) { interceptNuke(W, v, u, W.A[u].cap, true); mad = ` ${d.name} fired back automatically, but your Golden Dome intercepted its missile.`; } else { detonate(W, v, u, W.A[u].cap, true); mad = ` ${d.name} had an armed warhead and retaliated automatically against your capital.`; } }
+    // Dec 4: it aims at the attacker's biggest city that its Golden Dome does not cover (most developed, then most people), and only at the capital when the dome covers everything
+    const madT = (() => { const at = W.A[u]; if (!at) return null; const open = hexesOf(W, u).map(Number).filter(k => !domeOn(W, at, k)); if (!open.length) return at.cap; return open.sort((a, b) => devLvl(at, b) - devLvl(at, a) || (P[b].m || 0) - (P[a].m || 0) || kmBetween(a, at.cap) - kmBetween(b, at.cap))[0]; })();
+    if (warheadReady(W, d) && W.A[u] && madT != null && d.autoFire !== false) { if (domeOn(W, W.A[u], madT) && R() < domeNuke(W.A[u])) { interceptNuke(W, v, u, madT, true); mad = ` ${d.name} fired back automatically, but your Golden Dome intercepted its missile.`; } else { detonate(W, v, u, madT, true); mad = ` ${d.name} had an armed warhead and retaliated automatically against ${+madT === +W.A[u].cap ? 'your capital' : pname(madT)}.`; } }
     return { msg: `☢ Detonation confirmed — ${sum}.${mad}`, nuked: { h, sum, mad: !!mad } };
   }
   // collective defense: a pact member goes to war with whoever attacked a fellow member (fair war: the aggressor started it)
@@ -2442,6 +2444,11 @@ function Core(PD, CARDS) {
       const label = { ally: 'alliance proposal', trade: 'trade agreement', peace: 'peace offer' }[what];
       note(W, v, 'diplo', `${me.name} declined your ${label}.`); log(me, `Declined ${them.name}'s ${label}.`, W); log(them, `${me.name} declined your ${label}.`, W);
       touch(W, u, v); return { msg: `You declined ${them.name}'s ${label}.` };
+    } else if (kind === 'unpeace') {
+      // Dec 4: take back a peace offer you made, before they accept it
+      if (!atWar(W, u, v) || !((R(W, u, v).peace || 0) > warSince(W, u, v))) fail(`You have no open peace offer to ${them.name}.`);
+      setRel(me, v, 'peace', 0); log(me, `You withdrew your peace offer to ${them.name}.`, W); log(them, `${me.name} withdrew its peace offer.`, W); note(W, v, 'diplo', `${me.name} withdrew its peace offer.`);
+      touch(W, u, v); return { msg: `Peace offer to ${them.name} withdrawn.` };
     } else if (kind === 'peace') {
       if (!atWar(W, u, v)) fail('You are not at war with them.');
       if ((R(W, u, v).peace || 0) > warSince(W, u, v)) fail(`You have already offered peace to ${them.name}. Waiting for their answer.`);
@@ -4039,7 +4046,7 @@ function Core(PD, CARDS) {
       case 'color': return setColor(W, u, c.color);
       case 'animal': return setAnimal(W, u, c.animal);
       case 'launch': return launchNuke(W, u, String(c.v), c.h, rng);
-      case 'autofire': { const n = W.A[u]; if (!n) fail('Found a nation first.'); n.autoFire = !!c.on; touch(W, u); return { msg: n.autoFire ? 'Automatic fire-back is on: if you are nuked while your warhead is armed, it fires back at the attacker\'s capital.' : 'Automatic fire-back is off: your warhead stays put if you are nuked, and you decide whether to launch.' }; }
+      case 'autofire': { const n = W.A[u]; if (!n) fail('Found a nation first.'); n.autoFire = !!c.on; touch(W, u); return { msg: n.autoFire ? 'Automatic fire-back is on: if you are nuked while your warhead is armed, it fires back at the attacker\'s biggest city outside their Golden Dome (or their capital if the dome covers everything).' : 'Automatic fire-back is off: your warhead stays put if you are nuked, and you decide whether to launch.' }; }
       case 'dome': return buildDome(W, u);
       case 'mun': return makeMun(W, u, c.q);
       case 'dip': return dip(W, u, String(c.kind), String(c.v));
