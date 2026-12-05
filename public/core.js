@@ -1508,7 +1508,7 @@ function Core(PD, CARDS) {
     let chance = def > 0 ? grid(atk, def, .15, .1) : 1;
     if (SEA && d.ships > 0) chance *= grid((me.ships || 0) * 25 * techF(me), navalDefense(W, h), .15, .1);
     if (AIRB && d.air > 0) chance *= 1 - Math.min(.5, d.air / (d.air + AIR * 1.5) * .25); // some transports may be shot down
-    return { rt: r.rt, km: r.km, via: r.via, staged: r.staged, base: r.base, csg: r.csg, coord: CO.who.length ? { pct: Math.round((CO.f - 1) * 100), who: CO.who } : undefined, mult, costX: cx, X, AIR, maxX, perShip: AIRB ? AIRBORNE.per : perShip, cost, atk: Math.round(atk), def: Math.round(def), chance, sup, supStr: Math.round(supStr), bat: batOf(W, d, h), mode: ARM ? 'armor' : 'inf', armWhy, dev: devLvl(d, h), lossF: ARM ? AO.loss : 1, arm: AO, regroupMin: r.rt === 'ocean' || AIRB ? 60 : r.rt === 'march' ? 45 : 30 };
+    return { rt: r.rt, km: r.km, via: r.via, staged: r.staged, base: r.base, csg: r.csg, coord: CO.who.length ? { pct: Math.round((CO.f - 1) * 100), who: CO.who } : undefined, mult, costX: cx, X, AIR, maxX, perShip: AIRB ? AIRBORNE.per : perShip, cost, h: +h, v, atk: Math.round(atk), def: Math.round(def), chance, sup, supStr: Math.round(supStr), bat: batOf(W, d, h), mode: ARM ? 'armor' : 'inf', armWhy, dev: devLvl(d, h), lossF: ARM ? AO.loss : 1, arm: AO, regroupMin: r.rt === 'ocean' || AIRB ? 60 : r.rt === 'march' ? 45 : 30 };
   }
   const terrainF = (h, rt) => (P[h].m ? 1.25 : 1) * (P[h].r && rt === 'land' ? 1.15 : 1);
   const opLvl = (n, h) => n && n.outposts && n.outposts[h] ? Math.min(OUTLV.max, Math.max(1, (n.opl || {})[h] || 1)) : 0;
