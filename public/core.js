@@ -1068,7 +1068,7 @@ function Core(PD, CARDS) {
     const over = Math.max(0, used - cap), O = ADMIN.over; return { cap, used, over, core, colony, far, prodF: 1 - Math.min(O.prodMax, over * O.prod), severe: used > cap * O.severe, cost: over ? Math.round(Math.min(Math.max(1e5, (n.gdp || 0) * O.cost) * over, Math.max(0, n.cash || 0) * O.costMax)) : 0, st: over ? Math.min(O.stMax, over * O.st) : 0, since: n.admSince || 0, rebelAt: n.admSince ? n.admSince + O.graceH * HOUR : 0 }; }
   const overPaused = W => W.now < ((W.cfg && W.cfg.overPause) || 0);
   const adminF = (W, u) => { const n = W.A[u]; return !n || overPaused(W) || (n.ai && n.ai.boss) ? 1 : adminState(W, u).prodF; };
-  const officeCost = n => { const l = (n.office || 0) + 1, O = ADMIN.office; return { cash: Math.round(O.cash * Math.pow(l, 1.5)), steel: O.steel * l, goods: O.goods * l }; };
+  const officeCost = (n, W) => { const l = (n.office || 0) + 1, O = ADMIN.office; return { cash: gp(W, n, Math.round(O.cash * Math.pow(l, 1.5)), GDPPX.office), steel: O.steel * l, goods: O.goods * l }; };
   const R = (W, a, b) => (W.A[a] && W.A[a].rel && W.A[a].rel[b]) || {};
   // when the last war between two nations ended in peace (0 if they never made peace); a peace treaty holds for PEACE_H hours
   const PEACE_H = 24;
@@ -1116,6 +1116,15 @@ function Core(PD, CARDS) {
      on a fixed clock), so a price does not run away while you save. A price can still fall if your nation shrinks. */
   const PXH = () => (NOADM ? 6 : 24) * HOUR, pxNext = t => (Math.floor(t / PXH()) + 1) * PXH();
   const pxGdp = n => n && n.px && n.px.gdp != null ? Math.min(n.px.gdp, n.gdp || 0) : (n && n.gdp) || 0;
+  // ---------- PRICES THAT KEEP UP WITH THE ECONOMY (Dec 5): a few prices were fixed amounts that the biggest nations now earn in a second. With the switch on (cfg.gdpPrices), each of these costs
+  // the listed price or a small share of the buyer's GDP, whichever is higher. Small nations pay what they always did; AI nations always pay the listed price. LISTED keeps the original amounts.
+  const GDPPX = { drones: .0015, cyber: .004, ballistic: .0075, hypersonic: .02, emp: .075, dome: .20, domeLv: [0, .02, .04, .06, .09], nuke: .04, outEst: .004, outConv: .0015, office: .0075, covert: .0004, tank: .000004, missile: .000015, attack: .004 };
+  const LISTED = {}; // filled in once, when the game core is ready (see just above its return), before any screen can change a displayed price
+  const gdpPxOn = W => !!(W && W.cfg && W.cfg.gdpPrices === true && !W.cfg.chaos);
+  const gp = (W, n, listed, pct) => { if (!gdpPxOn(W) || !n || n.ai || !(pct > 0)) return listed; const v = pxGdp(n) * pct, r = v >= 1e9 ? 1e8 : v >= 1e7 ? 1e6 : v >= 1e5 ? 1e4 : 1; return Math.max(listed, Math.round(v / r) * r); };
+  // the buyer's own price list for everything on the table above (the game screens read prices from here)
+  const pricesFor = (W, u) => { const n = W.A[u]; return { on: gdpPxOn(W) && !!n && !n.ai, heavy: Object.fromEntries(Object.entries(LISTED.heavy).map(([k, c]) => [k, c ? gp(W, n, c, GDPPX[k]) : 0])), missile: gp(W, n, LISTED.missile, GDPPX.missile), tank: gp(W, n, LISTED.tank, GDPPX.tank),
+    domeLv: LISTED.domeLv.map((c, i) => c ? gp(W, n, c, GDPPX.domeLv[i]) : 0), outEst: gp(W, n, LISTED.outEst, GDPPX.outEst), outConv: gp(W, n, LISTED.outConv, GDPPX.outConv) }; };
   const pxInc = (W, u) => { const n = W.A[u], live = taxIncome(W, u); return n && n.px && n.px.inc != null ? Math.min(n.px.inc, live) : live; };
   function pxRefresh(W, u) { const n = W.A[u]; if (!n || n.ai) return false; if (n.px && n.px.next > W.now && n.px.next <= W.now + PXH()) return false; n.px = { gdp: n.gdp || 0, inc: Math.round(taxIncome(W, u)), t: W.now, next: pxNext(W.now) }; return true; }
   const SPEC_RES = .5;
@@ -1499,7 +1508,7 @@ function Core(PD, CARDS) {
     const maxX = Math.max(0, SEA ? Math.min(me.troops, (me.ships || 0) * perShip) : AIRB ? Math.min(me.troops, (me.air || 0) * AIRBORNE.per) : me.troops);
     X = X == null ? Math.floor(maxX * .8) : Math.max(0, Math.min(maxX, Math.floor(X))); AIR = AIR == null ? Math.floor((me.air || 0) * .8) : Math.max(0, Math.min(me.air || 0, Math.floor(AIR)));
     if (AIRB) { AIR = Math.max(AIR, Math.min(me.air || 0, Math.ceil(X / AIRBORNE.per))); X = Math.min(X, AIR * AIRBORNE.per); } // the aircraft carry the troops
-    const mult = routeMult(r, me), cx = routeCostX(r, me), base = atkCost(W, X);
+    const mult = routeMult(r, me), cx = routeCostX(r, me), base = atkCost(W, X, me);
     const armWhy = armorWhy(r.rt, me), ARM = mode === 'armor' && !armWhy, AO = armorOf(me, X);
     const cost = { cash: Math.round(base.cash * cx), oil: Math.ceil(base.oil * cx * (ARM ? 1 + (ARMOR.oilX - 1) * AO.sh : 1)) + AIR * 2, food: Math.ceil(base.food * cx), steel: ARM ? Math.ceil(AO.cov * ARMOR.steel) : 0 };
     const sup = jointSupport(W, u, v), supStr = sup.reduce((t, x) => t + x.str, 0);
@@ -1548,7 +1557,7 @@ function Core(PD, CARDS) {
     return out; }
   function jointSet(W, u, share) { const n = W.A[u]; if (!n) fail('Found a nation first.'); const sh = Number(share); if (!JOINT.shares.includes(sh)) fail('Choose 0, 25, 50 or 100 percent.'); n.joint = sh; touch(W, u); return { msg: sh ? `Standing order set: ${Math.round(sh * 100)}% of your army joins allied assaults on nations you are at war with.` : 'Standing order cancelled: your army no longer joins allied assaults.' }; }
   // Allied-defense cap: the troops allies lend to a province can never be more than the owner's own defending force. Starts when the real world returns, so the season's wars finish under the rules they began with.
-  const lentCapOn = W => !(W.cfg && (W.cfg.fresh || W.cfg.chaos));
+  const lentCapOn = W => !(W.cfg && (W.cfg.fresh || W.cfg.chaos || W.cfg.lentCap === false));
   function defense(W, h, attacker) {
     const v = owner(W, h), n = W.A[v], tp = (n.troops || 0) * .5; let t = tp + Math.min((n.air || 0) * 10, tp); /* the air force supports the army: it can add at most as much again as the troops, so a nation can't hold every province with planes alone */ { let lent = 0; for (const a of allies(W, v)) if (a !== attacker && !(attacker && pact(W, a, attacker, 'ally'))) lent += (W.A[a].troops || 0) * .1; /* Dec 4: an ally of both sides does not defend one against the other */ t += lentCapOn(W) ? Math.min(lent, t) : lent; /* Dec 5: allies can at most double a nation's own defense (from the end of Season 2) */ }
     const rt = attacker ? route(W, attacker, h) : 'land';
@@ -1565,7 +1574,7 @@ function Core(PD, CARDS) {
     const g = { id: rid(), name: GEN_FIRST[Math.floor(rng() * GEN_FIRST.length)] + ' ' + GEN_LAST[Math.floor(rng() * GEN_LAST.length)], type, stars: 1, wins: 0, t: W.now };
     n.gens.push(g); return g;
   }
-  const atkCost = (W, x) => ({ cash: Math.round(x * 25 * W.m.atkCost), oil: Math.ceil(x / 10), food: Math.ceil(x / 20) });
+  const atkCost = (W, x, n) => { const c0 = Math.round(x * 25 * W.m.atkCost); return { cash: n && (n.troops || 0) > 0 ? gp(W, n, c0, GDPPX.attack * Math.min(1, x / Math.max(1, n.troops))) : c0, oil: Math.ceil(x / 10), food: Math.ceil(x / 20) }; }; // with the switch on, sending your whole army costs at least 0.4% of GDP, and part of it that share
 
   // ---------- decisions: situational conditions ----------
   const COND = {
@@ -1809,7 +1818,7 @@ function Core(PD, CARDS) {
     else if (k === 'recruit') { const b = recruitBatch(n), c = b * 150 * cheap(n) * (measure(W, n, 'armsEmb') ? 2 : 1), s = Math.ceil(b / 10); if (n.cash < c || n.res.steel < s) fail(`Requires ${money(c)} and ${num(s)} steel.`); if (n.troops + sdTroops(n) + b > troopCap(n)) fail(`Your population cannot support more soldiers (limit: 4% of population, ${num(troopCap(n))}${sdTroops(n) ? `, including ${num(sdTroops(n))} stood down` : ''}).`); n.cash -= c; n.res.steel -= s; n.troops += b; n.approval = clamp(n.approval - .3, 0, 100); msg = `${num(b)} soldiers enlisted.`; }
     else if (k === 'navy') { if (measure(W, n, 'armsEmb')) fail('A World Council arms embargo is in force: you cannot build warships until it ends.'); if (!hasCoast(W, u)) fail('You need a coastal province to build warships.'); const b = navyBatch(n), c = Math.round(b * 6e4 * cheap(n)), s = b * 30, o = b * 10; if (n.cash < c || n.res.steel < s || n.res.oil < o) fail(`Requires ${money(c)}, ${num(s)} steel and ${num(o)} oil.`); n.cash -= c; n.res.steel -= s; n.res.oil -= o; n.ships += b; msg = `${num(b)} warships commissioned.`; }
     else if (k === 'air') { if (measure(W, n, 'armsEmb')) fail('A World Council arms embargo is in force: you cannot build aircraft until it ends.'); if (n.tech < 2) fail('Reach tech level 2 to build aircraft.'); const b = airBatch(n), c = Math.round(b * 4.5e4 * cheap(n)), g = b * 15, s = b * 10, o = b * 10; if (n.cash < c || n.res.goods < g || n.res.steel < s || n.res.oil < o) fail(`Requires ${money(c)}, ${num(g)} goods, ${num(s)} steel and ${num(o)} oil.`); n.cash -= c; n.res.goods -= g; n.res.steel -= s; n.res.oil -= o; n.air += b; msg = `${num(b)} aircraft delivered.`; }
-    else if (k === 'tanks') { if (measure(W, n, 'armsEmb')) fail('A World Council arms embargo is in force: you cannot build tanks until it ends.'); if (n.tech < TANK.tech) fail(`Reach tech level ${TANK.tech} to build tanks.`); const b = tankBatch(n), c = Math.round(b * TANK.cash * cheap(n)), s = b * TANK.steel, o = b * TANK.oil; if (n.cash < c || n.res.steel < s || n.res.oil < o) fail(`Requires ${money(c)}, ${num(s)} steel and ${num(o)} oil.`); n.cash -= c; n.res.steel -= s; n.res.oil -= o; n.tanks = (n.tanks || 0) + b; msg = `${num(b)} tanks rolled off the line (${num(n.tanks)} in all).${(n.pu || {}).armor ? '' : ' Commission an Armored Division under Prestige units on the Military page to use them in an armored assault.'}`; }
+    else if (k === 'tanks') { if (measure(W, n, 'armsEmb')) fail('A World Council arms embargo is in force: you cannot build tanks until it ends.'); if (n.tech < TANK.tech) fail(`Reach tech level ${TANK.tech} to build tanks.`); const b = tankBatch(n), c = Math.round(b * gp(W, n, LISTED.tank, GDPPX.tank) * cheap(n)), s = b * TANK.steel, o = b * TANK.oil; if (n.cash < c || n.res.steel < s || n.res.oil < o) fail(`Requires ${money(c)}, ${num(s)} steel and ${num(o)} oil.`); n.cash -= c; n.res.steel -= s; n.res.oil -= o; n.tanks = (n.tanks || 0) + b; msg = `${num(b)} tanks rolled off the line (${num(n.tanks)} in all).${(n.pu || {}).armor ? '' : ' Commission an Armored Division under Prestige units on the Military page to use them in an armored assault.'}`; }
     else if (k === 'expand') {
       { const a = adminState(W, u); if (isFinite(a.cap) && a.used + ADMIN.colony > a.cap) fail(`Not enough administration to run another province (${a.used} of ${a.cap} used; a new colony needs ${ADMIN.colony}). Build Administrative offices, rank up, or wait for colonies to become core land after ${ADMIN.coreD} days.`); }
       // any unclaimed province can be settled: land next to yours at the normal price, anywhere else for more (see settleCost)
@@ -1898,7 +1907,7 @@ function Core(PD, CARDS) {
     if (AIRB && AIR * AIRBORNE.per < X) fail(`An airborne invasion of ${num(X)} troops needs ${num(Math.ceil(X / AIRBORNE.per))} aircraft to fly them in (${num(AIRBORNE.per)} troops each). Commit more aircraft or fewer troops.`);
     if (shipsNeeded > me.ships) fail(`${OCEAN ? 'An overseas' : 'A sea'} invasion of ${num(X)} troops needs ${num(shipsNeeded)} warships to carry them (${num(perShip)} troops each). You have ${me.ships}.`);
     if (ARM) { const w = armorWhy(rt, me); if (w) fail(w); } const AO = ARM ? armorOf(me, X) : null;
-    const c = atkCost(W, X), cx = routeCostX(RCH, me); c.cash = Math.round(c.cash * cx); c.oil = Math.ceil(c.oil * cx * (ARM ? 1 + (ARMOR.oilX - 1) * AO.sh : 1)); c.food = Math.ceil(c.food * cx); c.steel = ARM ? Math.ceil(AO.cov * ARMOR.steel) : 0; if (me.cash < c.cash || me.res.oil < c.oil + AIR * 2 || me.res.food < c.food || (me.res.steel || 0) < c.steel) fail(`This operation requires ${money(c.cash)}, ${num(c.oil + AIR * 2)} oil${c.steel ? `, ${num(c.steel)} steel` : ''} and ${num(c.food)} food.`);
+    const c = atkCost(W, X, me), cx = routeCostX(RCH, me); c.cash = Math.round(c.cash * cx); c.oil = Math.ceil(c.oil * cx * (ARM ? 1 + (ARMOR.oilX - 1) * AO.sh : 1)); c.food = Math.ceil(c.food * cx); c.steel = ARM ? Math.ceil(AO.cov * ARMOR.steel) : 0; if (me.cash < c.cash || me.res.oil < c.oil + AIR * 2 || me.res.food < c.food || (me.res.steel || 0) < c.steel) fail(`This operation requires ${money(c.cash)}, ${num(c.oil + AIR * 2)} oil${c.steel ? `, ${num(c.steel)} steel` : ''} and ${num(c.food)} food.`);
     const v = owner(W, h), d = W.A[v];
     me.cash -= c.cash; me.res.oil -= c.oil + AIR * 2; me.res.food -= c.food; me.res.steel -= c.steel; me.cd.attack = W.now + tq(W, 15 * MIN); me.regroup = W.now + tq(W, (OCEAN || AIRB ? 60 : MARCH ? 45 : 30) * MIN); const retal = defending(W, u, v); me.aggr = addAggr(W, me, v, rogue(W, d) ? 0 : retal ? 0 : Math.round((hitRecently(W, u, v) ? 5 : W.m.aggrPerAttack * (measure(W, d, 'guarantee') ? 2 : 1)) * aggrScale(W, v))); rogueCheck(W, u);
     me.approval = clamp(me.approval - (me.gov === 'dem' ? 4 : me.gov === 'dic' ? 1 : 2), 0, 100); me.stability = clamp(me.stability - 1.5, 0, 100);
@@ -2013,7 +2022,7 @@ function Core(PD, CARDS) {
     } else if (kind === 'missile') {
       if ((me.tech || 0) < MISSILE.tech) fail(`Missiles require tech level ${MISSILE.tech}.`);
       const mx = maxMissiles(me); if (!(count >= 1) || count > mx) fail(`Launch between 1 and ${mx} missiles.`);
-      const c = { cash: MISSILE.cash * count, steel: MISSILE.steel * count, oil: MISSILE.oil * count, mun: MISSILE.mun * count };
+      const c = { cash: gp(W, me, LISTED.missile, GDPPX.missile) * count, steel: MISSILE.steel * count, oil: MISSILE.oil * count, mun: MISSILE.mun * count };
       if (me.cash < c.cash || me.res.steel < c.steel || me.res.oil < c.oil || (me.res.mun || 0) < c.mun) fail(`${count} missile${count > 1 ? 's need' : ' needs'} ${money(c.cash)}, ${num(c.steel)} steel, ${num(c.oil)} oil and ${num(c.mun)} munitions${(me.res.mun || 0) < c.mun ? ` (you have ${num(Math.floor(me.res.mun || 0))} munitions; make more on the Military page)` : ''}.`);
       me.cash -= c.cash; me.res.steel -= c.steel; me.res.oil -= c.oil; me.res.mun -= c.mun;
       // a far more advanced target's air defences shoot down more of the missiles, and the ones that land do less (together: the tech gap factor)
@@ -2087,11 +2096,11 @@ function Core(PD, CARDS) {
     if (k === 'carpet') { if ((me.air || 0) < H.air) return `Carpet bombing needs at least ${num(H.air)} aircraft (you have ${me.air || 0}).`; if ((me.res.oil || 0) < H.oilPer * Math.min(me.air, 200)) return `Needs ${num(H.oilPer * Math.min(me.air, 200))} oil to fuel the bombers.`; }
     if (k === 'sub') { if (!coastOf(W, u).length) return 'You need a coastal province to send submarines from.'; if (!coastOf(W, v).length) return `${d.name} has no coast.`; if ((me.ships || 0) < H.ships) return `A submarine strike needs at least ${num(H.ships)} warships (you have ${me.ships || 0}).`; if (!(d.ships > 0)) return `${d.name} has no warships to sink.`; }
     if (k === 'bombard') { if (!coastOf(W, u).length) return 'You need a coastal province to bombard from.'; if (!coastOf(W, v).length) return `${d.name} has no coast to bombard.`; if ((me.ships || 0) < H.ships) return `A bombardment needs at least ${num(H.ships)} warships (you have ${me.ships || 0}).`; if ((me.res.oil || 0) < H.oilPer * me.ships) return `Needs ${num(H.oilPer * me.ships)} oil (${H.oilPer} per warship).`; return null; }
-    const c = heavyCost(k); if (me.cash < (c.cash || 0) || (me.res.steel || 0) < (c.steel || 0) || (me.res.oil || 0) < (c.oil || 0) || (me.res.goods || 0) < (c.goods || 0)) return `${H.n} costs ${heavyCostTxt(k)}.`;
+    const c = heavyCost(k, W, me); if (me.cash < (c.cash || 0) || (me.res.steel || 0) < (c.steel || 0) || (me.res.oil || 0) < (c.oil || 0) || (me.res.goods || 0) < (c.goods || 0)) return `${H.n} costs ${heavyCostTxt(k)}.`;
     return null;
   }
-  const heavyCost = k => { const H = HEAVY[k]; return { cash: H.cash || 0, steel: H.steel || 0, oil: H.oil || 0, goods: H.goods || 0 }; };
-  const heavyCostTxt = k => { const c = heavyCost(k); return [c.cash ? money(c.cash) : '', c.steel ? `${num(c.steel)} steel` : '', c.oil ? `${num(c.oil)} oil` : '', c.goods ? `${num(c.goods)} goods` : ''].filter(Boolean).join(', ') || (k === 'carpet' ? 'oil for the bombers' : 'oil for the fleet'); };
+  const heavyCost = (k, W, n) => { const H = HEAVY[k], c0 = LISTED.heavy[k] || 0; return { cash: c0 ? gp(W, n, c0, GDPPX[k]) : 0, steel: H.steel || 0, oil: H.oil || 0, goods: H.goods || 0 }; };
+  const heavyCostTxt = (k, W, n) => { const c = heavyCost(k, W, n); return [c.cash ? money(c.cash) : '', c.steel ? `${num(c.steel)} steel` : '', c.oil ? `${num(c.oil)} oil` : '', c.goods ? `${num(c.goods)} goods` : ''].filter(Boolean).join(', ') || (k === 'carpet' ? 'oil for the bombers' : 'oil for the fleet'); };
   // a weapon's effects against this target: the tech gap shrinks (or grows) every loss it causes
   const hvScale = (H, g) => { if (g === 1) return H; const o = { ...H }; for (const x of ['pop', 'troops', 'air', 'steal', 'res', 'sink', 'st']) if (typeof o[x] === 'number') o[x] = o[x] * g; if (o.stealMax) o.stealMax = o.stealMax * Math.min(1, g); if (o.tax) o.tax = 1 - (1 - o.tax) * g; if (o.research) o.research = 1 + (o.research - 1) * g; if (o.gdp) o.gdp = o.gdp < .5 ? o.gdp * g : 1 - (1 - o.gdp) * g; o.g = g; return o; };
   const penalty = (W, n, b, h) => { const o = { t: W.now, until: W.now + tq(W, h * HOUR), src: 'attack' }; for (const x of BOOST_KEYS) if (b[x] != null) o[x] = b[x]; n.boosts = (n.boosts || []).filter(q => q.until > W.now && !BOOST_KEYS.some(x => q[x] != null && o[x] != null)); n.boosts.push(o); n.boosts = n.boosts.slice(-8); };
@@ -2103,7 +2112,7 @@ function Core(PD, CARDS) {
     me.res.mun = (me.res.mun || 0) - (H.mun || 0);
     // whole levels (infrastructure, development) are lost with a chance that shrinks with the tech gap
     const lv = x => { const y = x * Math.min(1, G); return Math.floor(y) + (R() < y - Math.floor(y) ? 1 : 0); };
-    if (k !== 'bombard' && k !== 'blockade' && k !== 'carpet') { const c = heavyCost(k); me.cash -= c.cash; me.res.steel -= c.steel; me.res.oil -= c.oil; me.res.goods -= c.goods; }
+    if (k !== 'bombard' && k !== 'blockade' && k !== 'carpet') { const c = heavyCost(k, W, me); me.cash -= c.cash; me.res.steel -= c.steel; me.res.oil -= c.oil; me.res.goods -= c.goods; }
     me.cd['hv_' + k] = W.now + tq(W, H.cdH * HOUR);
     const hs = k === 'bombard' || k === 'blockade' || k === 'subsalvo' || k === 'carrier' ? coastOf(W, v) : hexesOf(W, v), h0 = hs.length ? hs[Math.floor(R() * hs.length)] : d.cap, h = k === 'orbital' ? d.cap : (aimAt(W, v, aim, hs) ?? ((BATTER.kinds.includes(k) && batPick(W, v, hs)) || (k === 'raid' || k === 'cruise' ? (hexesOf(W, v).filter(x => devLvl(d, x) > 0).sort((a, b) => devLvl(d, b) - devLvl(d, a))[0] ?? h0) : h0))), place = pname(h), dmg = {};
     let sum = '', icept = 0, traced = true, fxKind = 'missile', from = me.cap, lost = 0, fxH = h, fxN = 0;
@@ -2199,7 +2208,7 @@ function Core(PD, CARDS) {
   // a dome knocked out by an EMP still comes back by itself, but the longer it stays down the more likely it fails for good: after the grace period it has a chance every hour
   // of breaking down completely (it is then gone and must be rebuilt). An emergency repair brings it back at once.
   const DOMEFIX = { graceH: 3, breakP: .08, cost: .08, lvl: .25, inc: 1 };
-  const domeFixCost = (W, u) => { const n = W.A[u]; return n && n.dome ? Math.max(Math.round(DOME.cash * DOMEFIX.cost * (1 + DOMEFIX.lvl * (domeLvl(n) - 1)) / 1e6) * 1e6, Math.round(pxInc(W, u) * DOMEFIX.inc / 1e6) * 1e6) : 0; };
+  const domeFixCost = (W, u) => { const n = W.A[u]; return n && n.dome ? Math.max(Math.round(LISTED.dome * DOMEFIX.cost * (1 + DOMEFIX.lvl * (domeLvl(n) - 1)) / 1e6) * 1e6, Math.round(pxInc(W, u) * DOMEFIX.inc / 1e6) * 1e6) : 0; };
   function domeFix(W, u) { const n = W.A[u]; if (!n || !n.dome) fail('You do not have a Golden Dome.'); if (!(n.empT > W.now) || n.dome.ready > W.now) fail('Your Golden Dome is not knocked out.'); const c = domeFixCost(W, u); if ((n.cash || 0) < c) fail(`An emergency repair costs ${money(c)}.`);
     n.cash -= c; delete n.empT; delete n.empAt; delete n.empRoll; log(n, `Emergency repair: the Golden Dome is back online (${money(c)}).`, W); touch(W, u); return { msg: `Repair crews brought your Golden Dome back online for ${money(c)}.` }; }
   function domeDecay(W, u, rng) { const n = W.A[u]; if (!n || !n.dome || !(n.empT > 0) || n.dome.ready > W.now || (n.ai && n.ai.boss)) return false; const R = rng || Math.random, step = tq(W, HOUR); let t = n.empRoll || ((n.empAt || W.now) + tq(W, DOMEFIX.graceH * HOUR)), ch = false;
@@ -2213,7 +2222,7 @@ function Core(PD, CARDS) {
   // rarity pricing: every other player nation that already owns one makes the next nuclear deterrent or Golden Dome 1.5× more expensive (AI nations don't count)
   const RARE = { per: 1.5 };
   function rareCost(W, k, u) { const B = k === 'nuke' ? NUKE : DOME; let o = 0; for (const [id, x] of Object.entries(W.A)) if (id !== u && x && !x.ai && (k === 'nuke' ? x.nuke : x.dome)) o++; if (W.cfg && W.cfg.chaos) o = 0; // Chaos world: no scarcity price, everyone can arm up
-    const m = Math.pow(RARE.per, o), r = v => Math.round(v * m); const base = k === 'nuke' ? incCost(W, u, NUKE) : B.cash; return { m, owners: o, cash: Math.round(base * m / 1e6) * 1e6, steel: r(B.steel), oil: r(B.oil), goods: r(B.goods) }; }
+    const m = Math.pow(RARE.per, o), r = v => Math.round(v * m); const base = k === 'nuke' ? incCost(W, u, NUKE) : LISTED.dome; return { m, owners: o, cash: gp(W, W.A[u], Math.round(base * m / 1e6) * 1e6, k === 'nuke' ? GDPPX.nuke : GDPPX.dome), steel: r(B.steel), oil: r(B.oil), goods: r(B.goods) }; }
   function canDome(W, u) {
     const n = W.A[u]; if (!n) return 'Found a nation first.';
     if (n.dome) return n.dome.ready > W.now ? 'Your Golden Dome is under construction.' : 'Your Golden Dome is already protecting your nation.';
@@ -2251,13 +2260,14 @@ function Core(PD, CARDS) {
     const n = W.A[u]; if (!n) return 'Found a nation first.'; if (!n.dome) return 'Build a Golden Dome first.'; if (n.dome.ready > W.now) return 'Your Golden Dome is still being built.';
     const l = domeLvl(n); if (l >= DOME.lv.max) return 'Your Golden Dome is already at the highest level.'; if (n.dome.up) return `Your dome is being upgraded to level ${n.dome.up.lvl}: ${fmtT(n.dome.up.ready - W.now)} left.`;
     const L = DOME.lv; if ((n.tech || 0) < L.tech[l]) return `Level ${l + 1} needs tech level ${L.tech[l]}.`;
-    if (n.cash < L.cash[l] || (n.res.steel || 0) < L.steel[l] || (n.res.goods || 0) < L.goods[l] || (n.res.oil || 0) < L.oil[l]) return `Level ${l + 1} costs ${money(L.cash[l])}, ${num(L.steel[l])} steel, ${num(L.goods[l])} goods and ${num(L.oil[l])} oil.`;
+    if (n.cash < domeUpCash(W, n, l) || (n.res.steel || 0) < L.steel[l] || (n.res.goods || 0) < L.goods[l] || (n.res.oil || 0) < L.oil[l]) return `Level ${l + 1} costs ${money(domeUpCash(W, n, l))}, ${num(L.steel[l])} steel, ${num(L.goods[l])} goods and ${num(L.oil[l])} oil.`;
     return '';
   }
+  const domeUpCash = (W, n, l) => gp(W, n, LISTED.domeLv[l] || 0, GDPPX.domeLv[l] || 0);
   function domeUp(W, u) {
     const why = canDomeUp(W, u); if (why) fail(why); const n = W.A[u], l = domeLvl(n), L = DOME.lv;
-    n.cash -= L.cash[l]; n.res.steel -= L.steel[l]; n.res.goods -= L.goods[l]; n.res.oil -= L.oil[l];
-    n.dome.up = { lvl: l + 1, ready: W.now + tq(W, (W.cfg.nukeTest ? 60e3 : L.h[l] * HOUR)) }; log(n, `Golden Dome upgrade to level ${l + 1} has begun (${money(L.cash[l])}).`, W); touch(W, u);
+    const upC = domeUpCash(W, n, l); n.cash -= upC; n.res.steel -= L.steel[l]; n.res.goods -= L.goods[l]; n.res.oil -= L.oil[l];
+    n.dome.up = { lvl: l + 1, ready: W.now + tq(W, (W.cfg.nukeTest ? 60e3 : L.h[l] * HOUR)) }; log(n, `Golden Dome upgrade to level ${l + 1} has begun (${money(upC)}).`, W); touch(W, u);
     return { msg: `🛡 Upgrading your Golden Dome to level ${l + 1}: ready in ${W.cfg.nukeTest ? '1 minute' : L.h[l] + ' hours'}. It keeps protecting you at level ${l} meanwhile, then stops ${Math.round(L.mis[l] * 100)}% of missiles and has a ${Math.round(L.nuke[l] * 100)}% chance against a nuclear missile.` };
   }
   // nuclear test in the open ocean: for nations with a nuclear program but no warhead. Once a week; it pushes aggression to 70 (sanctions, nearly rogue).
@@ -2456,7 +2466,7 @@ function Core(PD, CARDS) {
   }
   // ---------- SURRENDER TERMS (Dec 5): a peace offer can carry concessions from the nation that makes it: provinces handed over, money paid in daily instalments, and a promise to stand down.
   // The terms take effect only if the other side accepts. They are stored on the offering nation (pterms[to]) and vanish when the offer is withdrawn or declined.
-  const TERMS = { maxProv: 10, maxDays: 7, maxDemil: 3, maxCash: 1e15 };
+  const TERMS = { maxProv: 10, maxDays: 7, maxDemil: 3, maxCash: 1e15, provGapH: 72 };
   function termsClean(W, u, raw) { if (!raw || typeof raw !== 'object') return null; const me = W.A[u];
     const prov = [...new Set((Array.isArray(raw.prov) ? raw.prov : []).map(Number))].filter(h => W.OWN[h] && W.OWN[h].u === u && +h !== +me.cap).slice(0, TERMS.maxProv);
     const cash = clamp(Math.floor(+raw.cash || 0), 0, TERMS.maxCash), days = clamp(Math.floor(+raw.days || 1), 1, TERMS.maxDays), demil = clamp(Math.floor(+raw.demil || 0), 0, TERMS.maxDemil);
@@ -2468,7 +2478,7 @@ function Core(PD, CARDS) {
     return a.join('; '); }
   function termsApply(W, g, t, T) { const G = W.A[g], K = W.A[t]; if (!G || !K || !T) return ''; const done = [];
     const got = []; for (const h of T.prov || []) { if (!W.OWN[h] || W.OWN[h].u !== g || +h === +G.cap || hexesOf(W, g).length <= 1) continue; delete G.hexes[h]; xferDev(W, g, t, h, 0); if (G.outposts && G.outposts[h]) { G.outposts = { ...G.outposts }; delete G.outposts[h]; } if (G.spec && G.spec[h]) { const lv = G.spec[h]; G.spec = { ...G.spec }; delete G.spec[h]; K.spec = { ...(K.spec || {}), [h]: lv }; } K.hexes[h] = W.now; K.lastStand = 0; W.OWN[h] = { u: t, ts: W.now }; got.push(h); }
-    if (got.length) { W._ss = null; done.push(`${got.length} province${got.length > 1 ? 's' : ''} handed over`); }
+    if (got.length) { G.ptLast = { ...(G.ptLast || {}), [t]: W.now }; W._ss = null; done.push(`${got.length} province${got.length > 1 ? 's' : ''} handed over`); }
     if (T.cash > 0) { const per = Math.floor(T.cash / (T.days || 1)), first = Math.min(per, Math.max(0, Math.floor(G.cash || 0))); G.cash -= first; K.cash += first; const left = (T.days || 1) - 1;
       if (left > 0) G.repar = [...(G.repar || []), { to: t, amt: per, left, next: W.now + 24 * HOUR }].slice(-12); done.push(left > 0 ? `${moneyS(first)} paid now, ${left} more daily payment${left > 1 ? 's' : ''} of ${moneyS(per)}` : `${moneyS(first)} paid`); }
     if (T.demil) { G.demil = Math.max(G.demil || 0, W.now + T.demil * 24 * HOUR); done.push(`${G.name} stands down for ${T.demil} day${T.demil > 1 ? 's' : ''}`); }
@@ -2506,7 +2516,12 @@ function Core(PD, CARDS) {
     } else if (kind === 'peace') {
       if (!atWar(W, u, v)) fail('You are not at war with them.');
       if ((R(W, u, v).peace || 0) > warSince(W, u, v)) fail(`You have already offered peace to ${them.name}. Waiting for their answer.`);
-      const T = termsClean(W, u, terms); setRel(me, v, 'peace', t);
+      const T = termsClean(W, u, terms);
+      // Dec 5 audit: terms cannot be used to pass land between friends through a staged war. The war must be at least an hour old, and one nation can hand provinces to the same nation only once every 3 days.
+      if (T && atWar(W, u, v) && !((them.rel[u] || {}).peace > warSince(W, u, v))) { if (W.cfg && W.cfg.terms === false) fail('Peace terms are switched off right now. You can still offer plain peace.');
+        if (W.now - warSince(W, u, v) < HOUR) fail(`Peace terms can be offered once the war has lasted an hour (${fmtT(HOUR - (W.now - warSince(W, u, v)))} to go). You can offer plain peace now.`);
+        if (T.prov.length && ((me.ptLast || {})[v] || 0) > W.now - TERMS.provGapH * HOUR) fail(`You handed provinces to ${them.name} in a treaty less than ${TERMS.provGapH / 24} days ago. You can offer money or a stand-down now, or provinces again in ${fmtT(me.ptLast[v] + TERMS.provGapH * HOUR - W.now)}.`); }
+      setRel(me, v, 'peace', t);
       if (!atWar(W, u, v)) { const T2 = them.pterms && them.pterms[u]; let got = ''; if (T2) { got = termsApply(W, v, u, T2); them.pterms = { ...them.pterms }; delete them.pterms[u]; } if (me.pterms && me.pterms[v]) { me.pterms = { ...me.pterms }; delete me.pterms[v]; }
         news(W, u, `${me.name} and ${them.name} signed a peace treaty.${got ? ` Terms: ${got}.` : ''}`); if (got) { log(me, `Peace with ${them.name}. Terms: ${got}.`, W); log(them, `Peace with ${me.name}. Terms: ${got}.`, W); } note(W, v, 'diplo', `${me.name} accepted peace. The war is over.${got ? ` Terms: ${got}.` : ''}`); }
       else { me.pterms = { ...(me.pterms || {}) }; if (T) me.pterms[v] = T; else delete me.pterms[v]; const tx = T ? ` Terms offered: ${me.name} ${termsTxt(T)}.` : ''; log(me, `Peace offered to ${them.name}.${tx}`, W); log(them, `${me.name} is offering peace.${tx}`, W); note(W, v, 'diplo', `${me.name} is offering peace.${T ? ' The offer comes with terms: ' + termsTxt(T) + '.' : ''}`); }
@@ -2645,7 +2660,7 @@ function Core(PD, CARDS) {
   function mgPay(W, u, op, prize, sk, floor) { const n = W.A[u]; if (!n) return { won: 0, xp: 0 }; const f = Math.max(floor || 0, mgShare(sk)), won = Math.round(prize * f / 1000) * 1000, xp = Math.round(MGAME.xp * f); if (won > 0) { n.cash += won; n.rev = (n.rev || 0) + won; } if (xp > 0) gainXP(W, u, xp); log(n, won ? `${COVERT[op].n}: scored ${Math.round(sk * 100)} and won ${money(won)}.` : `${COVERT[op].n}: scored ${Math.round(sk * 100)}, not enough for a prize.`, W); touch(W, u); return { won, xp }; }
   function covertBegin(W, u, op, v) { if (COVERT[op] && COVERT[op].solo) fail('That is now a prize duel: challenge a nation from the Intelligence page.'); const o = COVERT[op]; if (!o || !o.skill) fail('Unknown operation.'); covertCheck(W, u, op, v, false); const me = W.A[u]; me.cash -= o.cost; me.cd.covert = W.now + tq(W, 20 * MIN); touch(W, u); return { ok: true }; }
   const TAP = { h: 1, hear: .5, drop: .35, warn: .5 };
-  const covertCost = (W, u, op) => { const o = COVERT[op]; return o.inc && W.A[u] ? Math.max(o.cost, Math.round(pxInc(W, u) * o.inc / 1e6) * 1e6) : o.cost; };
+  const covertCost = (W, u, op) => { const o = COVERT[op], c0 = o.inc && W.A[u] ? Math.max(o.cost, Math.round(pxInc(W, u) * o.inc / 1e6) * 1e6) : o.cost; return gp(W, W.A[u], c0, GDPPX.covert * Math.max(1, Math.min(8, o.cost / 150000))); };
   const covertLock = (W, u, op) => { const o = COVERT[op], n = W.A[u]; if (!o || !o.tier || !n) return ''; if ((n.tech || 0) < o.tech) return `${o.n} unlocks at tech ${o.tech} (you have ${Math.floor(n.tech || 0)}).`; if (rankOf(n.xp) < o.rank) return `${o.n} requires the rank of ${RANKS[o.rank][1]}.`; return ''; };
   function covertCheck(W, u, op, v, paid) {
     const me = W.A[u], them = has(W.A, v) ? W.A[v] : null; if (!me) fail('Found a nation first.'); if (!them) fail('Unknown nation.');
@@ -2741,7 +2756,7 @@ function Core(PD, CARDS) {
 
 
   // OUTPOSTS: up to 4 staging grounds. Turn your own land into one, or set one up on unclaimed land anywhere.
-  const outpostCost = (W, u, h) => owner(W, h) === u ? OUTPOST.conv : OUTPOST.est;
+  const outpostCost = (W, u, h) => { const mine = owner(W, h) === u, B = mine ? OUTPOST.conv : OUTPOST.est; return { ...B, cash: gp(W, W.A[u], mine ? LISTED.outConv : LISTED.outEst, mine ? GDPPX.outConv : GDPPX.outEst) }; };
   function outpostCheck(W, u, h) {
     const n = W.A[u]; if (!n) return 'Found a nation first.'; if (!P[h]) return 'Unknown province.'; if (rankOf(n.xp) < OUTPOST.rank) return `Outposts require the rank of ${RANKS[OUTPOST.rank][1]}.`;
     const o = n.outposts || {}; if (o[h]) return 'There is already an outpost here.'; if (Object.keys(o).length >= OUTPOST.max) return `You already have ${OUTPOST.max} outposts. Dismantle one first.`;
@@ -3558,7 +3573,7 @@ function Core(PD, CARDS) {
     touch(W, u); return { msg: 'Flag and motto saved.' };
   }
   // national animal (Dec 3): shown on the nation's card and profile. Free, change any time.
-  function setAnimal(W, u, k) { const n = W.A[u]; if (!n) fail('Found a nation first.'); k = String(k || ''); if (k && !ANIMALS[k]) fail('Pick an animal from the list.'); if (k) n.animal = k; else delete n.animal; touch(W, u); return { msg: k ? `${ANIMALS[k][0]} The ${ANIMALS[k][1].toLowerCase()} is now your national animal.` : 'National animal cleared.' }; }
+  function setAnimal(W, u, k) { const n = W.A[u]; if (!n) fail('Found a nation first.'); k = String(k || ''); if (k && !has(ANIMALS, k)) fail('Pick an animal from the list.'); /* has(): 'constructor' and friends are not animals */ if (k) n.animal = k; else delete n.animal; touch(W, u); return { msg: k ? `${ANIMALS[k][0]} The ${ANIMALS[k][1].toLowerCase()} is now your national animal.` : 'National animal cleared.' }; }
   // map colour: change once a day
   function setColor(W, u, col) {
     const n = W.A[u]; if (!n) fail('Found a nation first.'); if (CHAMP_COLORS.includes(col)) { if (!isChampion(n)) fail('Only past season champions can use this colour.'); } else if (!COLORS.includes(col)) fail('Pick a colour from the list.');
@@ -3725,7 +3740,7 @@ function Core(PD, CARDS) {
     return { h, place: pname(h), name: n.name, lost, clean };
   }
   // ---------- moving the capital ----------
-  const capMoveCost = (W, u) => { const n = W.A[u]; return { cash: Math.round((Math.max(CAPMOVE.min, pxGdp(n) * CAPMOVE.gdpPct) + (n.dome ? DOME.cash * CAPMOVE.domeX : 0)) / 1e6) * 1e6, steel: CAPMOVE.steel, goods: CAPMOVE.goods, oil: CAPMOVE.oil }; };
+  const capMoveCost = (W, u) => { const n = W.A[u]; return { cash: Math.round((Math.max(CAPMOVE.min, pxGdp(n) * CAPMOVE.gdpPct) + (n.dome ? LISTED.dome * CAPMOVE.domeX : 0)) / 1e6) * 1e6, steel: CAPMOVE.steel, goods: CAPMOVE.goods, oil: CAPMOVE.oil }; };
   function canMoveCap(W, u, h) {
     const n = W.A[u]; if (!n) return 'Found a nation first.'; h = Number(h); if (!Number.isInteger(h) || !P[h]) return 'Unknown province.';
     if (h == n.cap) return 'This is already your capital.'; if (owner(W, h) !== u) return 'You can only move your capital to one of your own provinces.';
@@ -3802,7 +3817,7 @@ function Core(PD, CARDS) {
   // Administrative offices: +4 administration capacity per level (up to 5)
   function buildOffice(W, u) {
     const n = W.A[u]; if (!n) fail('Found a nation first.'); const O = ADMIN.office; if ((n.office || 0) >= O.max) fail('Your administration is fully built.');
-    if (left(W, n, 'office')) fail(`Builders are still at work: ${fmtT(left(W, n, 'office'))}.`); const c = officeCost(n);
+    if (left(W, n, 'office')) fail(`Builders are still at work: ${fmtT(left(W, n, 'office'))}.`); const c = officeCost(n, W);
     if (n.cash < c.cash || (n.res.steel || 0) < c.steel || (n.res.goods || 0) < c.goods) fail(`Administrative offices level ${(n.office || 0) + 1} cost ${money(c.cash)}, ${num(c.steel)} steel and ${num(c.goods)} goods.`);
     n.cash -= c.cash; n.res.steel -= c.steel; n.res.goods -= c.goods; n.office = (n.office || 0) + 1; n.cd.office = W.now + tq(W, O.cdH * HOUR); gainXP(W, u, 20);
     log(n, `Administrative offices expanded to level ${n.office}: administration capacity +${O.cap}.`, W); touch(W, u); return { msg: `Administrative offices level ${n.office}: +${O.cap} administration capacity (now ${adminCap(n)}).` };
@@ -4170,7 +4185,8 @@ function Core(PD, CARDS) {
   }
 
 
-  return { TERMS, termsTxt, DETFIRE, detFireOn, ROFF_H, SPEC, specOf, specLvl, specCost, specSum, specTxt, COORD, CSG, CRUISE, csgOn, basesFor, coordF, EXLEAD, EXGEAR, EXGEARN, EXGEARFX, EXRIVAL, EXSKILL, EXROLES, EXSTORY, crewBonus, GUIDE, guideState, fastStart, catchF, CATCH, nearOutpost, LOYAL, mysteryPrize, MYST, softFx, pxRefresh, pxGdp, pxInc, PXH, seasRuleDelta, routeCost, blocStageCost, gainXP, LEGEND, legendLvl, legendPts, legendF, legendUsed, BOSSNUKE, whRestock, expedResolve, grandP, campAt, campPlan, campSpawn, campLoot, wgOn, WONDER_MAX, wonderCount, INFRA_LV, infraLv, infraF, infraDesc, progNeed, BOOST_CAP, boostSum, ARMOR, armorWhy, armorLv, armorOf, tankBatch, TANK, STEELUP, domeKm, domeCovers, STANDBY, sdOf, sdTroops, STORE, storeCaps, storeDeep, storeHours, storeUpkeep, popCap, gdpTarget, storeRoom, spoilSafe, spoilRate, storeOn, storeStep, MERC, HQ, SPACE, mercOn, hqLv, BATTER, batOf, batF, JOINT, jointSupport, supplyOn, OUTLV, SUPPLY, opLvl, supplyKm, supplyF, opUpCost, opUpCheck, provInfo, hexRaw, EXRISK, EXP, ARTS, expedCost, expedOdds, expLvl, trekMods, trekSpend, trekBack, trekDb, trekP, trekKind, FIN, finAdd, finSync, slVideo, vpRank, bacVal, crashPoint, crashAt, aidMissionMin, legacy, legacyCount, landCount, TALL, tallLvl, SLOT_LINES, DOMEFIX, domeFixCost, hasCoast, UPG, minL, lvlL, hasInfra, upCost, progCost, reserveCap, routesOf, routePay, routeCut, routeCost, routeOk, cdF, storeKeep, covertCheck, covertCost, covertLock, TAP, dirtyCost, warheadCost, PACT_CAUSE, RARE, rareCost, RES_SLOW, resSlow, TAXDRAG, taxDrag, fairOn, fairScore, liveScore, oldScore, keptAllies, FAIR, FAIR_FROM, covert, covertBegin, cipherIntel, nukeRogue, unrestF, spreadF, CONQ, garrison, conqList, AUTOBUY, autoUnit, autoBuyTick, MUN, munLeft, munRoom, gapF, hvScale, rName, ADMIN, VASSAL, COMEBACK, comebackTick, shieldOn, OUTPOST, outpostCheck, outpostCost, outpostDef, RUSH, CASINO, casinoMax, bjVal, rushTick, starterRoom, overPaused, adminCap, adminState, provAdmin, adminF, officeCost, vassalsOf, OVER, overTick, farLands, holdF, startStrict, startDist, ACH_TIER, ACH_XP, RANK_TAX, promoCash, achGrant, HEAVY, canHeavy, heavyCostTxt, domeLvl, domeMis, domeNuke, canDomeUp, nukeAccident, capMoveCost, canMoveCap, devLvl, devTotal, devCost, routeW, routeStart, tradeVal, gamesOn, gamesF, gamesRank, gamesEnd, disasterHit, foundRebel, breakAway, crisisOn, crisisGoal, crisisRank, crisisEnd, crisisGive, blocOf, sameBloc, blocCap, blocStageCost, blocGoalReward, blocGoalState, blocScore, blocTick, AIRBORNE, airborneOk, P, CN, land, sea, nbrs, pname, measure, pactWar, defending, hitRecently, maxMissiles, NTEST, oceanSite, oceanName, setLandTest, DOME, domeOn, domeEmp, canDome, getCard, orderMult, orderEdge, lawSlots, lawCost, wonderHolder, missionsFor, mReward, fxMul, fxAdd, tcap, STAGE_H, canDeal, bundleTxt, achCheck, rogue, ROGUE_AT, ROGUE_MIN, AI_AGGR_CAP, RELEASE, PROV_MAX, provCheck, BOOST_KEYS, boostTxt, DIRTY, canDirty, INSPECT, inspectFee, OVER, overAt, overstretch, BRIBE, bribeNeeded, bribePrice, bribeRecent, radOn, airBatch, navyBatch, aggrScale, rogueCheck, nuked, nukeF, canWarhead, canLaunch, warheadReady, WARHEAD, devAid, canStrike, bestGen, genF, streakMult, GARRISON, MISSILE, NUKE, GEN_TYPES, CHAINS, troopCap, soft, reach, attackPlan, kmBetween, world, mods, computeOwn, owner, hexesOf, rankOf, rankName, maxHex, R, atWar, warSince, pact, offered, others, wars, allies, traders, embargoed, sanctioned, oilF, cheap, power, score, isCoastal, hasCoast,
+  Object.assign(LISTED, { heavy: Object.fromEntries(Object.entries(HEAVY).map(([k, h]) => [k, h.cash || 0])), missile: MISSILE.cash, tank: TANK.cash, dome: DOME.cash, domeLv: [...DOME.lv.cash], outEst: OUTPOST.est.cash, outConv: OUTPOST.conv.cash });
+  return { GDPPX, LISTED, gdpPxOn, pricesFor, domeUpCash, heavyCost, TERMS, termsTxt, DETFIRE, detFireOn, ROFF_H, SPEC, specOf, specLvl, specCost, specSum, specTxt, COORD, CSG, CRUISE, csgOn, basesFor, coordF, EXLEAD, EXGEAR, EXGEARN, EXGEARFX, EXRIVAL, EXSKILL, EXROLES, EXSTORY, crewBonus, GUIDE, guideState, fastStart, catchF, CATCH, nearOutpost, LOYAL, mysteryPrize, MYST, softFx, pxRefresh, pxGdp, pxInc, PXH, seasRuleDelta, routeCost, blocStageCost, gainXP, LEGEND, legendLvl, legendPts, legendF, legendUsed, BOSSNUKE, whRestock, expedResolve, grandP, campAt, campPlan, campSpawn, campLoot, wgOn, WONDER_MAX, wonderCount, INFRA_LV, infraLv, infraF, infraDesc, progNeed, BOOST_CAP, boostSum, ARMOR, armorWhy, armorLv, armorOf, tankBatch, TANK, STEELUP, domeKm, domeCovers, STANDBY, sdOf, sdTroops, STORE, storeCaps, storeDeep, storeHours, storeUpkeep, popCap, gdpTarget, storeRoom, spoilSafe, spoilRate, storeOn, storeStep, MERC, HQ, SPACE, mercOn, hqLv, BATTER, batOf, batF, JOINT, jointSupport, supplyOn, OUTLV, SUPPLY, opLvl, supplyKm, supplyF, opUpCost, opUpCheck, provInfo, hexRaw, EXRISK, EXP, ARTS, expedCost, expedOdds, expLvl, trekMods, trekSpend, trekBack, trekDb, trekP, trekKind, FIN, finAdd, finSync, slVideo, vpRank, bacVal, crashPoint, crashAt, aidMissionMin, legacy, legacyCount, landCount, TALL, tallLvl, SLOT_LINES, DOMEFIX, domeFixCost, hasCoast, UPG, minL, lvlL, hasInfra, upCost, progCost, reserveCap, routesOf, routePay, routeCut, routeCost, routeOk, cdF, storeKeep, covertCheck, covertCost, covertLock, TAP, dirtyCost, warheadCost, PACT_CAUSE, RARE, rareCost, RES_SLOW, resSlow, TAXDRAG, taxDrag, fairOn, fairScore, liveScore, oldScore, keptAllies, FAIR, FAIR_FROM, covert, covertBegin, cipherIntel, nukeRogue, unrestF, spreadF, CONQ, garrison, conqList, AUTOBUY, autoUnit, autoBuyTick, MUN, munLeft, munRoom, gapF, hvScale, rName, ADMIN, VASSAL, COMEBACK, comebackTick, shieldOn, OUTPOST, outpostCheck, outpostCost, outpostDef, RUSH, CASINO, casinoMax, bjVal, rushTick, starterRoom, overPaused, adminCap, adminState, provAdmin, adminF, officeCost, vassalsOf, OVER, overTick, farLands, holdF, startStrict, startDist, ACH_TIER, ACH_XP, RANK_TAX, promoCash, achGrant, HEAVY, canHeavy, heavyCostTxt, domeLvl, domeMis, domeNuke, canDomeUp, nukeAccident, capMoveCost, canMoveCap, devLvl, devTotal, devCost, routeW, routeStart, tradeVal, gamesOn, gamesF, gamesRank, gamesEnd, disasterHit, foundRebel, breakAway, crisisOn, crisisGoal, crisisRank, crisisEnd, crisisGive, blocOf, sameBloc, blocCap, blocStageCost, blocGoalReward, blocGoalState, blocScore, blocTick, AIRBORNE, airborneOk, P, CN, land, sea, nbrs, pname, measure, pactWar, defending, hitRecently, maxMissiles, NTEST, oceanSite, oceanName, setLandTest, DOME, domeOn, domeEmp, canDome, getCard, orderMult, orderEdge, lawSlots, lawCost, wonderHolder, missionsFor, mReward, fxMul, fxAdd, tcap, STAGE_H, canDeal, bundleTxt, achCheck, rogue, ROGUE_AT, ROGUE_MIN, AI_AGGR_CAP, RELEASE, PROV_MAX, provCheck, BOOST_KEYS, boostTxt, DIRTY, canDirty, INSPECT, inspectFee, OVER, overAt, overstretch, BRIBE, bribeNeeded, bribePrice, bribeRecent, radOn, airBatch, navyBatch, aggrScale, rogueCheck, nuked, nukeF, canWarhead, canLaunch, warheadReady, WARHEAD, devAid, canStrike, bestGen, genF, streakMult, GARRISON, MISSILE, NUKE, GEN_TYPES, CHAINS, troopCap, soft, reach, attackPlan, kmBetween, world, mods, computeOwn, owner, hexesOf, rankOf, rankName, maxHex, R, atWar, warSince, pact, offered, others, wars, allies, traders, embargoed, sanctioned, oilF, cheap, power, score, isCoastal, hasCoast,
     noLimit: () => NOADM, effTax, routeDays: () => ROUTE_D, freeze, thaw, uwOwner, uwStage, puUpkeepH, warCostH, armyF, puF, budget, domeUpkeep, debtRatio, rating, interestRate, CREDIT, radClouds, PEACE_H, TREATY_BREAK, peaceSince, gdpTarget, taxIncome, spendPerTick, upkeep, production, consumption, popCap, prices, spreads, maxBorrow, LOYAL, loyalF, MGAME, mgPrize, mgFee, mgWait, mgShare, mgCheck, mgBegin, mgPay, MKT, mkOn, mktTick, mktDemand, mkRef, mkStock, mkLimit, mkLeft, mkUsed, mkRoomSell, emerRoom, emerUnit,
     recruitBatch, navyBatch, airBatch, spyCap, expandCost, settleCost, actCheck, researchCost, maxTrain, infraCost, fortCost, rallyCost, campaignCost, dailyGrant, left, expandTargets, startOk, hexAge, route, canAttack, defense, navalDefense, atkMult, atkCost, techF, moraleF,
     condOk, normalize, exec, tick, startEvent, applyEff, fmtT, log, news, note, touch, setRel, CARDS };

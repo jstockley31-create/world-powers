@@ -49,6 +49,7 @@ fs.mkdirSync(BACKUP_DIR, { recursive: true });
 let S = { users: {}, sessions: {}, docs: {}, meta: {}, flags: [], audit: [], config: { ...WP.DEFCFG } };
 try { S = { ...S, ...JSON.parse(fs.readFileSync(FILE, 'utf8')) }; } catch (e) { if (e.code !== 'ENOENT') { console.error('Could not read', FILE, e.message); process.exit(1); } }
 S.config = { ...WP.DEFCFG, ...(S.config || {}) };
+if (!S.gdpPricesV1) { S.config.gdpPrices = true; S.gdpPricesV1 = 1; } // Dec 5: prices that keep up with the economy start switched on (the owner approved them); the New features tab can switch them off
 if (!S.councilAutoOffV1) { S.config.councilAuto = false; S.councilAutoOffV1 = 1; } // automatic World Council resolutions are off; only players propose
 // one-time 24-hour pause on overstretch penalties, starting when this update first boots
 if (!S.overPauseSet) { S.overPause = Date.now() + 24 * 36e5; S.overPauseSet = 1; }
@@ -346,7 +347,7 @@ function hdIn(me, b) {
   S.mail[me.id] = [{ id: rid(), from: me.id, to: HD, t, subj, body, box: 'out', read: true }, ...(S.mail[me.id] || [])].slice(0, 200);
   for (const [id, u] of Object.entries(S.users)) if (u.admin) addNote(id, 'mail', `❓ New Helpdesk question from ${nationName(me.id)}: ${subj}. Answer it in the Helpdesk tab of the admin page.`);
   // free instant help: the best-matching FAQ answers are mailed back at once (only when the match is clear, and not for a reply in an ongoing conversation). The question stays open for the owner.
-  let faq = 0; try { const prevAuto = T.msgs.slice(-6).some(m => m.auto && t - m.t < 864e5), hits = !prevAuto && !/^re:/i.test(subj) ? hdFaqFind(subj + ' ' + body, 3).filter(x => x.sure || x.title >= 40) : [];
+  let faq = 0; try { const prevAuto = T.msgs.slice(-6).some(m => m.auto && t - m.t < 864e5), hits = S.config.faqAuto !== false && !prevAuto && !/^re:/i.test(subj) ? hdFaqFind(subj + ' ' + body, 3).filter(x => x.sure || x.title >= 40) : [];
     if (hits.length) { const cut = x => x.length > 900 ? x.slice(0, 880).replace(/\s+\S*$/, '') + '…' : x, rs = ('Re: ' + subj).slice(0, 80), at = t + 1;
       const fb = `Thanks for your question. A person from the game staff will read it and answer here. While you wait, ${hits.length > 1 ? 'these answers from the FAQ may already help' : 'this answer from the FAQ may already help'}:\n\n${hits.map(x => `❓ ${x.q}\n${cut(x.a)}`).join('\n\n')}\n\nThe full FAQ is at worldpowersgame.com/faq. If this answered your question, you do not need to do anything.`;
       T.msgs = [...T.msgs, { id: rid(), t: at, from: 'staff', by: '📖 FAQ helper (automatic)', auto: 1, subj: rs, body: fb }].slice(-100);
@@ -754,7 +755,7 @@ function commit(W) {
     delete S.docs['nations/' + f.id];
     const rec = { t: f.t, id: f.id, name: f.name, color: f.color, by: f.by, byName: f.byName, days: Math.round(f.days * 10) / 10, rank: f.peakRank, leader: BOTS.isBot(f.id) ? null : (S.users[f.id] || {}).name || null, ai: BOTS.isBot(f.id), deadHand: f.deadHand || null };
     S.fallen.unshift(rec); S.fallen = S.fallen.slice(0, 100);
-    try { if (!BOTS.isBot(f.id)) broadcast('cine', { k: 'capital', a: f.byName, b: f.name, t: Date.now() }); } catch (e) {}
+    try { if (S.config.cine !== false && !BOTS.isBot(f.id)) broadcast('cine', { k: 'capital', a: f.byName, b: f.name, t: Date.now() }); } catch (e) {}
     if (!BOTS.isBot(f.id)) { meta(f.id).fallen = rec; sendTo(f.id, 'fallen', rec); addNote(f.id, 'attack', `${f.name} has fallen. ${f.byName} captured your capital. You can found a new nation at any time.`); }
     sendNation(f.id);
     broadcast('announce', { text: `${f.name} has fallen to ${f.byName}.` }); broadcast('fallenlist', fallenPub());
@@ -778,9 +779,9 @@ function commit(W) {
   W.ntestFx = [];
   if ((W.armFx || []).length) { for (const fx of W.armFx) broadcast('armor', fx); W.armFx = null; }
   if ((W.strikeFx || []).length) { const now = Date.now(); for (const fx of W.strikeFx) { broadcast('strike', fx); S.strikes.unshift(fx); S.strikeLog.unshift({ t: now, by: fx.by, byName: fx.byName, to: fx.to, toName: fx.toName, kind: fx.kind, n: fx.n, hits: fx.hits, lost: fx.lost, place: fx.place, target: fx.target }); if (!fx.dirty && !fx.noburn) { const b = S.burn[fx.h]; S.burn[fx.h] = { t: now, n: Math.min(20, (b && now - b.t < BURN_MS ? b.n : 0) + 1) }; } } S.strikes = S.strikes.filter(x => now - x.t < 20 * 60e3).slice(0, 80); S.strikeLog = S.strikeLog.slice(0, 400); burnList(); }
-  try { for (const c of W.cine || []) broadcast('cine', { ...c, t: Date.now() }); W.cine = []; } catch (e) {}
+  try { if (S.config.cine !== false) for (const c of W.cine || []) broadcast('cine', { ...c, t: Date.now() }); W.cine = []; } catch (e) {}
   for (const fx of W.nukeFx || []) {
-    try { if (!fx.intercepted && !(S.nukes || []).some(x => !x.intercepted)) broadcast('cine', { k: 'nuke', a: fx.byName, b: fx.toName, x: fx.place, h: fx.h, wait: nukeFlightMs(fx), t: Date.now() }); } catch (e) {}
+    try { if (S.config.cine !== false && !fx.intercepted && !(S.nukes || []).some(x => !x.intercepted)) broadcast('cine', { k: 'nuke', a: fx.byName, b: fx.toName, x: fx.place, h: fx.h, wait: nukeFlightMs(fx), t: Date.now() }); } catch (e) {}
     const t = fx.intercepted ? `🛡 NUCLEAR MISSILE INTERCEPTED: ${fx.toName}'s Golden Dome destroyed the missile ${fx.byName} fired at ${fx.place}.` : `☢ NUCLEAR DETONATION: ${fx.byName} ${fx.retaliation ? 'retaliated against' : 'struck'} ${fx.toName} at ${fx.place}. Fallout is spreading.`;
     // the chat line lands after the missile's flight, which everyone is watching
     const fl = nukeFlightMs(fx); setTimeout(() => systemMessage(t), fl); broadcast('nuke', fx); S.nukes.unshift(fx); S.nukes = S.nukes.slice(0, 50); try { chaosNukeHit(fx); } catch (e) { logErr('chaosNukeHit: ' + e.message); }
@@ -2762,14 +2763,16 @@ function tlView(uid, last) { if (last) { if (!TL_LASTC) { try { TL_LASTC = JSON.
 // Other nations buy and sell with treasury money. Money goes to and comes from the exchange, not the founder, so shares cannot be used to hand money to a friend; the founder only earns a 1% listing fee on purchases.
 // Limits: one company per nation, no shares in your own company, at most 1% of your GDP in any one company and three companies at a time, 2% fee when selling.
 S.pc = S.pc && typeof S.pc === 'object' && S.pc.co ? S.pc : { co: {} };
-const PC = { foundGdp: .005, foundMin: 1e7, capGdp: .01, capMin: 1e6, maxHeld: 3, fee: .02, founder: .01, minBuy: 1e5, follow: .08, wreck: .5 };
+// Dec 5 audit: the price moves slowly (about a day to follow the nation) and stays between $25 and $300, a nation must be a week old with 10 provinces to list, shares cannot be sold within 12 hours of buying,
+// and a closed company cannot be replaced for 7 days. Together these stop a group from listing a tiny nation, feeding it land, and cashing in a price that ran away.
+const PC = { foundGdp: .005, foundMin: 1e7, capGdp: .01, capMin: 1e6, maxHeld: 3, fee: .02, founder: .01, minBuy: 1e5, follow: .02, wreck: .5, pMin: 25, pMax: 300, ageD: 7, minProv: 10, holdH: 12, relistD: 7 };
 const pcOn = () => S.config.pcOn !== false && !lateOff();
 const pcCap = n => Math.max(PC.capMin, Math.floor((n && n.gdp || 0) * PC.capGdp));
 const pcFoundCost = n => Math.max(PC.foundMin, Math.floor((n && n.gdp || 0) * PC.foundGdp));
-function pcPayOut(W, id, f, why) { const c = S.pc.co[id]; if (!c) return; for (const [u, n] of Object.entries(W.A)) { const h = n && n.pcs && n.pcs[id]; if (!h) continue; const pay = Math.floor(h.u * c.p * f); if (pay > 0) lateGive(W, n, pay, 'stocks'); n.pcs = { ...n.pcs }; delete n.pcs[id]; core.touch(W, u); if (S.users[u]) addNote(u, 'economy', `🏢 ${c.name} (${c.tick}) ${why}. Your shares were paid out at ${WP.moneyS(pay)}.`); } delete S.pc.co[id]; }
+function pcPayOut(W, id, f, why) { const c = S.pc.co[id]; if (!c) return; S.pc.gone = { ...(S.pc.gone || {}), [id]: Date.now() }; for (const [u, n] of Object.entries(W.A)) { const h = n && n.pcs && n.pcs[id]; if (!h) continue; const pay = Math.floor(h.u * c.p * f); if (pay > 0) lateGive(W, n, pay, 'stocks'); n.pcs = { ...n.pcs }; delete n.pcs[id]; core.touch(W, u); if (S.users[u]) addNote(u, 'economy', `🏢 ${c.name} (${c.tick}) ${why}. Your shares were paid out at ${WP.moneyS(pay)}.`); } delete S.pc.co[id]; }
 function pcLoop() { try { if (!pcOn() || SHUTTING || !Object.keys(S.pc.co).length) return; const W = mkWorld(), now = Date.now(); let ch = false;
     for (const [id, c] of Object.entries(S.pc.co)) { const n = W.A[id]; if (!n || n.cap == null) { pcPayOut(W, id, PC.wreck, 'was wound up because its nation fell'); ch = true; continue; }
-      const tgt = Math.max(1, 100 * core.score(W, id) / Math.max(1, c.base)); c.p = Math.max(1, Math.round((c.p + (tgt - c.p) * PC.follow) * 100) / 100); c.hist = [...(c.hist || []), [now, c.p]].slice(-144); ch = true; }
+      const tgt = Math.max(PC.pMin, Math.min(PC.pMax, 100 * core.score(W, id) / Math.max(1, c.base))); c.p = Math.max(PC.pMin, Math.min(PC.pMax, Math.round((c.p + (tgt - c.p) * PC.follow) * 100) / 100)); c.hist = [...(c.hist || []), [now, c.p]].slice(-144); ch = true; }
     if (ch) { commit(W); persist(); } } catch (e) { logErr('player companies: ' + (e.stack || e)); } }
 setInterval(pcLoop, 10 * 60e3);
 function pcView(uid) { const W = mkWorld(), n = W.A[uid], held = (n && n.pcs) || {};
@@ -2780,14 +2783,17 @@ function pcAct(uid, b) { if (!pcOn()) return { error: 'Player companies are clos
     if (name.length < 3 || name.length > 28) return { error: 'The company name must be 3 to 28 characters.' }; if (tick.length < 3 || tick.length > 4) return { error: 'The ticker must be 3 or 4 letters.' };
     if ((typeof SX_ALL !== 'undefined' && SX_ALL.includes(tick)) || Object.values(S.pc.co).some(c => c.tick === tick)) return { error: `The ticker ${tick} is already taken.` }; if (Object.values(S.pc.co).some(c => c.name.toLowerCase() === name.toLowerCase())) return { error: 'That company name is already taken.' };
     try { if (MOD.isProfane(name) || MOD.isProfane(tick)) return { error: 'Please choose a different name.' }; } catch (e) {}
+    if (Date.now() - (n.created || 0) < PC.ageD * 864e5) return { error: `A nation must be ${PC.ageD} days old to list a company.` }; if (core.hexesOf(W, uid).length < PC.minProv) return { error: `A nation needs at least ${PC.minProv} provinces to list a company.` };
+    { const g = (S.pc.gone || {})[uid] || 0; if (Date.now() - g < PC.relistD * 864e5) return { error: `Your last company was closed less than ${PC.relistD} days ago. You can list a new one in ${Math.ceil((g + PC.relistD * 864e5 - Date.now()) / 36e5)} hours.` }; }
     const cost = pcFoundCost(n); if ((n.cash || 0) < cost) return { error: `Listing a company costs ${M(cost)}.` }; latePay(W, n, cost, 'projects'); S.pc.co[uid] = { name, tick, t: Date.now(), base: Math.max(1, core.score(W, uid)), p: 100, hist: [[Date.now(), 100]] };
     systemMessage(`🏢 New listing: ${n.name} has floated ${name} (${tick}) on the stock exchange at $100 a share.`); msg = `🏢 ${name} (${tick}) is listed at $100 a share. Its price now follows how your nation does.`; }
   else if (op === 'buy') { const id = String(b.id || ''), c = S.pc.co[id]; if (!c || !W.A[id]) return { error: 'That company is no longer listed.' }; if (id === uid) return { error: 'You cannot buy shares in your own company.' };
     const amt = Math.floor(+b.amt || 0); if (!(amt >= PC.minBuy)) return { error: `The smallest purchase is ${M(PC.minBuy)}.` }; const pcs = n.pcs || {}, h = pcs[id]; if (!h && Object.keys(pcs).length >= PC.maxHeld) return { error: `You can hold shares in ${PC.maxHeld} player companies at a time. Sell one first.` };
     const cap = pcCap(n), had = h ? h.c : 0; if (had + amt > cap) return { error: had >= cap ? `You have reached your limit of ${M(cap)} in this company.` : `You can put ${M(cap - had)} more into this company (the limit is ${M(cap)}, 1% of your GDP).` }; if ((n.cash || 0) < amt) return { error: `You only have ${M(n.cash || 0)} in your treasury.` };
-    latePay(W, n, amt, 'stocks'); const u = amt / c.p; n.pcs = { ...pcs, [id]: { u: (h ? h.u : 0) + u, c: had + amt } }; const f = W.A[id], cut = Math.floor(amt * PC.founder); if (cut > 0) { lateGive(W, f, cut, 'stocks'); core.touch(W, id); }
+    latePay(W, n, amt, 'stocks'); const u = amt / c.p; n.pcs = { ...pcs, [id]: { u: (h ? h.u : 0) + u, c: had + amt, t: Date.now() } }; const f = W.A[id], cut = Math.floor(amt * PC.founder); if (cut > 0) { lateGive(W, f, cut, 'stocks'); core.touch(W, id); }
     msg = `🏢 Bought ${M(amt)} of ${c.name} (${c.tick}) at $${c.p.toFixed(2)} a share.`; }
   else if (op === 'sell') { const id = String(b.id || ''), c = S.pc.co[id], h = n.pcs && n.pcs[id]; if (!h) return { error: 'You hold no shares in that company.' }; if (!c) { n.pcs = { ...n.pcs }; delete n.pcs[id]; core.touch(W, uid); commit(W); persist(); return { error: 'That company is no longer listed.' }; }
+    if (h.t && Date.now() - h.t < PC.holdH * HOUR) return { error: `Shares must be held for ${PC.holdH} hours before they can be sold. You can sell in ${Math.ceil((h.t + PC.holdH * HOUR - Date.now()) / 60e3)} minutes.` };
     const out = Math.floor(h.u * c.p * (1 - PC.fee)); lateGive(W, n, out, 'stocks'); n.pcs = { ...n.pcs }; delete n.pcs[id]; msg = `🏢 Sold your ${c.name} shares for ${M(out)} (${out >= h.c ? 'a gain of ' + M(out - h.c) : 'a loss of ' + M(h.c - out)}).`; }
   else if (op === 'close') { const c = S.pc.co[uid]; if (!c) return { error: 'You have no company listed.' }; pcPayOut(W, uid, 1, 'was taken off the exchange by its founder'); msg = `🏢 ${c.name} was taken off the exchange. Every shareholder was paid out at today's price.`; }
   else return { error: 'Unknown action.' };
@@ -2803,12 +2809,13 @@ const pmCap = n => Math.max(PM.capMin, Math.floor((n && n.gdp || 0) * PM.capGdp)
 const pmTotal = m => Object.values(m.pool || {}).reduce((a, b) => a + b, 0);
 function pmPay(W, m, win) { const tot = pmTotal(m), onWin = win != null ? (m.pool[win] || 0) : 0, out = {}; if (!tot) return out;
   for (const [u, B] of Object.entries(m.bets || {})) { const n = W.A[u]; if (!n) continue; const mine = Object.values(B).reduce((a, b) => a + b, 0); let pay = 0, back = false;
-    if (win == null || !onWin) { pay = mine; back = true; } else if (B[win]) pay = Math.floor(tot * (1 - PM.cut) * B[win] / onWin);
+    if (win == null || !onWin || onWin >= tot) { pay = mine; back = true; } // nobody on the other side: nothing to win, so nobody loses the 5% either else if (B[win]) pay = Math.floor(tot * (1 - PM.cut) * B[win] / onWin);
     if (pay > 0) { lateGive(W, n, pay, 'other'); core.touch(W, u); } out[u] = { staked: mine, pay, back };
     if (S.users[u]) addNote(u, 'economy', back ? `🔮 Prediction market: "${m.q}" ended with no winner, so your ${WP.moneyS(mine)} was returned.` : pay > 0 ? `🔮 Prediction market: you called it! "${m.q}" paid you ${WP.moneyS(pay)} for your ${WP.moneyS(B[win])} stake.` : `🔮 Prediction market: "${m.q}" did not go your way. Your ${WP.moneyS(mine)} stake is gone.`); }
   return out; }
 function pmResolve(W, m, now) { let win = null, why = '';
   if (m.k === 'lead') { const top = Object.keys(W.A).filter(u => W.A[u] && W.A[u].cap != null && !(W.A[u].ai && W.A[u].ai.boss)).sort((a, b) => core.score(W, b) - core.score(W, a))[0]; win = top ? (m.opts.some(o => o.id === top) ? top : 'field') : null; why = top ? `${W.A[top].name} leads the world` : 'nobody leads'; }
+  else if (m.k === 'war' && m.peace) { win = null; why = 'the two sides made peace before the time was up, so the question is void'; } // Dec 5 audit: a treaty (which can hand over land) never decides a bet
   else if (m.k === 'war') { const own = h => W.OWN[h] && W.OWN[h].u, ga = (m.hb || []).filter(h => own(h) === m.a).length, gb = (m.ha || []).filter(h => own(h) === m.b).length; win = ga > gb ? m.a : gb > ga ? m.b : null; why = win ? `${(W.A[win] || {}).name || 'The winner'} took ${Math.max(ga, gb)} province${Math.max(ga, gb) > 1 ? 's' : ''} against ${Math.min(ga, gb)}` : `it ended level (${ga} each)`; }
   const paid = pmPay(W, m, win), tot = pmTotal(m), wn = win == null ? null : (m.opts.find(o => o.id === win) || {}).n || null;
   S.pm.hist.unshift({ id: m.id, k: m.k, ab: m.k === 'war' ? m.a + '|' + m.b : undefined, q: m.q, win: wn, why, total: tot, t: now, paid }); S.pm.hist = S.pm.hist.slice(0, 20);
@@ -2816,24 +2823,26 @@ function pmResolve(W, m, now) { let win = null, why = '';
 function pmVoid(refund, why) { try { if (!S.pm || !S.pm.m.length) return; for (const m of S.pm.m) if (refund) for (const [u, B] of Object.entries(m.bets || {})) { const d = S.docs['nations/' + u], amt = Object.values(B).reduce((a, b) => a + b, 0); if (d && amt > 0) { applyGrant(d, { cash: amt, log: `🔮 The prediction market closed because ${why}. Your ${WP.moneyS(amt)} stake is back in your treasury.` }); } } S.pm.m = []; } catch (e) { logErr('pmVoid: ' + (e.stack || e)); } }
 function pmLoop() { try { if (!pmOn() || SHUTTING) return; if (finaleLock()) return; const now = Date.now(), W = mkWorld(); let ch = false;
     const live = u => W.A[u] && !W.A[u].ai && S.users[u] && W.A[u].cap != null;
-    for (const m of S.pm.m.slice()) { const peace = m.k === 'war' && (!live(m.a) || !live(m.b) || !core.atWar(W, m.a, m.b)); if (now >= m.end || peace) { pmResolve(W, m, now); S.pm.m = S.pm.m.filter(x => x !== m); ch = true; } }
+    for (const m of S.pm.m.slice()) { const peace = m.k === 'war' && (!live(m.a) || !live(m.b) || !core.atWar(W, m.a, m.b)); if (now >= m.end || peace) { if (peace && now < m.end) m.peace = 1; pmResolve(W, m, now); S.pm.m = S.pm.m.filter(x => x !== m); ch = true; } }
     const seEnd = S.fresh && S.seasons && S.seasons.cur && S.seasons.cur.end, room = !seEnd || seEnd - now > (PM.runH + 1) * HOUR; // never open a question that would outlive the season world
     if (room) { const mk = (o) => { S.pm.n = (S.pm.n || 0) + 1; const m = { id: 'pm' + S.pm.n, t: now, close: now + PM.betH * HOUR, end: now + PM.runH * HOUR, pool: {}, bets: {}, ...o }; S.pm.m.push(m); ch = true; return m; };
       if (!S.pm.m.some(m => m.k === 'lead')) { const top = Object.keys(W.A).filter(u => W.A[u] && W.A[u].cap != null && !(W.A[u].ai && W.A[u].ai.boss)).sort((a, b) => core.score(W, b) - core.score(W, a)).slice(0, 5); if (top.length >= 3) mk({ k: 'lead', q: 'Who will lead the world by score in 24 hours?', opts: [...top.map(u => ({ id: u, n: W.A[u].name })), { id: 'field', n: 'Someone else' }] }); }
       const wars = []; for (const a of Object.keys(W.A)) if (live(a)) for (const b of core.wars(W, a)) if (a < b && live(b)) wars.push([a, b]);
       wars.sort((x, y) => (core.score(W, y[0]) + core.score(W, y[1])) - (core.score(W, x[0]) + core.score(W, x[1])));
-      for (const [a, b] of wars) { if (S.pm.m.filter(m => m.k === 'war').length >= PM.maxWar) break; if (S.pm.m.some(m => m.k === 'war' && m.a === a && m.b === b)) continue; if (S.pm.hist.some(h => h.k === 'war' && h.ab === a + '|' + b && now - h.t < 2 * HOUR)) continue;
+      for (const [a, b] of wars) { if (S.pm.m.filter(m => m.k === 'war').length >= PM.maxWar) break; if (S.pm.m.some(m => m.k === 'war' && ((m.a === a && m.b === b) || (m.a === b && m.b === a)))) continue; if (S.pm.hist.some(h => h.k === 'war' && h.ab === a + '|' + b && now - h.t < 2 * HOUR)) continue;
         mk({ k: 'war', a, b, q: `${W.A[a].name} against ${W.A[b].name}: who takes more of the other's land in 24 hours?`, opts: [{ id: a, n: W.A[a].name }, { id: b, n: W.A[b].name }], ha: core.hexesOf(W, a).map(Number), hb: core.hexesOf(W, b).map(Number) }); } }
     if (ch) { commit(W); persist(); } } catch (e) { logErr('prediction market: ' + (e.stack || e)); } }
 setInterval(pmLoop, 60e3); setTimeout(pmLoop, 20e3);
-function pmView(uid) { const n = S.docs['nations/' + uid], now = Date.now();
+function pmView(uid) { const n = S.docs['nations/' + uid], now = Date.now(), W0 = mkWorld();
   return { on: pmOn(), cut: PM.cut, cap: n ? pmCap(n) : 0, min: PM.minBet, cash: n ? Math.floor(n.cash || 0) : 0,
-    markets: S.pm.m.map(m => { const tot = pmTotal(m), mine = (m.bets || {})[uid] || {}; return { id: m.id, k: m.k, q: m.q, close: m.close, end: m.end, total: tot, party: m.k === 'war' && (m.a === uid || m.b === uid), staked: Object.values(mine).reduce((a, b) => a + b, 0),
+    markets: S.pm.m.map(m => { const tot = pmTotal(m), mine = (m.bets || {})[uid] || {}; return { id: m.id, k: m.k, q: m.q, close: m.close, end: m.end, total: tot, party: m.k === 'war' && (m.a === uid || m.b === uid || [m.a, m.b].some(x => W0.A[x] && W0.A[uid] && (core.pact(W0, uid, x, 'ally') || core.sameBloc(W0, uid, x)))), staked: Object.values(mine).reduce((a, b) => a + b, 0),
       opts: m.opts.map(o => { const p = m.pool[o.id] || 0; return { id: o.id, n: o.n, pool: p, pct: tot ? Math.round(p / tot * 100) : 0, x: p > 0 ? Math.round(tot * (1 - PM.cut) / p * 100) / 100 : null, mine: mine[o.id] || 0 }; }) }; }),
     hist: S.pm.hist.slice(0, 8).map(h => ({ q: h.q, win: h.win, why: h.why, total: h.total, t: h.t, mine: (h.paid || {})[uid] || null })) }; }
 function pmBet(uid, b) { if (!pmOn()) return { error: 'The prediction market is closed right now.' }; const now = Date.now(), m = S.pm.m.find(x => x.id === String(b.id || '')); if (!m) return { error: 'That question has already been settled.' };
   if (now >= m.close) return { error: 'Betting on this question has closed. It settles soon.' }; const o = m.opts.find(x => x.id === String(b.opt || '')); if (!o) return { error: 'Pick one of the answers.' };
   if (m.k === 'war' && (m.a === uid || m.b === uid)) return { error: 'You cannot bet on your own war.' };
+  // Dec 5 audit: allies and alliance members of either side are also shut out, so nobody can profit from a result their own side can arrange
+  if (m.k === 'war') { const Wc = mkWorld(); for (const side of [m.a, m.b]) if (Wc.A[side] && Wc.A[uid] && (core.pact(Wc, uid, side, 'ally') || core.sameBloc(Wc, uid, side))) return { error: `You are allied with ${Wc.A[side].name}, so you cannot bet on this war.` }; }
   const W = mkWorld(), n = W.A[uid]; if (!n) return { error: 'Found a nation first.' }; const amt = Math.floor(+b.amt || 0), M = WP.moneyS; if (!(amt >= PM.minBet)) return { error: `The smallest stake is ${M(PM.minBet)}.` };
   const mine = m.bets[uid] || {}, had = Object.values(mine).reduce((a, x) => a + x, 0), cap = pmCap(n); if (had + amt > cap) return { error: had >= cap ? `You have reached your limit of ${M(cap)} on this question.` : `You can stake ${M(cap - had)} more on this question (the limit is ${M(cap)}, 2% of your GDP).` };
   if ((n.cash || 0) < amt) return { error: `You only have ${M(n.cash || 0)} in your treasury.` };
@@ -3503,7 +3512,7 @@ async function adminRoute(p, req, res, me) {
     req._body = b0;
     const view = (act === 'testlab' || act === 'market') ? req.method === 'GET' : act === 'econ' ? req.method === 'POST' && String((b0 || {}).op || 'view') === 'view' : false; // read-only tabs the owner opened to co-admins
     if (view) { res._co = 1; break coadm; } // falls through to the owner's read-only view, unchanged
-    { const CO_NO = new Set(['timeline', 'player', 'players', 'supporters', 'helpdesk', 'mail', 'coadmins', 'backup', 'export', 'download', 'viewas', 'restore', 'snapshot']), list = req.method === 'POST' && ['finance', 'season'].includes(act) && String((b0 || {}).op || '') === 'list';
+    { const CO_NO = new Set(['timeline', 'player', 'players', 'supporters', 'helpdesk', 'mail', 'coadmins', 'backup', 'export', 'download', 'viewas', 'restore', 'snapshot', 'features']), list = req.method === 'POST' && ['finance', 'season'].includes(act) && String((b0 || {}).op || '') === 'list';
       if ((req.method === 'GET' || list) && !CO_NO.has(act) && !(COADMIN_OK.has(act) && act !== 'overview')) { res._co = act === 'overview' ? 'overview' : 1; break coadm; } } // every other tab: look, never change
     if (['testlab', 'market', 'econ'].includes(act)) { coLog(me, p, b0, false, 'Blocked: view only'); return send(res, 403, { error: 'Co-admins can look at this tab but not change it.' }); }
     if (!COADMIN_OK.has(act)) { if (req.method !== 'GET') coLog(me, p, b0, false, 'Blocked: owner only'); return send(res, 403, { error: 'Only the owner can do that.' }); }
@@ -3589,6 +3598,28 @@ async function adminRoute(p, req, res, me) {
     return send(res, 200, { items: out, emails: Object.values(S.users).map(u => String(u.email || '').toLowerCase()).filter(e => e.includes('@')), t: now });
   }
   if (p === '/api/admin/scorehr' && req.method === 'GET') return send(res, 200, { hist: S.scoreHr || {} });
+  if (p === '/api/admin/features') { // owner only (in CO_NO): switches and oversight for the features added in December
+    const FLAGS = { gdpPrices: 'Prices that keep up with the economy', pmOn: 'Prediction market', pcOn: 'Player companies', terms: 'Peace with terms', lentCap: 'Allied-defense cap', fog: 'Fog of war', cine: 'Cinematic moments', faqAuto: 'Helpdesk FAQ answers' };
+    const view = () => { const W = mkWorld(), nm = u => (W.A[u] || {}).name || (S.users[u] ? 'New leader' : 'Gone'), now = Date.now();
+      return { flags: Object.entries(FLAGS).map(([k, t]) => ({ k, t, on: k === 'gdpPrices' ? S.config[k] === true : S.config[k] !== false })),
+        pm: S.pm.m.map(m => ({ id: m.id, q: m.q, k: m.k, close: m.close, end: m.end, total: pmTotal(m), stakes: Object.entries(m.bets || {}).flatMap(([u, B]) => Object.entries(B).map(([o, a]) => ({ who: nm(u), on: (m.opts.find(x => x.id === o) || {}).n || o, amt: a }))).sort((a, b) => b.amt - a.amt) })),
+        pmHist: S.pm.hist.slice(0, 12).map(h => ({ q: h.q, win: h.win, why: h.why, total: h.total, t: h.t, paid: Object.entries(h.paid || {}).map(([u, x]) => ({ who: nm(u), staked: x.staked, pay: x.pay, back: !!x.back })) })),
+        pc: Object.entries(S.pc.co).map(([id, c]) => { const hold = Object.entries(W.A).filter(([, n]) => n && n.pcs && n.pcs[id]).map(([u, n]) => ({ who: n.name, cost: n.pcs[id].c, val: Math.floor(n.pcs[id].u * c.p) })); return { id, name: c.name, tick: c.tick, nation: nm(id), p: c.p, t: c.t, holders: hold.sort((a, b) => b.val - a.val), invested: hold.reduce((a, x) => a + x.cost, 0), worth: hold.reduce((a, x) => a + x.val, 0) }; }),
+        treaties: Object.entries(W.A).flatMap(([u, n]) => (n && n.repar || []).map(r => ({ from: u, fromName: n.name, to: r.to, toName: nm(r.to), amt: r.amt, left: r.left, next: r.next }))),
+        demil: Object.entries(W.A).filter(([, n]) => n && n.demil > now).map(([u, n]) => ({ id: u, name: n.name, until: n.demil })),
+        offers: Object.entries(W.A).flatMap(([u, n]) => Object.entries(n && n.pterms || {}).map(([v, T]) => ({ from: n.name, to: nm(v), txt: core.termsTxt(T) }))),
+        tl: { frames: TL.frames.length, start: TL.start, world: TL.id }, faq: hdFaqLoad().list.length }; };
+    if (req.method === 'GET') return send(res, 200, view());
+    const b = await readBody(req, 4096), op = String(b.op || ''); let msg = 'Done.';
+    if (op === 'flag') { const k = String(b.k || ''); if (!Object.prototype.hasOwnProperty.call(FLAGS, k)) return send(res, 400, { error: 'Unknown switch.' }); S.config = { ...S.config, [k]: !!b.on }; publicCache = null; audit(me.name, `${FLAGS[k]} switched ${b.on ? 'on' : 'off'}`); msg = `${FLAGS[k]} is now ${b.on ? 'on' : 'off'}.`; SW = null; publicCache = null; try { broadcast('config', effCfg()); } catch (e) {} }
+    else if (op === 'pmvoid') { const m = S.pm.m.find(x => x.id === String(b.id || '')); if (!m) return send(res, 404, { error: 'That question is already settled.' }); const W = mkWorld(), tot = pmTotal(m); pmPay(W, m, null); S.pm.m = S.pm.m.filter(x => x !== m); S.pm.hist.unshift({ id: m.id, k: m.k, q: m.q, win: null, why: 'cancelled by the game staff', total: tot, t: Date.now(), paid: {} }); commit(W); audit(me.name, 'Prediction question cancelled, stakes returned', m.q, WP.moneyS(tot)); msg = 'Question cancelled. Every stake was returned.'; }
+    else if (op === 'pcclose') { const id = String(b.id || ''), c = S.pc.co[id]; if (!c) return send(res, 404, { error: 'That company is no longer listed.' }); const W = mkWorld(); pcPayOut(W, id, 1, 'was taken off the exchange by the game staff'); commit(W); audit(me.name, 'Player company delisted, shareholders paid out', `${c.name} (${c.tick})`); msg = 'Company delisted. Every shareholder was paid out at the current price.'; }
+    else if (op === 'repcancel') { const d = S.docs['nations/' + String(b.from || '')]; if (!d || !Array.isArray(d.repar)) return send(res, 404, { error: 'No such payment plan.' }); const n0 = d.repar.length; d.repar = d.repar.filter(r => r.to !== String(b.to || '')); if (!d.repar.length) delete d.repar; if (n0 === (d.repar || []).length) return send(res, 404, { error: 'No such payment plan.' }); audit(me.name, 'Peace treaty payments cancelled', `${d.name} → ${nationName(String(b.to || ''))}`); publicCache = null; msg = 'The remaining treaty payments were cancelled.'; }
+    else if (op === 'demilclear') { const d = S.docs['nations/' + String(b.id || '')]; if (!d || !(d.demil > Date.now())) return send(res, 404, { error: 'That nation is not standing down.' }); delete d.demil; audit(me.name, 'Stand-down promise lifted', d.name); publicCache = null; msg = `${d.name} may declare war again.`; }
+    else if (op === 'tlreset') { TL = { v: 1, id: tlKey(), start: Date.now(), names: {}, frames: [] }; TL_CUR = {}; tlSnap(true); audit(me.name, 'World film restarted'); msg = 'The world film was restarted from now.'; }
+    else return send(res, 400, { error: 'Unknown action.' });
+    persist(); return send(res, 200, { ok: true, msg, ...view() });
+  }
   if (p === '/api/admin/helpdesk') { // owner only (not in COADMIN_OK); nothing here is audit-logged, so it never shows on /fair
     if (req.method === 'GET') return send(res, 200, { list: hdView() });
     const b = await readBody(req, 12 * 1024), id = String(b.id || ''), T = S.helpdesk[id];
@@ -4402,6 +4433,9 @@ async function handle(req, res) {
     }
 
     // ---- mail ----
+    if (p === '/api/trap' && req.method === 'POST') { // fair play: the page reports a click that no person could have made. Flag only: it shows on Cheat watch and feeds nothing automatic.
+      if (limited('trap:' + me.id, 3, 10 * 60e3)) return send(res, 200, { ok: true }); const b = await readBody(req, 512), k = String(b.k || ''), act = String(b.act || '').replace(/[^a-zA-Z0-9_]/g, '').slice(0, 24);
+      if (k === 'synthetic') flag(me.id, `A button was pressed by a script, not by a tap or click (action: ${act || 'unknown'})`); else if (k === 'hidden') flag(me.id, 'Pressed an invisible button that only a script can reach'); return send(res, 200, { ok: true }); }
     if (p === '/api/faqfind' && req.method === 'GET') { if (limited('faqf:' + me.id, 30, 60e3)) return send(res, 429, { error: 'Slow down.' }); const q = String((new URL(req.url, 'http://x')).searchParams.get('q') || '').slice(0, 400); return send(res, 200, { hits: hdFaqFind(q, 3).filter(x => x.sure || x.title >= 40).map(x => ({ q: x.q, a: x.a.length > 420 ? x.a.slice(0, 400).replace(/\s+\S*$/, '') + '…' : x.a })) }); }
     if (p === '/api/mail' && req.method === 'GET') return send(res, 200, { mail: (S.mail[me.id] || []).map(m => ({ ...m, fromName: nationName(m.from), toName: nationName(m.to), fromLeader: m.from === HD ? 'Game staff' : m.from === me.id ? me.name : nationName(m.from), toLeader: m.to === HD ? 'Game staff' : m.to === me.id ? me.name : nationName(m.to) })) });
     if (p === '/api/mail/send' && req.method === 'POST') {
