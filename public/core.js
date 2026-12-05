@@ -1335,7 +1335,9 @@ function Core(PD, CARDS) {
   const mkRoomSell = (W, r) => Math.max(0, Math.floor(mkRef(W, r) * MKT.cap - mkStock(W, r)));
   const mkSup = W => (W.MK && W.MK.sup != null ? W.MK.sup : MKT.sup);
   function mkLimit(W, u, r) { const n = W.A[u], need = Math.max(0, (consumption(n)[r] || 0) - (production(W, u)[r] || 0)); const lo = Math.min(1.1, mkSup(W) + MKT.limPad), full = mkOn(W) ? clamp((mkStock(W, r) / Math.max(1, mkRef(W, r)) - .5) / .5, 0, 1) : 1; // a well-stocked market is not rationed: the limit tightens only as the stock falls below its normal level
-    return Math.round((MKT.limMin[r] + hexesOf(W, u).length * MKT.perHex[r] + need * 144 * (lo + (1.1 - lo) * full)) * (1 + UPG.lvl.list.store.imp * lvlL(n, 'store') + UPG.infra.list.ports.imp * infraF(n, 'ports'))); }
+    return Math.round((MKT.limMin[r] + hexesOf(W, u).length * MKT.perHex[r] + need * 144 * (lo + (1.1 - lo) * full)) * (1 + UPG.lvl.list.store.imp * lvlL(n, 'store') + UPG.infra.list.ports.imp * infraF(n, 'ports')) * (1 + mkOver(W, r))); }
+  // Dec 4: a market holding more than its normal level lets everyone import more: up to double the limit when the stock is 50% or more above normal. The extra shrinks back as the surplus is bought up.
+  const mkOver = (W, r) => mkOn(W) ? clamp((mkStock(W, r) / Math.max(1, mkRef(W, r)) - 1) / .5, 0, 1) : 0;
   function mkUsed(W, n, r) { const since = W.now - 24 * HOUR; let v = 0; for (const t of n.mbuy || []) if (t.t > since && t.r === r) v += t.q; return v; }
   const mkLeft = (W, u, r) => Math.max(0, mkLimit(W, u, r) - mkUsed(W, W.A[u], r));
   function mkNoteBuy(W, n, r, q) { const since = W.now - 24 * HOUR, L = (n.mbuy || []).filter(t => t.t > since), top = L.find(t => t.r === r && W.now - t.t < HOUR); if (top) top.q += q; else L.unshift({ t: W.now, r, q }); n.mbuy = L.slice(0, 130); }
