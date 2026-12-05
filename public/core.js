@@ -1137,7 +1137,7 @@ function Core(PD, CARDS) {
     for (const o of [NUKE, WARHEAD, DOME]) for (const k of ['steel', 'oil', 'goods']) mul(o, k, .2); for (const k of ['steel', 'goods', 'oil']) mul(DOME.lv, k, .2);
     for (const o of Object.values(HEAVY)) mul(o, 'cash', .3); for (const o of Object.values(PUNITS)) { mul(o, 'cost', .05); mul(o, 'up', .05); mul(o, 'steel', .25); mul(o, 'oil', .25); }
     for (const o of Object.values(GRAND)) { mul(o, 'cost', .02); } for (const o of Object.values(UWONDERS)) mul(o, 'cost', .02); for (const o of SPACE.stages) { mul(o, 'floor', .03); mul(o, 'h', .5, 2); } GRANDC.failCdH = 6; }
-  function world(A, cfg, now, ev, council, blocs, crisis, ext) { now = now || Date.now(); NOADM = !!(cfg && cfg.noAdmin); seasonNukes(NOADM); seasonScale(NOADM); const W = { A, cfg: { ...DEFCFG, ...(cfg || {}) }, now, ev: ev || null, council: council || null, B: blocs || {}, CR: crisis || null, G: (ext && ext.games) || null, DIS: (ext && ext.dis) || [], CAMPS: (ext && ext.camps) || [], MK: (ext && ext.mkt) || null, changed: new Set(), news: [], notes: [], fallen: [] }; BL = W.B; W.m = chaosMods(mods(ev, council, now), cfg); if (W.CR && W.CR.key && now < W.CR.end && CRISES[W.CR.key] && CRISES[W.CR.key].during) for (const [k, v] of Object.entries(CRISES[W.CR.key].during)) W.m[k] *= v; W.OWN = computeOwn(A); return W; }
+  function world(A, cfg, now, ev, council, blocs, crisis, ext) { now = now || Date.now(); NOADM = !!(cfg && cfg.noAdmin); seasonNukes(NOADM); seasonScale(NOADM); const W = { A, cfg: { ...DEFCFG, ...(cfg || {}) }, now, ev: ev || null, council: council || null, B: blocs || {}, CR: crisis || null, G: (ext && ext.games) || null, DIS: (ext && ext.dis) || [], CAMPS: (ext && ext.camps) || [], MK: (ext && ext.mkt) || null, REAL: (ext && ext.real) || null, changed: new Set(), news: [], notes: [], fallen: [] }; BL = W.B; W.m = chaosMods(mods(ev, council, now), cfg); if (W.CR && W.CR.key && now < W.CR.end && CRISES[W.CR.key] && CRISES[W.CR.key].during) for (const [k, v] of Object.entries(CRISES[W.CR.key].during)) W.m[k] *= v; W.OWN = computeOwn(A); return W; }
   const owner = (W, h) => W.OWN[h] && W.OWN[h].u;
   // a read-only pass (drawing a page) can freeze the world so province lists are worked out once per nation instead of on every call
   let HXC = null; const freeze = W => { HXC = { W, m: new Map() }; }, thaw = () => { HXC = null; };
@@ -1217,7 +1217,7 @@ function Core(PD, CARDS) {
   const pxGdp = n => n && n.px && n.px.gdp != null ? Math.min(n.px.gdp, n.gdp || 0) : (n && n.gdp) || 0;
   // ---------- PRICES THAT KEEP UP WITH THE ECONOMY (Dec 5): a few prices were fixed amounts that the biggest nations now earn in a second. With the switch on (cfg.gdpPrices), each of these costs
   // the listed price or a small share of the buyer's GDP, whichever is higher. Small nations pay what they always did; AI nations always pay the listed price. LISTED keeps the original amounts.
-  const GDPPX = { drones: .0015, cyber: .004, ballistic: .0075, hypersonic: .02, emp: .075, dome: .20, domeLv: [0, .02, .04, .06, .09], nuke: .04, outEst: .004, outConv: .0015, office: .0075, covert: .0004, tank: .000004, missile: .000015, attack: .004 };
+  const GDPPX = { drones: .001125, cyber: .003, ballistic: .005625, hypersonic: .015, emp: .05625, dome: .20, domeLv: [0, .02, .04, .06, .09], nuke: .04, outEst: .004, outConv: .0015, office: .0075, covert: .0004, tank: .000004, missile: .00001125, attack: .003 }; // Dec 5: attack prices (drones, cyber, ballistic, hypersonic, EMP, missiles, ground assaults) cut another 25%
   const LISTED = {}; // filled in once, when the game core is ready (see just above its return), before any screen can change a displayed price
   const gdpPxOn = W => !!(W && W.cfg && W.cfg.gdpPrices === true && !W.cfg.chaos);
   const gp = (W, n, listed, pct) => { if (!gdpPxOn(W) || !n || n.ai || !(pct > 0)) return listed; const v = pxGdp(n) * pct, r = v >= 1e9 ? 1e8 : v >= 1e7 ? 1e6 : v >= 1e5 ? 1e4 : 1; return Math.max(listed, Math.round(v / r) * r); };
@@ -1362,7 +1362,7 @@ function Core(PD, CARDS) {
   function rating(W, n) { if (defaultedRecently(W, n)) return 'D'; const r = debtRatio(n), L = ['AAA', 'AA', 'A', 'BBB', 'BB', 'B', 'CCC'], i = r < .3 ? 0 : r < .6 ? 1 : r < .9 ? 2 : r < 1.2 ? 3 : r < 1.5 ? 4 : r < 2 ? 5 : 6; return L[Math.min(6, i + ((n.credHit || 0) > (W ? W.now : Date.now()) ? 1 : 0))]; } // a leak to their bankers knocks the rating down a step for a while
   function interestRate(W, n) { return 3 + CREDIT.prem[rating(W, n)] + W.m.rate; }
   // combined effect of a nation's laws and wonders: multipliers (gdp, tax, research, xp, def, spend, oil) and additions (ap, st, unemp, health, edu, spread, tcap)
-  const fxOf = n => { const o = []; for (const l of n.laws || []) if (LAWS[l]) o.push(LAWS[l]); for (const k of Object.keys(n.wonders || {})) if (WONDERS[k]) o.push(WONDERS[k].fx); const now = Date.now(); { const bs = (n.boosts || []).filter(b => b.until > now); if (bs.length) o.push(boostSum(bs)); } const bl = n.bloc && BL[n.bloc]; if (bl) for (const k of Object.keys(bl.done || {})) if (BPROJ[k]) o.push(BPROJ[k].fx); for (const k of Object.keys(n.uwon || {})) if (UWONDERS[k]) o.push(UWONDERS[k].fx); for (const k of Object.keys(n.gpdone || {})) if (GRAND[k]) o.push(GRAND[k].fx); if (n.space > 0) o.push({ tax: 1 + SPACE.tax * Math.min(n.space, SPACE.stages.length) }); return o; };
+  const fxOf = n => { const o = []; for (const l of n.laws || []) if (LAWS[l]) o.push(LAWS[l]); for (const k of Object.keys(n.wonders || {})) if (WONDERS[k]) o.push(WONDERS[k].fx); const now = Date.now(); { const bs = (n.boosts || []).filter(b => b.until > now); if (bs.length) o.push(boostSum(bs)); } const bl = n.bloc && BL[n.bloc]; if (bl) for (const k of Object.keys(bl.done || {})) if (BPROJ[k]) o.push(BPROJ[k].fx); for (const k of Object.keys(n.uwon || {})) if (UWONDERS[k]) o.push(UWONDERS[k].fx); for (const k of Object.keys(n.gpdone || {})) if (GRAND[k]) o.push(GRAND[k].fx); if (n.space > 0) o.push({ tax: 1 + SPACE.tax * Math.min(n.space, SPACE.stages.length) }); if (n.accord) o.push({ ap: 2 }); return o; };
   const fxMul = (n, k) => { let v = 1; for (const f of fxOf(n)) if (f[k] != null) v *= f[k]; return v; };
   const fxAdd = (n, k) => { let v = 0; for (const f of fxOf(n)) if (f[k] != null) v += f[k]; return v; };
   const tcap = n => 5 + fxAdd(n, 'tcap');
@@ -1375,7 +1375,7 @@ function Core(PD, CARDS) {
     const n = W.A[u], b = budget(n);
     const pc = 187.5 * (1 + soft(n.tech, 10) * .04) * (1 + soft(n.infra, 10) * .05) * (.7 + (n.edu == null ? 50 : n.edu) / 100 * .6) * (.85 + (n.health == null ? 50 : n.health) / 100 * .3)
       * (1 + tradeVal(W, u) * .03) * (1 + soft(devTotal(W, u), 20) * DEV.gdp) * fxMul(n, 'gdp') * (1 - (n.unemp == null ? 6 : n.unemp) / 100) * (.8 + n.stability / 500) * (1 - Math.max(0, (n.infl || 0) - 5) / 100)
-      * (sanctioned(n) ? .85 : 1) * (rogue(W, n) ? .85 : 1) * (radOn(W, n) ? .94 : 1) * nukeF(W, n, .6, .85, .95) * Math.pow(.96, wars(W, u).filter(v => !(W.A[v] && W.A[v].ai && W.A[v].ai.boss)).length) * CREDIT.gdp[rating(W, n)] * (.92 + (n.iq == null ? 50 : n.iq) / 100 * .16) * taxDrag(n) * (1 + TALL.gdp * tallLvl(W, u)) * (1 + specSum(W, u).gdp) * W.m.gdp;
+      * (sanctioned(n) ? .85 : 1) * (rogue(W, n) ? .85 : 1) * (radOn(W, n) ? .94 : 1) * nukeF(W, n, .6, .85, .95) * Math.pow(.96, wars(W, u).filter(v => !(W.A[v] && W.A[v].ai && W.A[v].ai.boss)).length) * CREDIT.gdp[rating(W, n)] * (.92 + (n.iq == null ? 50 : n.iq) / 100 * .16) * taxDrag(n) * (1 + TALL.gdp * tallLvl(W, u)) * (1 + specSum(W, u).gdp) * realGdpF(W, u) * W.m.gdp;
     return n.pop * pc;
   }
   // development aid: nations far behind the world leader earn up to +50% tax revenue, shrinking as they catch up
@@ -1433,9 +1433,10 @@ function Core(PD, CARDS) {
     if (pr.r) q.food += 5; if (pr.m) q.steel += 4; if (pr.co) q.goods += 3;
     if ((W.DIS || []).some(x => x.h == h && x.until > W.now)) dk *= .3; // a disaster zone produces little until it recovers
     { const sl = specOn(W) ? specLvl(n, h) : 0; if (sl) { const K = specOf(h); if (K.res) q[K.res] = q[K.res] * (1 + SPEC_RES * sl) + 2 * sl; } }
+    if (realF(W, 'realRes')) { const ds = depAt(h); if (ds) for (const D of ds) q[D.res] += D.q; } climProv(W, h, q); // real deposits and the climate (Dec 5)
     for (const k in q) q[k] *= dk; return q; }
   function prodMul(W, u) { const n = W.A[u], m = (1 + rankOf(n.xp) * .1) * (1 + soft(n.infra, 10) * .05) * W.cfg.income * adminF(W, u) * (1 + TALL.prod * tallLvl(W, u)) * (1 + UPG.infra.list.grid.f * infraF(n, 'grid')), pf = fxMul(n, 'prod');
-    return k => m * pf * (k === 'food' ? W.m.food * (radOn(W, n) && n.rad.acc ? NUKEACC.crops : 1) : k === 'oil' ? W.m.oil : 1); }
+    return k => m * pf * realPF(W, u, k) * (k === 'food' ? W.m.food * (radOn(W, n) && n.rad.acc ? NUKEACC.crops : 1) : k === 'oil' ? W.m.oil : 1); }
   function production(W, u) {
     const n = W.A[u]; const p = { food: 0, oil: 0, steel: 0, goods: 0, mun: 0 };
     for (const h of hexesOf(W, u)) { const q = hexRaw(W, n, h); for (const k in q) p[k] += q[k]; }
@@ -1510,7 +1511,7 @@ function Core(PD, CARDS) {
   // price multiplier at the very end of an order of q units, relative to the price before it (for "sensible max" buttons)
   function orderEdge(W, u, r, q) { if (mkOn(W)) { const s = mkStock(W, r); return mkMul(W, r, s - (q > 0 ? Math.min(q, s) : q)) / mkMul(W, r, s); }
     const { other, mine } = mktNets(W, r, u), cap = mktK(W) * .75; return mktMult(W, other + clamp(mine + q, -cap, cap)) / mktMult(W, other + mine); }
-  function spreads(W, u) { const n = W.A[u]; const sp = sanctioned(n) ? .3 : 0, tb = Math.min(tcap(n), traders(W, u).length) * .03 * (sanctioned(n) ? 0 : 1) * W.m.tradeMul; const inf = Math.max(0, (n.infl || 0) - 3) / 200; const lx = fxAdd(n, 'spread'); return { buy: Math.max(1.02 + sp + inf, 1.08 + sp - tb - W.m.spread + inf - lx), sell: Math.min(.98 - sp, .92 - sp + tb + W.m.spread + lx) }; } // trade bonuses narrow the fee but can never cross it: buying and selling straight back always loses at least 4%
+  function spreads(W, u) { const n = W.A[u]; const sp = sanctioned(n) ? .3 : 0, tb = Math.min(tcap(n), traders(W, u).length) * .03 * (sanctioned(n) ? 0 : 1) * W.m.tradeMul; const inf = Math.max(0, (n.infl || 0) - 3) / 200; const lx = fxAdd(n, 'spread'), cf = curF(W, n); return { buy: Math.max(1.02 + sp + inf, 1.08 + sp - tb - W.m.spread + inf - lx) * cf, sell: Math.min(.98 - sp, .92 - sp + tb + W.m.spread + lx) * cf }; } // trade bonuses narrow the fee but can never cross it: buying and selling straight back always loses at least 4%
   const maxBorrow = (n, W0) => { const W_ = W0 || { now: Date.now() }; return Math.max(0, (n.gdp || 0) * CREDIT.cap[rating(W_, n)] - (n.debt || 0)); };
 
   // ---------- costs ----------
@@ -1654,7 +1655,7 @@ function Core(PD, CARDS) {
     let chance = def > 0 ? grid(atk, def, .15, .1) : 1;
     if (SEA && d.ships > 0) chance *= grid((me.ships || 0) * 25 * techF(me), navalDefense(W, h), .15, .1);
     if (AIRB && d.air > 0) chance *= 1 - Math.min(.5, d.air / (d.air + AIR * 1.5) * .25); // some transports may be shot down
-    return { rt: r.rt, km: r.km, via: r.via, staged: r.staged, base: r.base, csg: r.csg, coord: CO.who.length ? { pct: Math.round((CO.f - 1) * 100), who: CO.who } : undefined, mult, costX: cx, X, AIR, maxX, perShip: AIRB ? AIRBORNE.per : perShip, cost, h: +h, v, defAllies: allies(W, v).filter(a => a !== u && !pact(W, a, u, 'ally')).map(a => ({ a, name: W.A[a].name, t: Math.round((W.A[a].troops || 0) * .1) })).filter(x => x.t > 0).sort((x, y) => y.t - x.t), defOwn: Math.round((d.troops || 0) * .5 + Math.min((d.air || 0) * 10, (d.troops || 0) * .5)), defCap: lentCapOn(W), atk: Math.round(atk), def: Math.round(def), chance, sup, supStr: Math.round(supStr), bat: batOf(W, d, h), mode: ARM ? 'armor' : 'inf', armWhy, dev: devLvl(d, h), lossF: ARM ? AO.loss : 1, arm: AO, regroupMin: r.rt === 'ocean' || AIRB ? 60 : r.rt === 'march' ? 45 : 30 };
+    return { rt: r.rt, km: r.km, via: r.via, staged: r.staged, base: r.base, csg: r.csg, coord: CO.who.length ? { pct: Math.round((CO.f - 1) * 100), who: CO.who } : undefined, mult, costX: cx, X, AIR, maxX, perShip: AIRB ? AIRBORNE.per : perShip, cost, h: +h, v, defAllies: allies(W, v).filter(a => a !== u && !pact(W, a, u, 'ally')).map(a => ({ a, name: W.A[a].name, t: Math.round((W.A[a].troops || 0) * .1) })).filter(x => x.t > 0).sort((x, y) => y.t - x.t), defOwn: Math.round((d.troops || 0) * .5 + Math.min((d.air || 0) * 10, (d.troops || 0) * .5)), defCap: lentCapOn(W), atk: Math.round(atk), def: Math.round(def), chance, sup, supStr: Math.round(supStr), bat: batOf(W, d, h), wx: seasonInfo(W, h), mode: ARM ? 'armor' : 'inf', armWhy, dev: devLvl(d, h), lossF: ARM ? AO.loss : 1, arm: AO, regroupMin: r.rt === 'ocean' || AIRB ? 60 : r.rt === 'march' ? 45 : 30 };
   }
   const terrainF = (h, rt) => (P[h].m ? 1.25 : 1) * (P[h].r && rt === 'land' ? 1.15 : 1);
   const opLvl = (n, h) => n && n.outposts && n.outposts[h] ? Math.min(OUTLV.max, Math.max(1, (n.opl || {})[h] || 1)) : 0;
@@ -1698,7 +1699,7 @@ function Core(PD, CARDS) {
   function defense(W, h, attacker) {
     const v = owner(W, h), n = W.A[v], tp = (n.troops || 0) * .5; let t = tp + Math.min((n.air || 0) * 10, tp); /* the air force supports the army: it can add at most as much again as the troops, so a nation can't hold every province with planes alone */ { let lent = 0; for (const a of allies(W, v)) if (a !== attacker && !(attacker && pact(W, a, attacker, 'ally'))) lent += (W.A[a].troops || 0) * .1; /* Dec 4: an ally of both sides does not defend one against the other */ t += lentCapOn(W) ? Math.min(lent, t) : lent; /* Dec 5: allies can at most double a nation's own defense (from the end of Season 2) */ }
     const rt = attacker ? route(W, attacker, h) : 'land';
-    return t * (1 + UPG.min.list.defense.f * minL(n, 'defense')) * techF(n) * (1 + soft(n.fort, 8) * .1) * (1 + rankOf(n.xp) * .08) * holdF(W, n, h) * (specOn(W) && specLvl(n, h) && specOf(h).def ? 1 + specOf(h).def * specLvl(n, h) : 1) * oilF(n) * GOV[n.gov].mil * moraleF(n) * terrainF(h, rt) * ((n.regroup || 0) > W.now ? .75 : 1) * (W.OWN[h] && W.OWN[h].cap ? ((n.capMoved || 0) + CAPMOVE.fortH * HOUR > W.now ? 1.15 : 1.5) * (n.nuke && !rogue(W, n) ? 2 : 1) : spreadF(W, v)) * genF(n, 'defense') * puF(n, 'def') * fxMul(n, 'def') * outpostDef(W, n, h) * supplyF(W, v, h) * batF(W, n, h) * (mercOn(n, 'def', W.now) ? 1 + MERC.f : 1) * (1 + HQ.def * hqLv(W, v)) * (measure(W, n, 'guarantee') ? 1.2 : 1) * ((n.ai && n.ai.boss && n.ai.defX) || 1);
+    return t * (1 + UPG.min.list.defense.f * minL(n, 'defense')) * techF(n) * (1 + soft(n.fort, 8) * .1) * (1 + rankOf(n.xp) * .08) * holdF(W, n, h) * (specOn(W) && specLvl(n, h) && specOf(h).def ? 1 + specOf(h).def * specLvl(n, h) : 1) * oilF(n) * GOV[n.gov].mil * moraleF(n) * terrainF(h, rt) * ((n.regroup || 0) > W.now ? .75 : 1) * (W.OWN[h] && W.OWN[h].cap ? ((n.capMoved || 0) + CAPMOVE.fortH * HOUR > W.now ? 1.15 : 1.5) * (n.nuke && !rogue(W, n) ? 2 : 1) : spreadF(W, v)) * genF(n, 'defense') * puF(n, 'def') * fxMul(n, 'def') * outpostDef(W, n, h) * supplyF(W, v, h) * realDefF(W, v, h) * batF(W, n, h) * (mercOn(n, 'def', W.now) ? 1 + MERC.f : 1) * (1 + HQ.def * hqLv(W, v)) * (measure(W, n, 'guarantee') ? 1.2 : 1) * ((n.ai && n.ai.boss && n.ai.defX) || 1);
   }
   const navalDefense = (W, h) => { const v = owner(W, h), n = W.A[v]; return (n.ships || 0) * 25 * techF(n) * 1.2; };
   const bestGen = (n, type) => (n.gens || []).filter(g => g.type === type).reduce((b, g) => !b || g.stars > b.stars ? g : b, null);
@@ -4397,6 +4398,12 @@ function Core(PD, CARDS) {
       case 'games': return W.G && W.G.v2 ? gamesAct(W, u, c) : gamesCmd(W, u, String(c.cat || ''), c.amt);
       case 'relief': return relief(W, u, c.id, c.amt);
       case 'disresp': return disRespond(W, u, c.id, String(c.opt || ''));
+      case 'border': return borderSet(W, u, String(c.p || ''));
+      case 'panpol': return panPolicy(W, u, String(c.p || ''));
+      case 'vaxfund': return vaxFund(W, u);
+      case 'vaxbuy': return vaxBuy(W, u);
+      case 'accord': return accordSet(W, u, !!c.on);
+      case 'curname': return curRename(W, u, c.nm);
       case 'guide': return guideClaim(W, u, String(c.k || ''));
       case 'hideguide': { const n = W.A[u]; if (n) { n.hideGuide = true; touch(W, u); } return { msg: '' }; }
       default: fail('Unknown command.');
@@ -4421,8 +4428,213 @@ function Core(PD, CARDS) {
   }
 
 
+  // ===================== THE REAL WORLD (Dec 5) =====================
+  // Six systems that make the world behave like the real one: real resources, national currencies, seasons and terrain, refugees, pandemics and climate change.
+  // Each has its own admin switch (realRes, fxOn, seasons, refugees, pandemic, climate) and stays off until the owner switches it on.
+  // World-wide state lives in W.REAL (the server's S.real): { ref: [waves], pan: outbreak or null, panHist: [], clim: { T, hist, acc, e0, em } }.
+  const realF = (W, k) => !!(W && W.cfg && W.cfg[k] === true);
+  const RL = W => W.REAL || (W.REAL = { ref: [], pan: null, panHist: [], clim: null });
+  const incH = (W, u) => { try { return Math.max(0, pxInc(W, u)) * 6; } catch (e) { return 0; } };
+  // ---------- REAL RESOURCES: the world's great deposits, where they really are ----------
+  // Each one sits in the province nearest its real location and adds to that province's output. The strategic minerals (lithium, cobalt, rare earths, uranium, chip foundries)
+  // also give the nation holding them a national bonus; holding every site of one mineral doubles that bonus.
+  const CRIT = { lith: { n: 'Lithium', ic: '🔋', d: '+6% goods production (batteries)', goods: .06 }, cob: { n: 'Cobalt', ic: '🔋', d: '+4% goods production (batteries)', goods: .04 },
+    ree: { n: 'Rare earths', ic: '🧲', d: '+4% defence and +3% goods (precision electronics)', def: .04, goods: .03 }, ura: { n: 'Uranium', ic: '☢', d: '+3% GDP (nuclear power)', gdp: .03 },
+    chip: { n: 'Chip foundries', ic: '💾', d: '+4% GDP and +5% goods', gdp: .04, goods: .05 } };
+  // [key, name, country, longitude, latitude, resource, extra output per 10 minutes, strategic mineral]
+  const DEPOS = [
+    ['ghawar', 'Ghawar oil field', 'Saudi Arabia', 49.3, 25.4, 'oil', 45], ['burgan', 'Burgan oil field', 'Kuwait', 47.9, 29.0, 'oil', 35], ['rumaila', 'Rumaila oil field', 'Iraq', 47.4, 30.3, 'oil', 35],
+    ['pars', 'South Pars gas field', 'Qatar', 51.5, 25.9, 'oil', 30], ['ahvaz', 'Ahvaz oil field', 'Iran', 48.7, 31.3, 'oil', 30], ['permian', 'Permian Basin', 'United States', -102.5, 31.8, 'oil', 40],
+    ['samotlor', 'West Siberian oil fields', 'Russia', 76.7, 61.2, 'oil', 40], ['orinoco', 'Orinoco oil belt', 'Venezuela', -64.0, 8.5, 'oil', 35], ['athabasca', 'Athabasca oil sands', 'Canada', -111.5, 57.0, 'oil', 30],
+    ['tengiz', 'Tengiz oil field', 'Kazakhstan', 53.4, 46.1, 'oil', 25], ['delta', 'Niger Delta oil', 'Nigeria', 6.5, 5.0, 'oil', 30], ['northsea', 'North Sea oil', 'Norway', 5.5, 58.8, 'oil', 25], ['sirte', 'Sirte Basin', 'Libya', 19.0, 29.0, 'oil', 25],
+    ['cornbelt', 'Corn Belt', 'United States', -93.5, 42.0, 'food', 45], ['kansas', 'Great Plains wheat', 'United States', -98.5, 38.5, 'food', 35], ['chernozem', 'Black Earth breadbasket', 'Ukraine', 33.0, 48.5, 'food', 45],
+    ['pampas', 'The Pampas', 'Argentina', -61.0, -35.0, 'food', 40], ['punjab', 'Punjab plains', 'India', 75.5, 30.8, 'food', 35], ['manchuria', 'Northeast China Plain', 'China', 126.0, 46.0, 'food', 35],
+    ['prairie', 'Canadian Prairies', 'Canada', -106.0, 51.0, 'food', 35], ['mekong', 'Mekong Delta rice', 'Vietnam', 105.8, 10.0, 'food', 30], ['nile', 'Nile Delta', 'Egypt', 31.0, 30.8, 'food', 30], ['mato', 'Mato Grosso soy', 'Brazil', -55.5, -13.0, 'food', 35],
+    ['pilbara', 'Pilbara iron ore', 'Australia', 118.5, -22.5, 'steel', 40], ['carajas', 'Carajás iron mine', 'Brazil', -50.2, -6.1, 'steel', 35], ['kiruna', 'Kiruna iron mine', 'Sweden', 20.2, 67.8, 'steel', 30],
+    ['kursk', 'Kursk iron basin', 'Russia', 37.0, 51.3, 'steel', 30], ['escondida', 'Escondida copper mine', 'Chile', -69.1, -24.3, 'steel', 35], ['shanxi', 'Shanxi coalfields', 'China', 112.5, 37.8, 'steel', 30],
+    ['atacama', 'Atacama lithium flats', 'Chile', -68.2, -23.5, 'goods', 10, 'lith'], ['uyuni', 'Salar de Uyuni lithium', 'Bolivia', -67.5, -20.2, 'goods', 10, 'lith'], ['greenbushes', 'Greenbushes lithium mine', 'Australia', 116.1, -33.9, 'goods', 10, 'lith'],
+    ['katanga', 'Katanga cobalt belt', 'DR Congo', 26.5, -10.7, 'steel', 15, 'cob'], ['bayanobo', 'Bayan Obo rare earths', 'China', 109.9, 41.8, 'steel', 12, 'ree'], ['mtpass', 'Mountain Pass rare earths', 'United States', -115.5, 35.5, 'steel', 10, 'ree'],
+    ['chu', 'Chu-Sarysu uranium', 'Kazakhstan', 68.0, 44.5, 'steel', 8, 'ura'], ['athbasin', 'Athabasca Basin uranium', 'Canada', -105.0, 58.3, 'steel', 8, 'ura'], ['arlit', 'Arlit uranium mines', 'Niger', 7.4, 18.7, 'steel', 8, 'ura'],
+    ['hsinchu', 'Hsinchu chip foundries', 'Taiwan', 121.0, 24.8, 'goods', 20, 'chip'], ['giheung', 'Giheung chip fabs', 'South Korea', 127.1, 37.2, 'goods', 15, 'chip']
+  ].map(([k, n, cn, lon, lat, res, q, crit]) => ({ k, n, cn, c: [lon, lat], res, q, crit: crit || null, ic: crit ? CRIT[crit].ic : { oil: '🛢', food: '🌾', steel: '⛏', goods: '🏭' }[res] }));
+  let DEPH = null;
+  const depMap = () => { if (DEPH) return DEPH; DEPH = {}; const r = Math.PI / 180;
+    for (const D of DEPOS) { let best = -1, bd = Infinity; for (let h = 0; h < P.length; h++) { const p = P[h]; if (!p || !p.c) continue; if (CN[p.ci] !== D.cn) continue; const dl = (p.c[0] - D.c[0]) * Math.cos(D.c[1] * r), dp = p.c[1] - D.c[1], d = dl * dl + dp * dp; if (d < bd) { bd = d; best = h; } }
+      if (best < 0) continue; D.h = best; (DEPH[best] = DEPH[best] || []).push(D); }
+    return DEPH; };
+  const depAt = h => depMap()[h] || null;
+  // which strategic minerals a nation holds: { lith: 1, ... } (2 = it holds every site of that mineral)
+  function critHeld(W, u) { const c = W._crit && W._critO === W.OWN ? W._crit : (W._critO = W.OWN, W._crit = {}); if (c[u]) return c[u]; const out = {}, tot = {}, mine = {};
+    if (realF(W, 'realRes')) { depMap(); for (const D of DEPOS) { if (!D.crit || D.h == null) continue; tot[D.crit] = (tot[D.crit] || 0) + 1; if (owner(W, D.h) === u) mine[D.crit] = (mine[D.crit] || 0) + 1; }
+      for (const k in mine) out[k] = mine[k] >= tot[k] && tot[k] >= 2 ? 2 : 1; }
+    return c[u] = out; }
+  const critB = (W, u, key) => { const h = critHeld(W, u); let v = 0; for (const k in h) v += (CRIT[k][key] || 0) * h[k]; return v; };
+  function depView(W) { depMap(); return DEPOS.filter(D => D.h != null).map(D => { const o = owner(W, D.h); return { k: D.k, n: D.n, ic: D.ic, h: D.h, res: D.res, q: D.q, crit: D.crit, u: o || null, own: o && W.A[o] ? W.A[o].name : null }; }); }
+
+  // ---------- NATIONAL CURRENCIES ----------
+  // Every nation's currency is worth something against the world dollar (W$). It follows the economy: growth, stability and trade lift it; debt, inflation, wars, sanctions and default sink it.
+  // A weak currency makes imports dearer but pays exporters more; a strong one makes imports cheap and exports pay less (both prices move together, so there is no free profit).
+  const CUR = { min: .4, max: 2.2, rate: .2, exp: .3, nmCdH: 24, names: ['dollar', 'mark', 'crown', 'franc', 'peso', 'dinar', 'rupee', 'yuan', 'pound', 'lira', 'real', 'koruna'] };
+  const curV = n => n && n.cur && n.cur.v > 0 ? clamp(n.cur.v, CUR.min, CUR.max) : 1;
+  const curF = (W, n) => realF(W, 'fxOn') ? Math.pow(1 / curV(n), CUR.exp) : 1;
+  const curDefName = (u, n) => { const base = String((n && n.name) || 'National').replace(/^(the\s+)?(united\s+)?(land|republic|kingdom|county|empire|state|states|federation|union|commonwealth|duchy|principality|realm|nation|people's republic|democratic republic|islamic republic|sultanate|emirate|dominion)\s+of\s+(the\s+)?/i, '').split(/\s+/).find(w => w.length >= 3 && !/^(new|the|and|your|great|holy|free|our|my|of)$/i.test(w)) || 'National'; const cap_ = base.charAt(0).toUpperCase() + base.slice(1); let h = 0; for (const ch of String(u)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return `${cap_} ${CUR.names[h % CUR.names.length]}`; };
+  const curName = (u, n) => (n && n.cur && n.cur.nm) || curDefName(u, n);
+  // measured against the rest of the world: a nation that grows, stays stable and keeps debt and prices in check better than most has a strong currency
+  const curGrowth = n => { const H = n.gdpHist || []; if (H.length < 2 || !(H[0].v > 0)) return 0; const hrs = Math.max(1, (H[H.length - 1].t - H[0].t) / HOUR); return ((n.gdp || 0) / H[0].v - 1) / hrs * 24; }; // GDP growth per day
+  function curMed(W) { if (W._curMed && W._curMedT === W.now) return W._curMed; const L = Object.values(W.A).filter(n => n && n.cap != null && !(n.ai && n.ai.boss)), med = a => { a = a.filter(x => isFinite(x)).sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : 0; };
+    W._curMedT = W.now; return W._curMed = { g: med(L.map(curGrowth)), st: med(L.map(n => n.stability == null ? 50 : n.stability)), inf: med(L.map(n => n.infl || 0)), debt: med(L.map(debtRatio)) }; }
+  function curTarget(W, u) { const n = W.A[u]; if (!n) return 1; let z = 0; const M = curMed(W), g = curGrowth(n);
+    z += clamp((g - M.g) * 2, -.3, .3); z -= clamp((debtRatio(n) - Math.max(.3, M.debt)) * .3, -.1, .4); z += clamp(((n.stability == null ? 50 : n.stability) - M.st) / 200, -.2, .2); z -= clamp(((n.infl || 0) - Math.max(3, M.inf)) * .02, -.05, .4);
+    z -= .06 * Math.min(5, wars(W, u).length); if (sanctioned(n)) z -= .15; if (defaultedRecently(W, n)) z -= .4; z += .02 * Math.min(5, traders(W, u).length); if (realF(W, 'pandemic')) { const p = RL(W).pan; if (p && p.inf) z -= (p.inf[u] || 0) * .8; }
+    return clamp(Math.exp(z), CUR.min, CUR.max); }
+  function curStep(W, u, rng) { const n = W.A[u]; if (!n || n.cap == null) return; const c = n.cur = n.cur || { v: 1, h: [] }; const t = curTarget(W, u), noise = 1 + ((rng ? rng() : .5) - .5) * .02;
+    c.v = Math.round(clamp((c.v + (t - c.v) * CUR.rate) * noise, CUR.min, CUR.max) * 1e4) / 1e4; c.h = [...(c.h || []), [W.now, c.v]].slice(-72); touch(W, u); }
+  function curRename(W, u, nm) { const n = W.A[u]; if (!n) fail('Found a nation first.'); if (!realF(W, 'fxOn')) fail('National currencies are switched off.'); nm = String(nm || '').replace(/\s+/g, ' ').trim();
+    if (!/^[\p{L}][\p{L} '-]{1,23}$/u.test(nm)) fail('Use 2 to 24 letters (spaces, hyphens and apostrophes are fine).'); const c = n.cur = n.cur || { v: 1, h: [] };
+    if (c.nmT && W.now - c.nmT < CUR.nmCdH * HOUR) fail(`You can rename your currency again in ${fmtT(c.nmT + CUR.nmCdH * HOUR - W.now)}.`); c.nm = nm; c.nmT = W.now; touch(W, u); return { msg: `Your currency is now the ${nm}.` }; }
+
+  // ---------- SEASONS AND TERRAIN ----------
+  // Real-world seasons from today's date: winter strengthens defenders in the cold north and south (General Winter), the monsoon bogs down South and Southeast Asia and West Africa,
+  // jungles slow every attacker, and desert heat in summer wears attackers down. Mountains and rivers still count as before.
+  function seasonInfo(W, h) { if (!realF(W, 'seasons')) return null; const p = P[h]; if (!p || !p.c) return null; const [lon, lat] = p.c, al = Math.abs(lat), mo = new Date(W.now || Date.now()).getUTCMonth(), north = lat >= 0;
+    const winter = north ? [11, 0, 1].includes(mo) : [5, 6, 7].includes(mo), edge = north ? [10, 2].includes(mo) : [4, 8].includes(mo), summer = north ? [5, 6, 7].includes(mo) : [11, 0, 1].includes(mo), ks = []; let f = 1;
+    if (winter || edge) { const cont = al >= 60 || (north && lat >= 50 && lon >= 25 && lon <= 145) || (north && lat >= 48 && lon >= -125 && lon <= -60), w = cont ? .4 : al >= 45 ? .12 : al >= 35 ? .05 : 0, x = w * (winter ? 1 : .5) + (p.m && w ? .1 : 0); if (x > 0) { f *= 1 + x; ks.push({ ic: '❄', n: cont && winter ? 'Deep winter' : 'Winter', f: x }); } }
+    if ([5, 6, 7, 8].includes(mo) && ((lon >= 60 && lon <= 125 && lat >= 5 && lat <= 30) || (lon >= -18 && lon <= 15 && lat >= 4 && lat <= 15))) { const x = lon >= 60 ? .2 : .12; f *= 1 + x; ks.push({ ic: '🌧', n: 'Monsoon rains', f: x }); }
+    if (al < 12 && p.t !== 'D' && ((lon >= -80 && lon <= -44) || (lon >= 8 && lon <= 32) || (lon >= 95 && lon <= 155))) { f *= 1.15; ks.push({ ic: '🌴', n: 'Jungle', f: .15 }); }
+    if (summer && p.t === 'D' && al < 40) { f *= 1.1; ks.push({ ic: '🔥', n: 'Desert summer heat', f: .1 }); }
+    return ks.length ? { f: Math.min(1.6, f), ks } : null; }
+  const seasonF = (W, h) => { const s = seasonInfo(W, h); return s ? s.f : 1; };
+  // what each part of the world is going through right now (for the World Situation page)
+  function seasonNow(W) { const mo = new Date(W.now || Date.now()).getUTCMonth(), nw = [11, 0, 1].includes(mo), sw = [5, 6, 7].includes(mo), mon = [5, 6, 7, 8].includes(mo);
+    return { mo, north: nw ? 'winter' : [2, 3, 4].includes(mo) ? 'spring' : sw ? 'summer' : 'autumn', south: sw ? 'winter' : [2, 3, 4].includes(mo) ? 'autumn' : nw ? 'summer' : 'spring', monsoon: mon }; }
+
+  // ---------- CLIMATE CHANGE ----------
+  // Heavy industry everywhere (steel, goods and oil output) slowly warms the planet. Warming brings more droughts, fires, storms and floods, rising seas that cut the output of
+  // low coastal land, heat that hurts farms in the tropics, and opens the Arctic to farming and shipping. Nations can join the Climate Accord: their heavy industry runs 5% below
+  // normal and emits 35% less, and their people like it (+2 approval).
+  const CLIM = { T0: 1.2, min: 1.0, max: 4.5, up: .006, down: .0018, maxUp: .012, accCut: .35, accProd: .95, accAp: 2, accLeaveH: 24, seaFrom: 2.0, seaSpan: 2.5, seaMax: .5, arcFrom: 1.8, heatFrom: 1.5,
+    low: new Set(['Bangladesh', 'Netherlands', 'Vietnam', 'Egypt', 'Belgium', 'Bahamas', 'Fiji', 'Vanuatu', 'Solomon Islands', 'Myanmar', 'Guyana', 'Suriname', 'Gambia', 'Bermuda']) };
+  const climOn = W => realF(W, 'climate');
+  const climT = W => { const c = RL(W).clim; return c && c.T > 0 ? c.T : CLIM.T0; };
+  const seaRisk = h => { const p = P[h]; if (!p || !p.co || !p.c) return false; return CLIM.low.has(CN[p.ci]) || (Math.abs(p.c[1]) <= 30 && (p.t === 'F' || p.t === 'P')); };
+  const seaLoss = T => clamp((T - CLIM.seaFrom) / CLIM.seaSpan, 0, CLIM.seaMax);
+  const climDisF = W => climOn(W) ? 1 + Math.max(0, climT(W) - CLIM.T0) * .6 : 1;
+  const inAccord = (W, u) => climOn(W) && !!(RL(W).clim && RL(W).clim.acc && RL(W).clim.acc[u]);
+  // a province's output under the current climate (changes q in place)
+  function climProv(W, h, q) { if (!climOn(W)) return; const p = P[h]; if (!p || !p.c) return; const T = climT(W), al = Math.abs(p.c[1]);
+    if (seaRisk(h)) { const l = seaLoss(T); if (l > 0) for (const k in q) q[k] *= 1 - l; }
+    if (al >= 60 && T > CLIM.arcFrom) { const k = clamp((T - CLIM.arcFrom) / 1, 0, 1); q.food *= 1 + .4 * k; q.goods += 4 * k; }
+    if (al < 25 && T > CLIM.heatFrom) q.food *= 1 - .1 * clamp(T - CLIM.heatFrom, 0, 3); }
+  function climStep(W) { const R_ = RL(W), c = R_.clim = R_.clim || { T: CLIM.T0, hist: [], acc: {}, e0: 0, t: W.now }; c.acc = c.acc || {}; let E = 0; const em = {};
+    for (const u of Object.keys(W.A)) { const n = W.A[u]; if (!n || n.cap == null || (n.ai && n.ai.boss)) continue; let p; try { p = production(W, u); } catch (e) { continue; } const e = ((p.steel || 0) + (p.goods || 0) + (p.oil || 0)) * (c.acc[u] ? 1 - CLIM.accCut : 1); E += e; em[u] = e; }
+    if (!(c.e0 > 0)) c.e0 = Math.max(1, E); const dT = clamp(CLIM.up * E / c.e0 - CLIM.down, -CLIM.down, CLIM.maxUp); c.T = Math.round(clamp((c.T || CLIM.T0) + dT, CLIM.min, CLIM.max) * 1e4) / 1e4; c.t = W.now; c.E = Math.round(E);
+    c.em = Object.fromEntries(Object.entries(em).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([u, e]) => [u, Math.round(e / Math.max(1, E) * 1000) / 10]));
+    c.hist = [...(c.hist || []), [W.now, c.T]].slice(-168); return c; }
+  function accordSet(W, u, on) { const n = W.A[u]; if (!n) fail('Found a nation first.'); if (!climOn(W)) fail('Climate change is switched off.'); const c = RL(W).clim = RL(W).clim || { T: CLIM.T0, hist: [], acc: {}, e0: 0 }; c.acc = c.acc || {};
+    if (on) { if (c.acc[u]) fail('You are already in the Climate Accord.'); c.acc[u] = W.now; n.accord = W.now; news(W, u, `🌱 ${n.name} has joined the Climate Accord.`); touch(W, u); W.realch = true; return { msg: 'You joined the Climate Accord: your heavy industry runs 5% below normal and emits 35% less, and your people approve (+2 approval).' }; }
+    if (!c.acc[u]) fail('You are not in the Climate Accord.'); if (W.now - c.acc[u] < CLIM.accLeaveH * HOUR) fail(`Members must stay at least ${CLIM.accLeaveH} hours. You can leave in ${fmtT(c.acc[u] + CLIM.accLeaveH * HOUR - W.now)}.`);
+    delete c.acc[u]; delete n.accord; news(W, u, `${n.name} has walked out of the Climate Accord.`); touch(W, u); W.realch = true; return { msg: 'You left the Climate Accord.' }; }
+
+  // ---------- PANDEMICS ----------
+  // An outbreak starts in one nation and spreads across borders, along trade and alliance links and to nearby nations. Each nation picks a policy: none, masks
+  // (spread −20%, GDP −1%), lockdown (spread −70%, GDP −12%, production −10%, and approval falls after 12 hours) or closed borders (imports of the disease −90%, GDP −3%).
+  // Sick workers cut GDP and production; deaths depend on health care. The vaccine race: nations fund research; the first to finish vaccinates its people and sells doses to the rest.
+  const PAN = { gamma: 1 / 16, imp: .05, far: 2500, pol: { none: { b: 1, gdp: 1, prod: 1, imp: 1 }, masks: { b: .8, gdp: .99, prod: 1, imp: .9 }, lockdown: { b: .3, gdp: .88, prod: .9, imp: .4 }, closed: { b: .9, gdp: .97, prod: 1, imp: .1 } },
+    fundH: 4, fundP: .2, fundCdH: 2, minH: 24, genH: 24, doseH: 3, vaxRate: .04, vaxMax: .9, maxDays: 6, endFrac: .002, minAgeH: 36, lockApH: 12, lockAp: .05,
+    names: [['Kestrel', 'flu'], ['Ashfall', 'fever'], ['Meridian', 'virus'], ['Coral', 'flu'], ['Northwind', 'fever'], ['Silverline', 'virus'], ['Harbor', 'flu'], ['Redstone', 'fever'], ['Tamarind', 'virus'], ['Glacier', 'flu']] };
+  const panOn = W => realF(W, 'pandemic') && !!(RL(W).pan && !RL(W).pan.over);
+  const panI = (W, u) => panOn(W) ? (RL(W).pan.inf[u] || 0) : 0;
+  const panPol = (W, u) => { const n = W.A[u]; if (!n) return 'none'; if (n.ai) { const I = panI(W, u); return I > .05 ? 'lockdown' : I > .01 ? 'masks' : 'none'; } return n.panP && PAN.pol[n.panP] ? n.panP : 'none'; };
+  function panStart(W, origin, rng, o) { const R_ = RL(W); if (R_.pan && !R_.pan.over) fail('An outbreak is already under way.'); rng = rng || Math.random; o = o || {};
+    const ids = Object.keys(W.A).filter(u => W.A[u] && W.A[u].cap != null && !(W.A[u].ai && W.A[u].ai.boss)); if (!ids.length) return null; const u0 = origin && W.A[origin] ? origin : ids[Math.floor(rng() * ids.length)];
+    const nm = PAN.names[Math.floor(rng() * PAN.names.length)], R0 = o.R0 || 1.7 + rng() * .8, ifr = o.ifr || .002 + rng() * .006, code = `${['H', 'N', 'K'][Math.floor(rng() * 3)]}${1 + Math.floor(rng() * 9)}${['N', 'X', 'R'][Math.floor(rng() * 3)]}${1 + Math.floor(rng() * 9)}`;
+    const p = R_.pan = { id: Math.floor(rng() * 1e9).toString(36), name: `${nm[0]} ${nm[1]} (${code})`, origin: u0, start: W.now, R0: Math.round(R0 * 100) / 100, ifr: Math.round(ifr * 1e4) / 1e4, inf: { [u0]: .01 }, rec: {}, vac: {}, dead: {}, vax: {}, vaxCd: {}, ok: {}, vaxBy: null, vaxT: 0, sales: {}, hit: { [u0]: W.now }, hist: [[W.now, Math.round((W.A[u0].pop || 0) * .01)]], t: W.now };
+    news(W, u0, `🦠 A new disease, the ${p.name}, has been found in ${W.A[u0].name}. Health officials warn it spreads easily.`); for (const u of ids) if (!W.A[u].ai) note(W, u, 'event', `🦠 Outbreak: the ${p.name} has appeared in ${W.A[u0].name}. Choose your response on the World Situation page (masks, lockdown or closed borders) and join the vaccine race.`);
+    W.realch = true; return p; }
+  function panStep(W, dtH, rng) { const p = RL(W).pan; if (!p || p.over) return; const ids = Object.keys(W.A).filter(u => W.A[u] && W.A[u].cap != null && !(W.A[u].ai && W.A[u].ai.boss)); if (!ids.length) return;
+    const nb = {}; for (const h of Object.keys(W.OWN)) { const u = W.OWN[h].u; for (const j of land(+h)) { const v = owner(W, j); if (v && v !== u) (nb[u] = nb[u] || new Set()).add(v); } }
+    const beta = p.R0 * PAN.gamma, I0 = {}; for (const u of ids) I0[u] = p.inf[u] || 0;
+    for (const u of ids) { const n = W.A[u], pol = PAN.pol[panPol(W, u)], I = I0[u], Rc = p.rec[u] || 0, V = p.vac[u] || 0, S = Math.max(0, 1 - I - Rc - V), hl = n.health == null ? 50 : n.health;
+      let imp = 0; const cu = n.cap; for (const v of ids) { if (v === u || !(I0[v] > 0)) continue; let w = 0; if (nb[u] && nb[u].has(v)) w = 1; else if (pact(W, u, v, 'trade') || pact(W, u, v, 'ally')) w = .5; else if (P[cu] && P[W.A[v].cap] && kmBetween(cu, W.A[v].cap) < PAN.far) w = .15; if (!w) continue; w *= pol.imp * PAN.pol[panPol(W, v)].imp; imp += w * I0[v]; }
+      const hF = 1.25 - hl / 100 * .5, newI = (beta * pol.b * hF * I * S + PAN.imp * beta * imp * S) * dtH, rec = PAN.gamma * I * dtH, dead = Math.max(0, rec * p.ifr * (1.5 - hl / 100) * (n.pop || 0));
+      let I1 = clamp(I + newI - rec, 0, 1); if (I1 < 1e-6) I1 = 0; p.inf[u] = Math.round(I1 * 1e6) / 1e6; p.rec[u] = Math.round(clamp(Rc + rec, 0, 1) * 1e6) / 1e6;
+      if (p.ok[u]) p.vac[u] = Math.round(Math.min(PAN.vaxMax, V + PAN.vaxRate * dtH * Math.max(0, 1 - V - Rc)) * 1e4) / 1e4;
+      if (dead >= 1) { const d = Math.min(Math.floor(dead), Math.floor((n.pop || 0) * .01)); n.pop = Math.max(0, (n.pop || 0) - d); p.dead[u] = (p.dead[u] || 0) + d; if (tpOn(W)) try { tpSync(W, u); } catch (e) {} touch(W, u); }
+      if (I1 >= .01 && !p.hit[u]) { p.hit[u] = W.now; if (!n.ai) note(W, u, 'event', `🦠 The ${p.name} has spread to ${n.name}: ${(I1 * 100).toFixed(1)}% of your people are sick. Open World Situation to choose masks, a lockdown or closed borders.`); }
+      if (!n.ai && n.panP === 'lockdown' && n.panPT && W.now - n.panPT > PAN.lockApH * HOUR) { n.approval = clamp((n.approval || 50) - PAN.lockAp * dtH * 12, 0, 100); touch(W, u); } }
+    const tot = ids.reduce((s, u) => s + (p.inf[u] || 0) * (W.A[u].pop || 0), 0), all = ids.reduce((s, u) => s + (W.A[u].pop || 0), 0);
+    if (!p.hist.length || W.now - p.hist[p.hist.length - 1][0] >= HOUR) p.hist = [...p.hist, [W.now, Math.round(tot)]].slice(-200);
+    if ((W.now - p.start > PAN.minAgeH * HOUR && tot / Math.max(1, all) < PAN.endFrac) || W.now - p.start > PAN.maxDays * 864e5) panEnd(W, 'it has died out'); W.realch = true; }
+  function panEnd(W, why) { const R_ = RL(W), p = R_.pan; if (!p) return; const dead = Object.values(p.dead).reduce((a, b) => a + b, 0);
+    R_.panHist = [{ name: p.name, start: p.start, end: W.now, dead, vaxBy: p.vaxBy, vaxName: p.vaxBy && W.A[p.vaxBy] ? W.A[p.vaxBy].name : null, origin: W.A[p.origin] ? W.A[p.origin].name : '?' }, ...(R_.panHist || [])].slice(0, 10);
+    R_.pan = null; for (const u of Object.keys(W.A)) { const n = W.A[u]; if (n && (n.panP || n.panPT)) { delete n.panP; delete n.panPT; touch(W, u); } } W.realch = true; W.news.push(`🎉 The ${p.name} pandemic is over: ${why}. ${num(dead)} people died worldwide.`); return R_.panHist[0]; }
+  function panPolicy(W, u, pol) { const n = W.A[u]; if (!n) fail('Found a nation first.'); if (!panOn(W)) fail('There is no outbreak right now.'); if (!PAN.pol[pol]) fail('Unknown policy.');
+    if ((n.panP || 'none') === pol) fail('That is already your policy.'); n.panP = pol === 'none' ? undefined : pol; if (pol === 'lockdown') n.panPT = W.now; else delete n.panPT; if (!n.panP) delete n.panP; touch(W, u); W.realch = true;
+    return { msg: { none: 'Restrictions lifted: life goes back to normal.', masks: 'Masks and distancing ordered: spread −20%, GDP −1%.', lockdown: `Lockdown ordered: spread −70%, GDP −12%, production −10%. After ${PAN.lockApH} hours people grow restless and approval starts falling.`, closed: 'Borders closed: the disease arrives 90% less from abroad, GDP −3%.' }[pol] }; }
+  const vaxCost = (W, u) => Math.max(2e6, Math.round(incH(W, u) * PAN.fundH / 1e5) * 1e5);
+  const doseCost = (W, u) => Math.max(2e6, Math.round(incH(W, u) * PAN.doseH / 1e5) * 1e5);
+  function vaxFund(W, u) { const n = W.A[u]; if (!n) fail('Found a nation first.'); const p = RL(W).pan; if (!panOn(W)) fail('There is no outbreak right now.'); if (p.ok[u]) fail('Your people already have a vaccine.');
+    if ((p.vaxCd[u] || 0) > W.now) fail(`Your labs are still working on the last round. Fund them again in ${fmtT(p.vaxCd[u] - W.now)}.`); const cost = vaxCost(W, u); if (n.cash < cost) fail(`A round of vaccine research costs ${money(cost)}.`);
+    n.cash -= cost; n.spent = (n.spent || 0) + cost; const lab = .8 + (n.edu == null ? 50 : n.edu) / 250, gen = p.vaxT && W.now - p.vaxT > PAN.genH * HOUR ? 2 : 1; let pr = (p.vax[u] || 0) + PAN.fundP * lab * gen;
+    const early = W.now - p.start < PAN.minH * HOUR; if (pr >= 1 && early) pr = .99; p.vax[u] = Math.round(Math.min(1, pr) * 1000) / 1000; p.vaxCd[u] = W.now + PAN.fundCdH * HOUR; touch(W, u); W.realch = true;
+    if (p.vax[u] >= 1) { p.ok[u] = W.now; if (!p.vaxBy) { p.vaxBy = u; p.vaxT = W.now; n.prestige = (n.prestige || 0) + 5; gainXP(W, u, 500); news(W, u, `💉 ${n.name} has won the vaccine race against the ${p.name}! It is vaccinating its people and selling doses to the world.`);
+        for (const v of Object.keys(W.A)) if (v !== u && W.A[v] && !W.A[v].ai) note(W, v, 'event', `💉 ${n.name} has a vaccine for the ${p.name}. You can buy doses on the World Situation page, or keep funding your own research (it gets cheaper in ${PAN.genH} hours).`);
+        return { msg: `💉 You won the vaccine race! Your people are being vaccinated, every other nation can buy doses from you, and you earned 5 prestige.` }; }
+      return { msg: '💉 Your own vaccine is ready. Your people are being vaccinated.' }; }
+    return { msg: `Research funded: your vaccine is ${Math.round(p.vax[u] * 100)}% done${early && pr >= .99 ? ' (trials need at least ' + PAN.minH + ' hours from the outbreak)' : ''}.` }; }
+  function vaxBuy(W, u) { const n = W.A[u]; if (!n) fail('Found a nation first.'); const p = RL(W).pan; if (!panOn(W)) fail('There is no outbreak right now.'); if (p.ok[u]) fail('Your people already have a vaccine.');
+    const s = p.vaxBy, sn = s && W.A[s]; if (!sn) fail('Nobody has a vaccine to sell yet.'); if (atWar(W, u, s)) fail(`${sn.name} will not sell doses to a nation it is at war with.`); const cost = doseCost(W, u); if (n.cash < cost) fail(`Doses for your whole nation cost ${money(cost)}.`);
+    n.cash -= cost; n.spent = (n.spent || 0) + cost; sn.cash += cost; sn.rev = (sn.rev || 0) + cost; p.sales[u] = cost; p.ok[u] = W.now; touch(W, u, s); W.realch = true; note(W, s, 'economy', `💉 ${n.name} bought vaccine doses from you for ${money(cost)}.`);
+    return { msg: `You bought vaccine doses from ${sn.name} for ${money(cost)}. Your people are being vaccinated.` }; }
+
+  // ---------- REFUGEES ----------
+  // Wars, disasters, nuclear strikes, famine and rising seas push people out of their homes. They head for nations nearby (within 4,000 km) and to the allies of their homeland.
+  // Each nation sets a border policy: open (takes its full share), limited (the default: a smaller share, at most 0.5% of its people per wave) or closed. New arrivals
+  // live in camps that cost money every hour, then settle over about a day and become citizens (more people, more GDP). Closing your border on an ally's refugees costs a
+  // point of prestige; taking them in earns prestige. Anyone nobody takes in goes home after 24 hours.
+  const REF = { near: 4000, step: .25, quotaPct: .005, ageH: 24, settleH: 24, costPc: .01, pres: 2e5, maxWaves: 30, apCamp: .01, ap: .1 };
+  const refOn = W => realF(W, 'refugees');
+  const refPol = n => n && ['open', 'quota', 'closed'].includes(n.border) ? n.border : 'quota';
+  function refAdd(W, from, people, why) { if (!refOn(W)) return null; const n = W.A[from]; if (!n || n.cap == null || (n.ai && n.ai.boss)) return null; people = Math.floor(Math.min(people, (n.pop || 0) * .2)); if (!(people >= 1000)) return null;
+    const R_ = RL(W); R_.ref = R_.ref || []; n.pop = Math.max(0, (n.pop || 0) - people); if (tpOn(W)) try { tpSync(W, from); } catch (e) {} touch(W, from);
+    const w = { id: Math.floor(Math.random() * 1e9).toString(36) + W.now.toString(36).slice(-4), from, name: n.name, n: people, left: people, why, t: W.now, acc: {}, snub: {} }; R_.ref.unshift(w); R_.ref = R_.ref.slice(0, REF.maxWaves); W.realch = true;
+    if (!n.ai) note(W, from, 'event', `🧳 ${num(people)} of your people have fled ${why}. They are looking for safety abroad and will come home in ${REF.ageH} hours if nobody takes them in.`); return w; }
+  function refStep(W, dtH) { const R_ = RL(W); if (!R_.ref || !R_.ref.length) return; const ids = Object.keys(W.A).filter(u => W.A[u] && W.A[u].cap != null && !(W.A[u].ai && W.A[u].ai.boss));
+    for (const w of R_.ref) { if (!(w.left > 0)) continue; const src = W.A[w.from];
+      if (W.now - w.t > REF.ageH * HOUR || !src) { if (src) { src.pop = (src.pop || 0) + w.left; touch(W, w.from); } w.home = w.left; w.left = 0; W.realch = true; continue; }
+      const cands = []; const sc = src.cap;
+      for (const v of ids) { if (v === w.from || atWar(W, v, w.from)) continue; const n = W.A[v]; const d = P[sc] && P[n.cap] ? kmBetween(sc, n.cap) : 1e9; const ally = pact(W, v, w.from, 'ally') || !!(blocOf(W, v) && blocOf(W, v) === blocOf(W, w.from));
+        if (d > REF.near && !ally) continue; const pol = refPol(n);
+        if (pol === 'closed') { if (ally && !w.snub[v]) { w.snub[v] = W.now; n.prestige = Math.max(0, (n.prestige || 0) - 1); touch(W, v); if (!src.ai) note(W, w.from, 'diplo', `🚧 Your ally ${n.name} closed its border to your refugees.`); if (!n.ai) note(W, v, 'diplo', `🚧 You turned away refugees from your ally ${src.name}: −1 prestige.`); } continue; }
+        let cap = Infinity; if (pol === 'quota') cap = Math.max(0, Math.floor((n.pop || 0) * REF.quotaPct) - (w.acc[v] || 0)); if (cap <= 0) continue;
+        cands.push({ v, wt: (pol === 'open' ? 1 : .35) * (ally ? 1.5 : 1) / (1 + d / 1500), cap, ally }); }
+      if (!cands.length) continue; const mv = w.left < 2000 ? w.left : Math.ceil(w.left * Math.min(1, REF.step * dtH * 12)); const sw = cands.reduce((s, c) => s + c.wt, 0); let moved = 0;
+      for (const c of cands) { const k = Math.min(c.cap, Math.floor(mv * c.wt / sw)); if (k < 1) continue; const n = W.A[c.v]; n.refC = (n.refC || 0) + k; w.acc[c.v] = (w.acc[c.v] || 0) + k; moved += k;
+        if (c.ally) { n.refHelp = (n.refHelp || 0) + k; while (n.refHelp >= REF.pres) { n.refHelp -= REF.pres; n.prestige = (n.prestige || 0) + 1; if (!n.ai) note(W, c.v, 'diplo', `🤝 Your people took in refugees from your ally ${src.name}: +1 prestige.`); } }
+        touch(W, c.v); }
+      w.left = Math.max(0, w.left - moved); if (moved) W.realch = true; }
+    for (const u of ids) { const n = W.A[u]; if (!(n.refC > 0)) continue; const k = Math.min(n.refC, Math.max(1, Math.ceil(n.refC * dtH / REF.settleH))), pc = (n.gdp || 0) / Math.max(1, n.pop || 1), cost = Math.round(n.refC * pc * REF.costPc * dtH);
+      n.refC -= k; n.pop = (n.pop || 0) + k; if (cost > 0) { const pay = Math.min(cost, Math.max(0, n.cash)); n.cash -= pay; n.spent = (n.spent || 0) + pay; if (cost > pay) n.debt = (n.debt || 0) + (cost - pay); }
+      if (n.refC > (n.pop || 0) * REF.apCamp) n.approval = clamp((n.approval || 50) - REF.ap * dtH * 12, 0, 100); if (n.refC < 1) delete n.refC; touch(W, u); }
+    R_.ref = R_.ref.filter(w => w.left > 0 || W.now - w.t < (REF.ageH + 12) * HOUR); }
+  function borderSet(W, u, pol) { const n = W.A[u]; if (!n) fail('Found a nation first.'); if (!refOn(W)) fail('Refugees are switched off.'); if (!['open', 'quota', 'closed'].includes(pol)) fail('Unknown border policy.');
+    n.border = pol; touch(W, u); return { msg: { open: 'Border open: you take your full share of refugees. They cost money while in camps, then settle and grow your population.', quota: 'Border limited: you take a smaller share, at most 0.5% of your population per wave.', closed: 'Border closed: no refugees. Turning away an ally\'s refugees costs a point of prestige.' }[pol] }; }
+
+  // ---------- the national effects of all six, used by production, GDP and defence ----------
+  function realPF(W, u, k) { let f = 1; if (realF(W, 'realRes') && k === 'goods') f *= 1 + critB(W, u, 'goods'); if (panOn(W)) { f *= 1 - .3 * panI(W, u); f *= PAN.pol[panPol(W, u)].prod; } if (inAccord(W, u) && (k === 'steel' || k === 'goods')) f *= CLIM.accProd; return f; }
+  function realGdpF(W, u) { let f = 1; if (realF(W, 'realRes')) f *= 1 + critB(W, u, 'gdp'); if (panOn(W)) { f *= 1 - .35 * panI(W, u); f *= PAN.pol[panPol(W, u)].gdp; } return f; }
+  const realDefF = (W, v, h) => seasonF(W, h) * (realF(W, 'realRes') ? 1 + critB(W, v, 'def') : 1);
+  // one nation's view of all of it (for its World Situation page)
+  function realMine(W, u) { const n = W.A[u]; if (!n) return null; const o = {};
+    if (realF(W, 'realRes')) { const h = critHeld(W, u); o.crit = Object.keys(h).map(k => ({ k, n: CRIT[k].n, ic: CRIT[k].ic, d: CRIT[k].d, mono: h[k] === 2 })); }
+    if (realF(W, 'fxOn')) o.cur = { v: curV(n), nm: curName(u, n), tgt: Math.round(curTarget(W, u) * 1e3) / 1e3, f: Math.round(curF(W, n) * 1e3) / 1e3, h: (n.cur && n.cur.h) || [] };
+    if (refOn(W)) o.ref = { pol: refPol(n), camp: Math.round(n.refC || 0) };
+    if (panOn(W)) o.pan = { I: panI(W, u), pol: n.panP || 'none', vax: (RL(W).pan.vax || {})[u] || 0, cd: (RL(W).pan.vaxCd || {})[u] || 0, ok: !!RL(W).pan.ok[u], cost: vaxCost(W, u), dose: doseCost(W, u) };
+    if (climOn(W)) { let risk = 0, arc = 0; const hs = hexesOf(W, u); for (const h of hs) { if (seaRisk(h)) risk++; if (P[h].c && Math.abs(P[h].c[1]) >= 60) arc++; } o.clim = { acc: !!inAccord(W, u), risk, arc, n: hs.length }; }
+    return o; }
+
   Object.assign(LISTED, { heavy: Object.fromEntries(Object.entries(HEAVY).map(([k, h]) => [k, h.cash || 0])), missile: MISSILE.cash, tank: TANK.cash, dome: DOME.cash, domeLv: [...DOME.lv.cash], outEst: OUTPOST.est.cash, outConv: OUTPOST.conv.cash });
-  return { DISRESP, disMag, GM2, gSquad, gNat, gBase, gUses, gEvT, gLocked, gExpect, gamesRun, gTable, govKm, SIZEUP, sizeOn, sizeShare, sizeCostH, ALLYCAP, allyCapOn, outPacts, sideOf, TPOP, tpOn, tpSync, GDPPX, LISTED, gdpPxOn, pricesFor, domeUpCash, heavyCost, TERMS, termsTxt, DETFIRE, detFireOn, ROFF_H, SPEC, specOf, specLvl, specCost, specSum, specTxt, COORD, CSG, CRUISE, csgOn, basesFor, coordF, EXLEAD, EXGEAR, EXGEARN, EXGEARFX, EXRIVAL, EXSKILL, EXROLES, EXSTORY, crewBonus, GUIDE, guideState, fastStart, catchF, CATCH, nearOutpost, LOYAL, mysteryPrize, MYST, softFx, pxRefresh, pxGdp, pxInc, PXH, seasRuleDelta, routeCost, blocStageCost, gainXP, LEGEND, legendLvl, legendPts, legendF, legendUsed, BOSSNUKE, whRestock, expedResolve, grandP, campAt, campPlan, campSpawn, campLoot, wgOn, WONDER_MAX, wonderCount, INFRA_LV, infraLv, infraF, infraDesc, progNeed, BOOST_CAP, boostSum, ARMOR, armorWhy, armorLv, armorOf, tankBatch, TANK, STEELUP, domeKm, domeCovers, STANDBY, sdOf, sdTroops, STORE, storeCaps, storeDeep, storeHours, storeUpkeep, popCap, gdpTarget, storeRoom, spoilSafe, spoilRate, storeOn, storeStep, MERC, HQ, SPACE, mercOn, hqLv, BATTER, batOf, batF, JOINT, jointSupport, supplyOn, OUTLV, SUPPLY, opLvl, supplyKm, supplyF, opUpCost, opUpCheck, provInfo, hexRaw, EXRISK, EXP, ARTS, expedCost, expedOdds, expLvl, trekMods, trekSpend, trekBack, trekDb, trekP, trekKind, FIN, finAdd, finSync, slVideo, vpRank, bacVal, crashPoint, crashAt, aidMissionMin, legacy, legacyCount, landCount, TALL, tallLvl, SLOT_LINES, DOMEFIX, domeFixCost, hasCoast, UPG, minL, lvlL, hasInfra, upCost, progCost, reserveCap, routesOf, routePay, routeCut, routeCost, routeOk, cdF, storeKeep, covertCheck, covertCost, covertLock, TAP, dirtyCost, warheadCost, PACT_CAUSE, RARE, rareCost, RES_SLOW, resSlow, TAXDRAG, taxDrag, fairOn, fairScore, liveScore, oldScore, keptAllies, FAIR, FAIR_FROM, covert, covertBegin, cipherIntel, nukeRogue, unrestF, spreadF, CONQ, garrison, conqList, AUTOBUY, autoUnit, autoBuyTick, MUN, munLeft, munRoom, gapF, hvScale, rName, ADMIN, VASSAL, COMEBACK, comebackTick, shieldOn, OUTPOST, outpostCheck, outpostCost, outpostDef, RUSH, CASINO, casinoMax, bjVal, rushTick, starterRoom, overPaused, adminCap, adminState, provAdmin, adminF, officeCost, vassalsOf, OVER, overTick, farLands, holdF, startStrict, startDist, ACH_TIER, ACH_XP, RANK_TAX, promoCash, achGrant, HEAVY, canHeavy, heavyCostTxt, domeLvl, domeMis, domeNuke, canDomeUp, nukeAccident, capMoveCost, canMoveCap, devLvl, devTotal, devCost, routeW, routeStart, tradeVal, gamesOn, gamesF, gamesRank, gamesEnd, disasterHit, foundRebel, breakAway, crisisOn, crisisGoal, crisisRank, crisisEnd, crisisGive, blocOf, sameBloc, blocCap, blocStageCost, blocGoalReward, blocGoalState, blocScore, blocTick, AIRBORNE, airborneOk, P, CN, land, sea, nbrs, pname, measure, pactWar, defending, hitRecently, maxMissiles, NTEST, oceanSite, oceanName, setLandTest, DOME, domeOn, domeEmp, canDome, getCard, orderMult, orderEdge, lawSlots, lawCost, wonderHolder, missionsFor, mReward, fxMul, fxAdd, tcap, STAGE_H, canDeal, bundleTxt, achCheck, rogue, ROGUE_AT, ROGUE_MIN, AI_AGGR_CAP, RELEASE, PROV_MAX, provCheck, BOOST_KEYS, boostTxt, DIRTY, canDirty, INSPECT, inspectFee, OVER, overAt, overstretch, BRIBE, bribeNeeded, bribePrice, bribeRecent, radOn, airBatch, navyBatch, aggrScale, rogueCheck, nuked, nukeF, canWarhead, canLaunch, warheadReady, WARHEAD, devAid, canStrike, bestGen, genF, streakMult, GARRISON, MISSILE, NUKE, GEN_TYPES, CHAINS, troopCap, soft, reach, attackPlan, kmBetween, world, mods, computeOwn, owner, hexesOf, rankOf, rankName, maxHex, R, atWar, warSince, pact, offered, others, wars, allies, traders, embargoed, sanctioned, oilF, cheap, power, score, isCoastal, hasCoast,
+  return { realF, CRIT, DEPOS, depMap, depAt, depView, critHeld, critB, CUR, curV, curF, curName, curStep, curTarget, seasonInfo, seasonF, seasonNow, CLIM, climStep, climT, climDisF, seaRisk, seaLoss, inAccord, PAN, panStart, panStep, panEnd, panOn, panI, panPol, vaxCost, doseCost, REF, refAdd, refStep, refPol, realMine, DISRESP, disMag, GM2, gSquad, gNat, gBase, gUses, gEvT, gLocked, gExpect, gamesRun, gTable, govKm, SIZEUP, sizeOn, sizeShare, sizeCostH, ALLYCAP, allyCapOn, outPacts, sideOf, TPOP, tpOn, tpSync, GDPPX, LISTED, gdpPxOn, pricesFor, domeUpCash, heavyCost, TERMS, termsTxt, DETFIRE, detFireOn, ROFF_H, SPEC, specOf, specLvl, specCost, specSum, specTxt, COORD, CSG, CRUISE, csgOn, basesFor, coordF, EXLEAD, EXGEAR, EXGEARN, EXGEARFX, EXRIVAL, EXSKILL, EXROLES, EXSTORY, crewBonus, GUIDE, guideState, fastStart, catchF, CATCH, nearOutpost, LOYAL, mysteryPrize, MYST, softFx, pxRefresh, pxGdp, pxInc, PXH, seasRuleDelta, routeCost, blocStageCost, gainXP, LEGEND, legendLvl, legendPts, legendF, legendUsed, BOSSNUKE, whRestock, expedResolve, grandP, campAt, campPlan, campSpawn, campLoot, wgOn, WONDER_MAX, wonderCount, INFRA_LV, infraLv, infraF, infraDesc, progNeed, BOOST_CAP, boostSum, ARMOR, armorWhy, armorLv, armorOf, tankBatch, TANK, STEELUP, domeKm, domeCovers, STANDBY, sdOf, sdTroops, STORE, storeCaps, storeDeep, storeHours, storeUpkeep, popCap, gdpTarget, storeRoom, spoilSafe, spoilRate, storeOn, storeStep, MERC, HQ, SPACE, mercOn, hqLv, BATTER, batOf, batF, JOINT, jointSupport, supplyOn, OUTLV, SUPPLY, opLvl, supplyKm, supplyF, opUpCost, opUpCheck, provInfo, hexRaw, EXRISK, EXP, ARTS, expedCost, expedOdds, expLvl, trekMods, trekSpend, trekBack, trekDb, trekP, trekKind, FIN, finAdd, finSync, slVideo, vpRank, bacVal, crashPoint, crashAt, aidMissionMin, legacy, legacyCount, landCount, TALL, tallLvl, SLOT_LINES, DOMEFIX, domeFixCost, hasCoast, UPG, minL, lvlL, hasInfra, upCost, progCost, reserveCap, routesOf, routePay, routeCut, routeCost, routeOk, cdF, storeKeep, covertCheck, covertCost, covertLock, TAP, dirtyCost, warheadCost, PACT_CAUSE, RARE, rareCost, RES_SLOW, resSlow, TAXDRAG, taxDrag, fairOn, fairScore, liveScore, oldScore, keptAllies, FAIR, FAIR_FROM, covert, covertBegin, cipherIntel, nukeRogue, unrestF, spreadF, CONQ, garrison, conqList, AUTOBUY, autoUnit, autoBuyTick, MUN, munLeft, munRoom, gapF, hvScale, rName, ADMIN, VASSAL, COMEBACK, comebackTick, shieldOn, OUTPOST, outpostCheck, outpostCost, outpostDef, RUSH, CASINO, casinoMax, bjVal, rushTick, starterRoom, overPaused, adminCap, adminState, provAdmin, adminF, officeCost, vassalsOf, OVER, overTick, farLands, holdF, startStrict, startDist, ACH_TIER, ACH_XP, RANK_TAX, promoCash, achGrant, HEAVY, canHeavy, heavyCostTxt, domeLvl, domeMis, domeNuke, canDomeUp, nukeAccident, capMoveCost, canMoveCap, devLvl, devTotal, devCost, routeW, routeStart, tradeVal, gamesOn, gamesF, gamesRank, gamesEnd, disasterHit, foundRebel, breakAway, crisisOn, crisisGoal, crisisRank, crisisEnd, crisisGive, blocOf, sameBloc, blocCap, blocStageCost, blocGoalReward, blocGoalState, blocScore, blocTick, AIRBORNE, airborneOk, P, CN, land, sea, nbrs, pname, measure, pactWar, defending, hitRecently, maxMissiles, NTEST, oceanSite, oceanName, setLandTest, DOME, domeOn, domeEmp, canDome, getCard, orderMult, orderEdge, lawSlots, lawCost, wonderHolder, missionsFor, mReward, fxMul, fxAdd, tcap, STAGE_H, canDeal, bundleTxt, achCheck, rogue, ROGUE_AT, ROGUE_MIN, AI_AGGR_CAP, RELEASE, PROV_MAX, provCheck, BOOST_KEYS, boostTxt, DIRTY, canDirty, INSPECT, inspectFee, OVER, overAt, overstretch, BRIBE, bribeNeeded, bribePrice, bribeRecent, radOn, airBatch, navyBatch, aggrScale, rogueCheck, nuked, nukeF, canWarhead, canLaunch, warheadReady, WARHEAD, devAid, canStrike, bestGen, genF, streakMult, GARRISON, MISSILE, NUKE, GEN_TYPES, CHAINS, troopCap, soft, reach, attackPlan, kmBetween, world, mods, computeOwn, owner, hexesOf, rankOf, rankName, maxHex, R, atWar, warSince, pact, offered, others, wars, allies, traders, embargoed, sanctioned, oilF, cheap, power, score, isCoastal, hasCoast,
     noLimit: () => NOADM, effTax, routeDays: () => ROUTE_D, freeze, thaw, uwOwner, uwStage, puUpkeepH, warCostH, armyF, puF, budget, domeUpkeep, debtRatio, rating, interestRate, CREDIT, radClouds, PEACE_H, TREATY_BREAK, peaceSince, gdpTarget, taxIncome, spendPerTick, upkeep, production, consumption, popCap, prices, spreads, maxBorrow, LOYAL, loyalF, MGAME, mgPrize, mgFee, mgWait, mgShare, mgCheck, mgBegin, mgPay, MKT, mkOn, mktTick, mktDemand, mkRef, mkStock, mkLimit, mkLeft, mkUsed, mkRoomSell, emerRoom, emerUnit,
     recruitBatch, navyBatch, airBatch, spyCap, expandCost, settleCost, actCheck, researchCost, maxTrain, infraCost, fortCost, rallyCost, campaignCost, dailyGrant, left, expandTargets, startOk, hexAge, route, canAttack, defense, navalDefense, atkMult, atkCost, techF, moraleF,
     condOk, normalize, exec, tick, startEvent, applyEff, fmtT, log, news, note, touch, setRel, CARDS };
