@@ -877,15 +877,22 @@ const gamesCfg = () => ({ ...GAMES_DEF, ...(S.config.games || {}) });
 function gamesStart(hours, by) {
   if (S.games && !S.games.over) throw Object.assign(new Error('The World Games are already on.'), { status: 400 });
   hours = Math.max(2, Math.min(96, Math.round(+hours || gamesCfg().hours))); const now = Date.now();
-  S.games = { id: rid(), start: now, end: now + hours * HOUR, inv: {}, spent: {}, botSpent: 0, by: by || null };
-  const t = `🏅 THE WORLD GAMES HAVE BEGUN! For ${hours} hours nations compete in Athletics, the Science Expo and the Culture Festival. Invest on your Overview page: gold, silver and bronze bring prestige and approval.`;
+  S.games = { id: rid(), v2: 1, start: now, end: now + hours * HOUR, ent: {}, tr: {}, res: {}, spent: {}, by: by || null };
+  const first = core.GM2.ev[core.GM2.order[0]], ft = Math.round((S.games.end - now) / (core.GM2.order.length + 1) / 60e3);
+  const t = `🏅 THE WORLD GAMES HAVE BEGUN! Six events over ${hours} hours: ${core.GM2.order.map(k => core.GM2.ev[k].ic + ' ' + core.GM2.ev[k].n).join(', ')}. Every nation has a squad of six athletes: train them, pick who competes and how hard they go. The first event, the ${first.n}, starts in ${ft >= 60 ? Math.round(ft / 60) + ' hours' : ft + ' minutes'}. Open the Games on your Overview page.`;
   systemMessage(t); broadcast('announce', { text: 'The World Games have begun!' }); broadcast('games', S.games); for (const u of Object.keys(S.users)) if (S.docs['nations/' + u]) addNote(u, 'event', t); persist();
 }
 function gamesFinish(W) { const G = S.games; if (!G || G.over) return; W.G = G; const line = core.gamesEnd(W); S.gamesHist.unshift({ id: G.id, start: G.start, over: G.over, results: G.results, champ: G.champ || null }); S.gamesHist = S.gamesHist.slice(0, 20); S.nextGames = Date.now() + gamesCfg().everyD * 864e5 * (.85 + rng() * .3); W.gch = true; systemMessage(line); broadcast('announce', { text: line.slice(0, 140) }); persist(); }
 function gamesLoop(W) {
   const now = Date.now(), c = gamesCfg(), G = S.games;
   if (G && !G.over) {
-    if (now >= G.end) return gamesFinish(W);
+    if (now >= G.end && !G.v2) return gamesFinish(W);
+    if (G.v2) { // second edition: run each event at its time; computer nations put in their best athlete for it
+      for (const ev of core.GM2.order) { if ((G.res || {})[ev] || now < core.gEvT(G, ev)) continue; W.G = G; G.ent = G.ent || {}; G.ent[ev] = G.ent[ev] || {};
+        for (const u of Object.keys(W.A)) { const n = W.A[u]; if (!n || !(n.ai || BOTS.isBot(u)) || n.cap == null || (n.ai && n.ai.boss) || G.ent[ev][u] || rng() > .7) continue; const sq = core.gSquad(G, u); let best = null, bv = -1; for (const a of sq) { if (core.gUses(G, u, a.i).length >= core.GM2.twoEv) continue; const v = core.gBase(a, ev); if (v > bv) { bv = v; best = a.i; } } if (best != null) G.ent[ev][u] = { a: best, tac: rng() < .2 ? 'allout' : rng() < .3 ? 'safe' : 'steady', t: now, bot: 1 }; }
+        const r = core.gamesRun(W, ev, rng); if (r) { const E = core.GM2.ev[ev], top = r.rows.filter(x => !x.dnf).slice(0, 3); systemMessage(`${E.ic} WORLD GAMES · ${E.n}: ${top.length ? top.map((x, i) => `${['🥇', '🥈', '🥉'][i]} ${x.a} (${x.ind ? 'independent' : x.name}, ${x.disp})`).join('  ') : 'no finishers'}. Watch the replay on the Games page.`); broadcast('games', S.games); persist(); } }
+      if (now >= G.end) return gamesFinish(W);
+      return; }
     const tot = Object.values(G.spent || {}).reduce((a, b) => a + b, 0);
     for (const u of Object.keys(W.A)) { if (!BOTS.isBot(u) || rng() > 1 / 60) continue; const n = W.A[u]; if (n.ai && n.ai.boss) continue; if ((G.botSpent || 0) > Math.max(5e7, tot * WP.GAMES.botShare)) break;
       const cat = Object.keys(WP.GAMES.cats)[Math.floor(rng() * 3)], a = Math.floor((n.cash || 0) * .004); if (a >= WP.GAMES.minGive) try { core.exec(W, u, { c: 'games', cat, amt: a }, rng); } catch (e) { if (!e.user) throw e; } }
@@ -897,13 +904,19 @@ function gamesLoop(W) {
 // ---------- natural disasters ----------
 const DIS_DEF = { auto: true, everyH: 6 };
 const disCfg = () => ({ ...DIS_DEF, ...(S.config.dis || {}) });
-function disasterStrike(W, u, kind) {
+function disasterStrike(W, u, kind, catIn) {
   const ids = u ? [u] : Object.keys(W.A).filter(v => core.hexesOf(W, v).length && !(W.A[v].ai && W.A[v].ai.boss)); if (!ids.length) return null;
-  const v = ids[Math.floor(rng() * ids.length)], hs = core.hexesOf(W, v), h = hs[Math.floor(rng() * hs.length)], p = core.P[h];
-  kind = WP.DISASTER[kind] && kind.length < 8 ? kind : p.m ? 'quake' : p.co && rng() < .6 ? 'storm' : p.r ? 'flood' : 'fire';
-  const rec = core.disasterHit(W, v, h, kind); if (!rec) return null; S.dis.unshift(rec); S.dis = S.dis.filter(d => Date.now() < d.until + 24 * HOUR).slice(0, 30); W.disch = true;
-  if (kind === 'fire' || kind === 'quake') S.burn[h] = { t: Date.now(), n: kind === 'fire' ? 8 : 4 };
-  systemMessage(`${WP.DISASTER[kind].ic} DISASTER: ${/^[aeiou]/i.test(WP.DISASTER[kind].n) ? 'an' : 'a'} ${WP.DISASTER[kind].n.toLowerCase()} has struck ${rec.place} in ${rec.name}. Send relief from your Overview page to earn prestige.`); return rec;
+  const v = ids[Math.floor(rng() * ids.length)], hs = core.hexesOf(W, v), h = hs[Math.floor(rng() * hs.length)], p = core.P[h], lat = p.c ? Math.abs(p.c[1]) : 0;
+  // the land decides what can happen there: mountains shake and erupt, coasts take storms and waves, the cold gets blizzards, plains get tornadoes, dry land burns and parches
+  const pick = L => { const t = L.reduce((a, b) => a + b[1], 0); let r = rng() * t; for (const [k, w] of L) { r -= w; if (r <= 0) return k; } return L[0][0]; };
+  const opts = lat > 58 || p.t === 'D' && lat > 60 ? [['blizzard', 6], ['quake', 1]] : p.m ? [['quake', 4], ['volcano', 3], ['blizzard', lat > 40 ? 1 : 0], ['fire', 1]] : p.co ? [['storm', 4], ['tsunami', 2], ['flood', 2], ['quake', 1]] : p.t === 'D' ? [['drought', 4], ['fire', 2], ['quake', 1]] : p.t === 'P' || p.t === 'F' ? [['tornado', 3], ['fire', 2], ['flood', p.r ? 3 : 1], ['drought', 2]] : [['fire', 3], ['flood', p.r ? 3 : 1], ['quake', 1]];
+  kind = WP.DISASTER[kind] && kind.length < 9 && WP.DISASTER[kind].n ? kind : pick(opts.filter(x => x[1] > 0));
+  const cat = catIn >= 1 && catIn <= 5 ? Math.round(catIn) : (() => { let r = rng(); for (let i = 0; i < 5; i++) { r -= WP.DISASTER.catW[i]; if (r <= 0) return i + 1; } return 1; })();
+  const rec = core.disasterHit(W, v, h, kind, cat); if (!rec) return null; S.dis.unshift(rec); S.dis = S.dis.filter(d => Date.now() < d.until + 24 * HOUR).slice(0, 30); W.disch = true;
+  if (['fire', 'quake', 'volcano'].includes(kind)) { S.burn[h] = { t: Date.now(), n: kind === 'fire' ? 4 + cat * 2 : kind === 'volcano' ? 6 + cat * 2 : 2 + cat }; for (const k of rec.spill || []) S.burn[k] = { t: Date.now(), n: 2 + cat }; try { burnList(); } catch (e) {} }
+  const K = WP.DISASTER[kind]; systemMessage(`${K.ic} DISASTER: ${/^[aeiou]/i.test(K.n) ? 'an' : 'a'} ${K.n.toLowerCase()} (${rec.mag}) has struck ${rec.place} in ${rec.name}. ${WP.num(rec.lost)} people lost. Send relief from your Overview page to earn prestige.`);
+  const fx = { id: rec.id, kind, cat, mag: rec.mag, h, c: rec.c, place: rec.place, name: rec.name, u: v, lost: rec.lost, hs: [h, ...(rec.spill || [])], n: 1 + (rec.spill || []).length, t: Date.now() };
+  if (['quake', 'volcano', 'tsunami'].includes(kind) && rec.c) broadcast('cata', { ...fx, dis: 1 }); broadcast('disfx', fx); return rec;
 }
 // ===================== WAR GAMES: a private one-hour battle between two players =====================
 // When both agree, their real nations are frozen exactly as they are (nothing ticks, nobody can attack them) and the two fight
@@ -3284,16 +3297,28 @@ function gameAudit() {
 }
 // WAR MONITOR (Dec 4): a live scoreboard for everyone. Every 5 minutes (and at most once a minute while someone is watching) it records each real nation's score, provinces and power, the same figures the Rankings page shows.
 // Kept 12 hours, in memory only; after a restart it starts again from the hourly ranking points. Only nations active in the last 6 hours are sent, and only whether they were, never when.
-let LIVE = [], liveGz = null, liveAt = 0;
+let LIVE = [], liveGz = null, liveAt = 0, liveGzT = 0;
 function liveSample(force) { try { const now = Date.now(); if (!force && now - liveAt < 5 * 60e3) return; if (now - liveAt < 60e3) return; liveAt = now; const W = mkWorld(), row = {};
   for (const u of Object.keys(W.A)) { if (W.A[u].ai || u === 'admin-test') continue; row[u] = [Math.round(core.score(W, u)), core.hexesOf(W, u).length, Math.round(core.power(W, u))]; }
   if (!LIVE.length) for (const pt of RH) if (now - pt.t <= 12 * HOUR && now - pt.t > 10 * 60e3) { const r = {}; for (const u of Object.keys(row)) if (pt.n[u]) r[u] = [pt.n[u][0], pt.n[u][3], pt.n[u][2]]; LIVE.push([pt.t, r]); }
   LIVE.push([now, row]); LIVE = LIVE.filter(x => now - x[0] <= 12 * HOUR); liveGz = null; } catch (e) { try { logErr('War monitor: ' + (e.stack || e)); } catch (x) {} } }
 setInterval(() => liveSample(false), 60e3).unref();
-function liveBody() { if (liveGz) return liveGz; const now = Date.now(), act = Object.keys((LIVE[LIVE.length - 1] || [0, {}])[1]).filter(u => now - ((S.meta[u] || {}).lastSeen || 0) <= 6 * HOUR);
-  const names = {}; for (const u of act) { const n = S.docs['nations/' + u]; if (n) names[u] = [n.name, n.color || '#8b98a5']; }
+// WAR MONITOR, second edition (Dec 5): besides the chart, the monitor gets every war with its start time, the nations in them (active or not), and a feed of the last
+// 12 hours of battles and strikes between them. Rebuilt at most every 10 seconds, so an open monitor sees a battle within seconds of it happening.
+function liveBody() { const now = Date.now(); if (liveGz && now - liveGzT < 10e3) return liveGz; let W = null; try { W = mkWorld(); } catch (e) {}
+  const last = (LIVE[LIVE.length - 1] || [0, {}])[1], wars = [], inWar = new Set();
+  if (W) { const ids = Object.keys(W.A).filter(u => W.A[u] && W.A[u].cap != null && u !== 'admin-test'); for (let i = 0; i < ids.length; i++) for (let k = i + 1; k < ids.length; k++) { const a = ids[i], b = ids[k]; if (!core.atWar(W, a, b)) continue; const ai = !!(W.A[a].ai || W.A[b].ai); wars.push([a, b, Math.round(core.warSince(W, a, b) || 0), ai ? 1 : 0]); if (!W.A[a].ai) inWar.add(a); if (!W.A[b].ai) inWar.add(b); } }
+  const act = [...new Set([...Object.keys(last).filter(u => now - ((S.meta[u] || {}).lastSeen || 0) <= 6 * HOUR), ...[...inWar].filter(u => last[u])])];
+  const names = {}; for (const u of new Set([...act, ...wars.flat().filter(x => typeof x === 'string')])) { const n = S.docs['nations/' + u]; if (n) names[u] = [n.name, n.color || '#8b98a5', n.ai ? 1 : 0]; }
   const pts = LIVE.map(([t, r]) => [t, Object.fromEntries(act.filter(u => r[u]).map(u => [u, r[u]]))]);
-  return liveGz = zlib.gzipSync(JSON.stringify({ t: now, act, names, pts })); }
+  const pair = new Set(wars.map(w => w[0] + '|' + w[1])), warOf = (a, b) => pair.has(a + '|' + b) || pair.has(b + '|' + a), feed = [];
+  for (const [k, n] of Object.entries(S.docs)) { if (!k.startsWith('nations/') || !n || !n.out) continue; const u = k.slice(8); for (const e of n.out) { if (e.type !== 'battle' || now - (e.t || 0) > 12 * HOUR) continue; const v = e.to; if (!warOf(u, v) && !(names[u] && names[v])) continue;
+    feed.push({ k: 'b', t: e.t, a: u, d: v, h: e.h, win: e.win ? 1 : 0, X: Math.round(e.X || 0), la: Math.round(e.lossA || 0), ld: Math.round(e.lossD || 0), sea: e.sea ? 1 : 0, air: e.air ? 1 : 0, armor: e.armor ? 1 : 0, vas: e.vassal ? 1 : 0 }); } }
+  for (const x of S.strikeLog || []) { if (now - (x.t || 0) > 12 * HOUR) break; feed.push({ k: 's', t: x.t, a: x.by, d: x.to, kind: x.kind, n: x.n || 1, hits: x.hits || 0, lost: Math.round(x.lost || 0), place: x.place || '' }); }
+  for (const x of S.nukes || []) if (now - (x.t || 0) <= 12 * HOUR) feed.push({ k: 'n', t: x.t, a: x.by, d: x.to, place: x.place || '' });
+  for (const f of feed) for (const u of [f.a, f.d]) if (u && !names[u]) { const n = S.docs['nations/' + u]; if (n) names[u] = [n.name, n.color || '#8b98a5', n.ai ? 1 : 0]; }
+  feed.sort((a, b) => b.t - a.t);
+  liveGzT = now; return liveGz = zlib.gzipSync(JSON.stringify({ t: now, act, names, pts, wars, feed: feed.slice(0, 160) })); }
 function rankPoint(W) {
   const n = {}; for (const u of Object.keys(W.A)) n[u] = [core.score(W, u), Math.round(W.A[u].gdp || 0), Math.round(core.power(W, u)), core.hexesOf(W, u).length];
   const now = Date.now(), wc = worldCash(W); RH.push({ t: now, n, c: wc.all, cp: wc.players }); /* world money totals only: each treasury stays private */ RH = RH.filter(p => now - p.t <= 7 * 24 * HOUR); rhGz = null;
@@ -3992,9 +4017,9 @@ async function adminRoute(p, req, res, me) {
     if (op === 'settings') { const c = crisisCfg(); if (b.auto != null) c.auto = !!b.auto; if (isFinite(+b.everyD) && b.everyD !== '') c.everyD = Math.max(.5, Math.min(30, +b.everyD)); if (isFinite(+b.hours) && b.hours !== '') c.hours = Math.max(2, Math.min(96, Math.round(+b.hours))); if (WP.CRISIS.diff[b.diff]) c.diff = b.diff; if (Array.isArray(b.types)) c.types = b.types.filter(k => WP.CRISES[k]);
       S.config.crisis = c; if (b.nextH != null && isFinite(+b.nextH) && b.nextH !== '') S.nextCrisis = Date.now() + Math.max(0, +b.nextH) * HOUR; persist(); audit(me.name, 'Changed world crisis settings', JSON.stringify(c)); return send(res, 200, { ok: true }); }
     if (op === 'gstart') { gamesStart(b.hours, me.name); audit(me.name, 'Started the World Games', null, `${b.hours || gamesCfg().hours}h`); return send(res, 200, { ok: true }); }
-    if (op === 'gend') { if (!S.games || S.games.over) return send(res, 400, { error: 'The World Games are not on.' }); const W = mkWorld(); if (b.cancel) { S.games = null; W.gch = true; systemMessage('The World Games were called off.'); } else gamesFinish(W); commit(W); audit(me.name, 'Ended the World Games', null, b.cancel ? 'cancelled' : 'medals awarded'); return send(res, 200, { ok: true }); }
+    if (op === 'gend') { if (!S.games || S.games.over) return send(res, 400, { error: 'The World Games are not on.' }); const W = mkWorld(); if (b.cancel) { S.games = null; W.gch = true; systemMessage('The World Games were called off.'); } else { if (S.games.v2) { W.G = S.games; for (const ev of core.GM2.order) if (!(S.games.res || {})[ev]) core.gamesRun(W, ev, rng); } gamesFinish(W); } commit(W); audit(me.name, 'Ended the World Games', null, b.cancel ? 'cancelled' : 'medals awarded'); return send(res, 200, { ok: true }); }
     if (op === 'gsettings') { const c = gamesCfg(); if (b.auto != null) c.auto = !!b.auto; if (isFinite(+b.everyD) && b.everyD !== '') c.everyD = Math.max(.5, Math.min(30, +b.everyD)); if (isFinite(+b.hours) && b.hours !== '') c.hours = Math.max(2, Math.min(96, Math.round(+b.hours))); S.config.games = c; persist(); audit(me.name, 'Changed World Games settings', JSON.stringify(c)); return send(res, 200, { ok: true }); }
-    if (op === 'dstrike') { const W = mkWorld(); const t = typeof b.target === 'string' && Object.prototype.hasOwnProperty.call(W.A, b.target) ? b.target : null; const rec = disasterStrike(W, t, String(b.kind || '')); if (!rec) return send(res, 400, { error: 'No nation to strike.' }); commit(W); audit(me.name, 'Triggered a disaster', rec.name, `${rec.kind} at ${rec.place}`); return send(res, 200, { ok: true }); }
+    if (op === 'dstrike') { const W = mkWorld(); const t = typeof b.target === 'string' && Object.prototype.hasOwnProperty.call(W.A, b.target) ? b.target : null; const rec = disasterStrike(W, t, String(b.kind || ''), +b.cat || 0); if (!rec) return send(res, 400, { error: 'No nation to strike.' }); commit(W); audit(me.name, 'Triggered a disaster', rec.name, `${rec.kind} at ${rec.place}`); return send(res, 200, { ok: true }); }
     if (op === 'nukeacc') { const W = mkWorld(); const t = typeof b.target === 'string' && Object.prototype.hasOwnProperty.call(W.A, b.target) ? b.target : null; const pool = t ? [t] : Object.keys(W.A).filter(k => W.A[k].nuke); if (!pool.length) return send(res, 400, { error: 'No nation has a nuclear program.' }); if (t && !W.A[t].nuke) return send(res, 400, { error: `${W.A[t].name} has no nuclear program.` }); const r = nukeAccidentNow(W, pool[Math.floor(rng() * pool.length)]); commit(W); audit(me.name, 'Triggered a nuclear accident', r.name, r.place); return send(res, 200, { ok: true }); }
     if (op === 'camps') { const c = { ...CAMP_DEF, ...(S.config.campCfg || {}) }, was = JSON.stringify({ on: S.config.camps !== false, ...c }); if (b.on != null) S.config.camps = !!b.on;
       if (isFinite(+b.max) && b.max !== '') c.max = Math.max(1, Math.min(50, Math.round(+b.max))); if (b.perPlayer != null) c.perPlayer = !!b.perPlayer; if (isFinite(+b.everyMin) && b.everyMin !== '') c.everyMin = Math.max(10, Math.min(1440, Math.round(+b.everyMin))); if (isFinite(+b.lifeH) && b.lifeH !== '') c.lifeH = Math.max(2, Math.min(168, Math.round(+b.lifeH)));
