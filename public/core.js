@@ -1616,7 +1616,7 @@ function Core(PD, CARDS) {
     const mob = tq(W, W.m.mobilize * MIN); if (W.now - warSince(W, u, v) < mob) return `Forces are mobilizing — ready in ${fmtT(mob - (W.now - warSince(W, u, v)))}.`;
     const theyHitMe = hitRecently(W, u, v);
     // AI nations get none of the protections meant for real players
-    if (!theyHitMe && !n.ai && W.now - n.created < W.cfg.protectH * HOUR && !(n.out || []).some(e => e.type === 'battle')) return `${n.name} is under new-nation protection.`;
+    if (!theyHitMe && !n.ai && !n.protOff && W.now - n.created < W.cfg.protectH * HOUR && !(n.out || []).some(e => e.type === 'battle')) return `${n.name} is under new-nation protection.`;
     if (shieldOn(W, n)) return `${n.name} is rebuilding under international protection for another ${fmtT(n.shield - W.now)}.`;
     const fairWar = (R(W, u, v).fair || 0) === 1;
     if (W.cfg.weakRule && !theyHitMe && !fairWar && !n.ai && score(W, v) < score(W, u) * .4) return `${n.name} is far weaker than you. Attacking them is not permitted.`;
@@ -1658,7 +1658,8 @@ function Core(PD, CARDS) {
     return { rt: r.rt, km: r.km, via: r.via, staged: r.staged, base: r.base, csg: r.csg, coord: CO.who.length ? { pct: Math.round((CO.f - 1) * 100), who: CO.who } : undefined, mult, costX: cx, X, AIR, maxX, perShip: AIRB ? AIRBORNE.per : perShip, cost, h: +h, v, defAllies: allies(W, v).filter(a => a !== u && !pact(W, a, u, 'ally')).map(a => ({ a, name: W.A[a].name, t: Math.round((W.A[a].troops || 0) * .1) })).filter(x => x.t > 0).sort((x, y) => y.t - x.t), defOwn: Math.round((d.troops || 0) * .5 + Math.min((d.air || 0) * 10, (d.troops || 0) * .5)), defCap: lentCapOn(W), atk: Math.round(atk), def: Math.round(def), chance, sup, supStr: Math.round(supStr), bat: batOf(W, d, h), wx: seasonInfo(W, h), mode: ARM ? 'armor' : 'inf', armWhy, dev: devLvl(d, h), lossF: ARM ? AO.loss : 1, arm: AO, regroupMin: r.rt === 'ocean' || AIRB ? 60 : r.rt === 'march' ? 45 : 30 };
   }
   const terrainF = (h, rt) => (P[h].m ? 1.25 : 1) * (P[h].r && rt === 'land' ? 1.15 : 1);
-  const opLvl = (n, h) => n && n.outposts && n.outposts[h] ? Math.min(OUTLV.max, Math.max(1, (n.opl || {})[h] || 1)) : 0;
+  const oplOf = n => n && n.opl && !Array.isArray(n.opl) && typeof n.opl === 'object' ? n.opl : {}; // outpost levels (Dec 5: no longer shares a name with the operation locks)
+  const opLvl = (n, h) => n && n.outposts && n.outposts[h] ? Math.min(OUTLV.max, Math.max(1, oplOf(n)[h] || 1)) : 0;
   const outpostDef = (W, n, h) => { const o = n && n.outposts; if (!o) return 1; if (o[h]) return OUTLV.def[opLvl(n, h)]; let b = 1; for (const k of land(h)) if (o[k] && owner(W, k) === owner(W, h)) b = Math.max(b, OUTLV.def[opLvl(n, k)]); return b; };
   // distance to the nearest base: the capital, or an outpost (whose reach grows with its level)
   // distance for governing a far-flung province (Dec 5): from the capital or the nearest outpost you still hold, whichever is closer
@@ -2138,7 +2139,7 @@ function Core(PD, CARDS) {
     { const cf = ceasefireMsg(W, me, n); if (cf) return cf; }
     const mob = tq(W, W.m.mobilize * MIN); if (W.now - warSince(W, u, v) < mob) return `Forces are mobilizing — ready in ${fmtT(mob - (W.now - warSince(W, u, v)))}.`;
     const theyHitMe = hitRecently(W, u, v);
-    if (!theyHitMe && !n.ai && W.now - n.created < W.cfg.protectH * HOUR && !(n.out || []).some(e => e.type === 'battle')) return `${n.name} is under new-nation protection.`;
+    if (!theyHitMe && !n.ai && !n.protOff && W.now - n.created < W.cfg.protectH * HOUR && !(n.out || []).some(e => e.type === 'battle')) return `${n.name} is under new-nation protection.`;
     if (shieldOn(W, n)) return `${n.name} is rebuilding under international protection for another ${fmtT(n.shield - W.now)}.`;
     if (!noRearm && left(W, me, 'strike')) return `Your strike forces are rearming: ${fmtT(left(W, me, 'strike'))}.`;
     return null;
@@ -2499,7 +2500,7 @@ function Core(PD, CARDS) {
     if (!atWar(W, u, v)) return `You are not at war with ${d.name}. Declare war first.`;
     { const cf = ceasefireMsg(W, me, d); if (cf) return cf; }
     const mob = tq(W, W.m.mobilize * MIN); if (W.now - warSince(W, u, v) < mob) return `Forces are mobilizing — ready in ${fmtT(mob - (W.now - warSince(W, u, v)))}.`;
-    if (!d.ai && W.now - d.created < W.cfg.protectH * HOUR) return `${d.name} is under new-nation protection.`;
+    if (!d.ai && !d.protOff && W.now - d.created < W.cfg.protectH * HOUR) return `${d.name} is under new-nation protection.`;
     if (shieldOn(W, d)) return `${d.name} is rebuilding under international protection for another ${fmtT(d.shield - W.now)}.`;
     // no waiting period: once at war (after the usual few minutes of mobilizing) an armed warhead can be launched
     if (!W.cfg.nukeTest && !struckBy(W, me, v) && W.now - warSince(W, u, v) < tq(W, nkT(W).warH * HOUR)) return `A nuclear strike is a last resort: you must be at war with ${d.name} for ${fmtT(tq(W, nkT(W).warH * HOUR))} first (${fmtT(tq(W, nkT(W).warH * HOUR) - (W.now - warSince(W, u, v)))} left).`;
@@ -2629,11 +2630,12 @@ function Core(PD, CARDS) {
       if (them.overlord === u) fail(`${them.name} is your vassal. Release it first.`); if (me.overlord === v) fail(`You are ${them.name}'s vassal. Declare independence instead.`);
       if (rankOf(me.xp) < 2) fail('You must reach the rank of Mayor to declare war.');
       if (atWar(W, u, v)) fail('You are already at war.');
-      if (!them.ai && W.now - them.created < W.cfg.protectH * HOUR && !(them.out || []).some(e => e.type === 'battle') && !hitRecently(W, u, v)) fail(`${them.name} is under new-nation protection for another ${fmtT(them.created + W.cfg.protectH * HOUR - W.now)}. You can declare war once it ends.`); // protection also ends early if they attack someone
+      if (!them.ai && !them.protOff && W.now - them.created < W.cfg.protectH * HOUR && !(them.out || []).some(e => e.type === 'battle') && !hitRecently(W, u, v)) fail(`${them.name} is under new-nation protection for another ${fmtT(them.created + W.cfg.protectH * HOUR - W.now)}. You can declare war once it ends.`); // protection also ends early if they attack someone
       if (W.m.truce) fail('A World Council truce is in force: no new wars may be declared until it ends.');
       if ((me.demil || 0) > W.now) fail(`You agreed to stand down in a peace treaty: you cannot declare a new war for another ${fmtT(me.demil - W.now)}.`);
       let brk = false; { const pt = peaceSince(W, u, v); if (pt && W.now - pt < tq(W, PEACE_H * HOUR)) { if (me.ai) fail(`You signed a peace treaty with ${them.name} ${fmtT(W.now - pt)} ago.`); brk = true; } }
       if (sameBloc(W, u, v)) fail(`${them.name} is in your alliance. Leave the alliance or remove them before declaring war.`);
+      if (!me.ai && !me.protOff && W.now - me.created < W.cfg.protectH * HOUR) { me.protOff = W.now; log(me, 'You declared war, so your new-nation protection has ended: other nations can now attack you.', W); note(W, u, 'war', '🛡 Your new-nation protection has ended because you declared war. Other nations can now declare war on you and attack.'); } // Dec 5: a protected nation that starts a war loses its protection
       breakRoute(W, u, v, 'war'); setRel(me, v, 'war', t); setRel(me, v, 'unally', t); setRel(me, v, 'untrade', t); me.rel[v].fair = score(W, v) >= score(W, u) * .4 ? 1 : 0;
       if (brk) { setRel(me, v, 'brk', W.now + tq(W, TREATY_BREAK.h * HOUR)); news(W, u, `${me.name} has broken its peace treaty with ${them.name} and declared war.`); log(me, `You broke your peace treaty with ${them.name}. This war costs ${TREATY_BREAK.x}× the usual upkeep for the next ${TREATY_BREAK.h} hour.`, W); log(them, `${me.name} broke its peace treaty and declared war on you.`, W); note(W, v, 'war', `${me.name} broke your peace treaty and declared war on you!`); }
       else { news(W, u, `${me.name} has declared war on ${them.name}.`); log(them, `${me.name} has declared war on you.`, W); note(W, v, 'war', `${me.name} has declared war on you!`); }
@@ -2922,7 +2924,7 @@ function Core(PD, CARDS) {
     if (rankOf(n.xp) < OUTLV.rank[L + 1]) return `A level ${L + 1} outpost needs the rank of ${RANKS[OUTLV.rank[L + 1]][1]}.`; if (left(W, n, 'outpost')) return `Your engineers are still building: ${fmtT(left(W, n, 'outpost'))}.`;
     const c = opUpCost(W, u, h); if (n.cash < c.cash || (n.res.steel || 0) < c.steel || (n.res.oil || 0) < c.oil) return `Upgrading to level ${L + 1} costs ${money(c.cash)}, ${num(c.steel)} steel and ${num(c.oil)} oil.`; return null; }
   function upOutpost(W, u, h) { h = Number(h); const why = opUpCheck(W, u, h); if (why) fail(why); const n = W.A[u], c = opUpCost(W, u, h), L = opLvl(n, h) + 1;
-    n.cash -= c.cash; n.res.steel -= c.steel; n.res.oil -= c.oil; n.opl = { ...(n.opl || {}), [h]: L }; n.cd.outpost = W.now + tq(W, OUTPOST.cdH * HOUR); gainXP(W, u, 20 * L);
+    n.cash -= c.cash; n.res.steel -= c.steel; n.res.oil -= c.oil; n.opl = { ...oplOf(n), [h]: L }; n.cd.outpost = W.now + tq(W, OUTPOST.cdH * HOUR); gainXP(W, u, 20 * L);
     log(n, `🏰 Outpost at ${pname(h)} upgraded to level ${L}: its supply lines reach ${num(OUTLV.km[L])} km further and it defends ${Math.round((OUTLV.def[L] - 1) * 100)}% better.`, W); touch(W, u); return { msg: `🏰 Outpost at ${pname(h)} is now level ${L}.` }; }
   function dropOutpost(W, u, h) { const n = W.A[u]; if (!n || !n.outposts || !n.outposts[h]) fail('There is no outpost there.'); const o = { ...n.outposts }; delete o[h]; n.outposts = o; if (n.opl) { const l = { ...n.opl }; delete l[h]; n.opl = l; } log(n, `Outpost at ${pname(h)} dismantled.`, W); touch(W, u); return { msg: `Outpost at ${pname(h)} dismantled. The province stays yours.` }; }
   function outpostTidy(W, u) { const n = W.A[u]; if (!n || !n.outposts) return false; let ch = false; const o = { ...n.outposts }; for (const h of Object.keys(o)) if (owner(W, +h) !== u) { delete o[h]; if (n.opl) delete n.opl[h]; ch = true; log(n, `Your outpost at ${pname(+h)} was lost.`, W); } if (ch) { n.outposts = o; touch(W, u); } return ch; }
@@ -4525,7 +4527,7 @@ function Core(PD, CARDS) {
         const k = String(c.k || ''); if (!has(LEGEND.perks, k)) fail('Unknown perk.'); if (L < 1) fail(`Legend levels start at ${num(LEGEND.from)} XP (the rank of World Power), with one every ${num(LEGEND.per)} XP after that.`);
         if (legendUsed(n) >= L) fail(`All your points are spent. Your next Legend level comes at ${num(LEGEND.from + (L + 1) * LEGEND.per)} XP.`); if (legendPts(n, k) >= LEGEND.max) fail(`${LEGEND.perks[k].n} is already at its maximum of ${LEGEND.max} points.`);
         n.lg[k] = legendPts(n, k) + 1; touch(W, u); const P_ = LEGEND.perks[k]; return { msg: `${P_.ic} ${P_.n} is now ${n.lg[k]} of ${LEGEND.max}: ${P_.fmt(legendF(n, k))}.` }; }
-      case 'oplock': { const n = W.A[u]; if (!n) fail('Found a nation first.'); const ks = new Set(ACTS.map(x => x.k)); n.opl = [...new Set((Array.isArray(c.ks) ? c.ks : []).map(String))].filter(k => ks.has(k)).slice(0, 40); touch(W, u); return { msg: '' }; } // the operations a player locked out of Run all, kept with the account so every device uses them
+      case 'oplock': { const n = W.A[u]; if (!n) fail('Found a nation first.'); const ks = new Set(ACTS.map(x => x.k)); n.oplk = [...new Set((Array.isArray(c.ks) ? c.ks : []).map(String))].filter(k => ks.has(k)).slice(0, 40); if (Array.isArray(n.opl)) delete n.opl; touch(W, u); return { msg: '' }; } // the operations a player locked out of Run all, kept with the account so every device uses them
       case 'pu': return prestigeUnit(W, u, String(c.k), !!c.sell);
       case 'cosmetic': return cosmetic(W, u, String(c.slot), c.k == null ? null : String(c.k));
       case 'crisis': return crisisCmd(W, u, String(c.op || ''), c.amt, rng);
