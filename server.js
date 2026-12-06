@@ -3189,6 +3189,7 @@ function pcAct(uid, b) { if (!pcOn()) return { error: 'Player companies are clos
   else return { error: 'Unknown action.' };
   core.touch(W, uid); commit(W); persist(); return { ok: true, msg, view: pcView(uid) }; }
 // ================= PREDICTION MARKET (Dec 5) =================
+const pmMapKey = () => `${S.mapVersion || 0}:${S.map2 ? 1 : 0}:${S.map3 ? 1 : 0}`; // which map the province numbers belong to
 // Nations stake treasury money on simple questions that settle by themselves: who leads the world by score a day from now, and which side of a war between two players takes more of the other's land in the next day.
 // It is a shared pool: the winners split everything staked (less a 5% cut that leaves the world), so the payout moves as bets come in. To stop it being used to pass money between friends, each nation
 // can stake at most 2% of its GDP on one question, and the two sides of a war cannot bet on their own war.
@@ -3257,8 +3258,9 @@ function pmPay(W, m, win) { const tot = pmTotal(m), onWin = win != null ? (m.poo
   return out; }
 function pmResolve(W, m, now) { let win = null, why = '';
   if (m.k === 'lead') { const top = Object.keys(W.A).filter(u => W.A[u] && W.A[u].cap != null && !(W.A[u].ai && W.A[u].ai.boss)).sort((a, b) => core.score(W, b) - core.score(W, a))[0]; win = top ? (m.opts.some(o => o.id === top) ? top : 'field') : null; why = top ? `${W.A[top].name} leads the world` : 'nobody leads'; }
+  else if (m.k === 'war' && m.mv !== undefined && m.mv !== pmMapKey()) { win = null; why = 'the map changed while it was running, so the question is void'; } // Dec 6: province numbers change with the map
   else if (m.k === 'war' && m.peace) { win = null; why = 'the two sides made peace before the time was up, so the question is void'; } // Dec 5 audit: a treaty (which can hand over land) never decides a bet
-  else if (m.k === 'war') { const own = h => W.OWN[h] && W.OWN[h].u, ga = (m.hb || []).filter(h => own(h) === m.a).length, gb = (m.ha || []).filter(h => own(h) === m.b).length; win = ga > gb ? m.a : gb > ga ? m.b : null; why = win ? `${(W.A[win] || {}).name || 'The winner'} took ${Math.max(ga, gb)} province${Math.max(ga, gb) > 1 ? 's' : ''} against ${Math.min(ga, gb)}` : `it ended level (${ga} each)`; }
+  else if (m.k === 'war') { /* Dec 6: only land actually captured in battle during the market counts (not land that changed hands any other way) */ const own = h => W.OWN[h] && W.OWN[h].u, cq = (h, x) => !m.capOn || (m.cap || {})[h] === x, ga = (m.hb || []).filter(h => own(h) === m.a && cq(h, m.a)).length, gb = (m.ha || []).filter(h => own(h) === m.b && cq(h, m.b)).length; win = ga > gb ? m.a : gb > ga ? m.b : null; why = win ? `${(W.A[win] || {}).name || 'The winner'} took ${Math.max(ga, gb)} province${Math.max(ga, gb) > 1 ? 's' : ''} against ${Math.min(ga, gb)}` : `it ended level (${ga} each)`; }
   if (PMQ[m.k]) { try { const r = PMQ[m.k].res(W, m) || {}; win = r.win == null ? null : r.win; why = r.why || ''; } catch (e) { win = null; why = 'it could not be settled, so every stake was returned'; logErr('prediction question ' + m.k + ': ' + (e.stack || e)); } }
   const paid = pmPay(W, m, win), tot = pmTotal(m), wn = win == null ? null : (m.opts.find(o => o.id === win) || {}).n || null;
   S.pm.hist.unshift({ id: m.id, k: m.k, ab: m.k === 'war' ? m.a + '|' + m.b : undefined, q: m.q, win: wn, why, total: tot, t: now, paid }); S.pm.hist = S.pm.hist.slice(0, 20);
@@ -3278,7 +3280,7 @@ function pmLoop() { try { if (!pmOn() || SHUTTING) return; if (finaleLock()) ret
       const wars = []; for (const a of Object.keys(W.A)) if (live(a)) for (const b of core.wars(W, a)) if (a < b && live(b)) wars.push([a, b]);
       wars.sort((x, y) => (core.score(W, y[0]) + core.score(W, y[1])) - (core.score(W, x[0]) + core.score(W, x[1])));
       for (const [a, b] of wars) { if (!roomDay) break; if (S.pm.m.filter(m => m.k === 'war').length >= PM.maxWar) break; if (S.pm.m.some(m => m.k === 'war' && ((m.a === a && m.b === b) || (m.a === b && m.b === a)))) continue; if (S.pm.hist.some(h => h.k === 'war' && h.ab === a + '|' + b && now - h.t < 2 * HOUR)) continue;
-        mk({ k: 'war', a, b, q: `${W.A[a].name} against ${W.A[b].name}: who takes more of the other's land in 24 hours?`, opts: [{ id: a, n: W.A[a].name }, { id: b, n: W.A[b].name }], ha: core.hexesOf(W, a).map(Number), hb: core.hexesOf(W, b).map(Number) }); } }
+        mk({ k: 'war', a, b, q: `${W.A[a].name} against ${W.A[b].name}: who takes more of the other's land in 24 hours?`, opts: [{ id: a, n: W.A[a].name }, { id: b, n: W.A[b].name }], ha: core.hexesOf(W, a).map(Number), hb: core.hexesOf(W, b).map(Number), capOn: 1, cap: {}, mv: pmMapKey() }); } }
     if (ch) { commit(W); persist(); } } catch (e) { logErr('prediction market: ' + (e.stack || e)); } }
 // Dec 6: one-time repair for the score-leader market settled on Dec 6 with nobody paid (the bug above). Land of Striphe (860M) and New America (100M) had called County of Sin;
 // the 6.5M staked on other answers is shared between them after the 5% cut, on top of their own stakes.
@@ -4920,9 +4922,11 @@ async function handle(req, res) {
       let r;
       let fair = null, useRng = rng; if (b.c === 'casino') { fair = fairOf(me.id); W.fairNonce = fair.nonce; W.fairHash = sha256(fair.seed); W.fairAt = nz => fairRng({ seed: fair.seed, client: fair.client, nonce: nz }); useRng = fairRng(fair); }
       const readyAt = b.c === 'act' && W.A[me.id] ? +((W.A[me.id].cd || {})[String(b.k)] || 0) : 0;
+      const preOwn = b.c === 'attack' && W.OWN[+b.h] ? W.OWN[+b.h].u : null;
       try { r = core.exec(W, me.id, b, useRng); }
       catch (e) { if (e.user) { actLog(me.id, W, b, false, e.message); return send(res, 400, { error: e.message }); } throw e; }
       if (fair) { if (r.casino) r.casino.fair = { nonce: fair.nonce, hash: W.fairHash }; fair.nonce++; }
+      if (preOwn && r && r.battle && r.battle.win) try { for (const m of (S.pm && S.pm.m) || []) if (m.k === 'war' && m.capOn && ((m.a === me.id && m.b === preOwn) || (m.b === me.id && m.a === preOwn))) { m.cap = m.cap || {}; m.cap[+b.h] = me.id; } } catch (e) {}
       if (b.c === 'dip' && b.kind === 'peace' && typeof b.v === 'string' && S.users[b.v] && !BOTS.isBot(b.v) && r.msg !== undefined && core.atWar(W, me.id, b.v)) { const seen = (S.meta[b.v] || {}).lastSeen || 0, on = [...clients].some(c => c.uid === b.v); if (!on && Date.now() - seen >= PEACE_IDLE.awayH * 36e5) r.msg = `Peace offered. They haven't played for over a day, so if they don't answer within ${PEACE_IDLE.waitH} hours, peace is signed for them automatically.`; }
       actLog(me.id, W, b, true, r.msg); try { botRecord(me.id, b, readyAt, req, b.c === 'act' && W.A[me.id] ? Math.max(0, +((W.A[me.id].cd || {})[String(b.k)] || 0) - Date.now()) : 0); } catch (e) {} pactCheck(W); if (W.crch || (b.c === 'attack' && S.crisis)) crisisCheck(W);
       if (b.c === 'found' && !S.fresh && W.A[me.id] && (S.meta[me.id] || {}).dormant) { const d = S.meta[me.id].dormant, n = W.A[me.id]; delete S.meta[me.id].dormant; // a nation released while its leader was away comes back with them
