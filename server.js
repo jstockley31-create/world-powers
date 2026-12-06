@@ -2971,7 +2971,8 @@ const FNC = { ipo: { everyD: 7, everyDS: 2, bookH: 24, bookHS: 6, lockH: 1, min:
   ma: { everyH: 72, everyHS: 24, voteH: 12, voteHS: 4, block: .25, raise: .5, cashOk: .02, cashUp: .04 },
   tip: { cdH: 6, spies: 3, pMin: .35, pPer: .01, pMax: .8, costGdp: .0004, costMin: 5e6, right: .75, winH: 12 },
   auc: { h: 12, minH: 1, min: 1e7, capGdp: .5, terms: [1, 3, 7], maxRate: 20, bidMin: 1e6, defD: 7 },
-  sav: { terms: [{ d: 1, r: .007 }, { d: 3, r: .01 }, { d: 7, r: .013 }], capGdp: .25, min: 1e6, maxN: 6, pen: .02 } };
+  // Dec 6 (owner's decision): savings raised from 0.7/1.0/1.3% a day so they stay a little below bonds
+  sav: { terms: [{ d: 1, r: .015 }, { d: 3, r: .018 }, { d: 7, r: .02 }], capGdp: .25, min: 1e6, maxN: 6, pen: .02 } };
 const FIN_IPO = [['SHIP', 'Blue Horizon Shipping', '🚢', 'Shipping', 1.1], ['AIRW', 'Skyward Airlines', '✈', 'Airlines', 1.3], ['BANK', 'Sovereign Bank', '🏦', 'Banking', 1], ['PHRM', 'Helix Pharma', '💊', 'Medicine', .6], ['ORBT', 'Orbital Dynamics', '🚀', 'Space', 1.5], ['MINE', 'Deepcore Mining', '⛏', 'Mining', 1.1],
   ['MEDI', 'Lantern Media', '📺', 'Media', .9], ['RAIL', 'Continental Rail', '🚆', 'Railways', .8], ['VOLT', 'Volt Energy', '⚡', 'Energy', .9], ['ROBO', 'Cobalt Robotics', '🤖', 'Robotics', 1.4], ['INSR', 'Bulwark Insurance', '☂', 'Insurance', .7], ['TOUR', 'Wayfarer Travel', '🧳', 'Travel', 1.2]];
 const FIN_FUNDS = { WAR: { n: 'War fund', ic: '⚔', d: 'Does well when the world fights: defense, oil and steel.', w: { AEGS: .5, MOIL: .25, TITN: .25 } }, PEACE: { n: 'Peace fund', ic: '🕊', d: 'Does well in quiet times: technology, food and building.', w: { NOVA: .4, HRVS: .4, TITN: .2 } },
