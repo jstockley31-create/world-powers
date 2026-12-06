@@ -151,6 +151,7 @@ function map2Switch(why) {
   setTimeout(() => { try { broadcast('config', effCfg()); broadcast('reload', { t: Date.now() }); } catch (e) {} }, 400);
   return true;
 }
+let MAP3AREA = null; const map3A = i => { if (!MAP3AREA) { MAP3AREA = []; try { const t = fs.readFileSync(path.join(__dirname, 'public', 'prov3.js'), 'utf8'); const P_ = JSON.parse(t.slice(t.indexOf('=') + 1, t.lastIndexOf(';'))); MAP3AREA = P_.p.map(p => p.a || 0); } catch (e) {} } return MAP3AREA[+i] || 0; }; // smallest new provinces become the legacy pieces
 let MAP3M = null; const map3M = () => MAP3M || (MAP3M = JSON.parse(fs.readFileSync(path.join(__dirname, 'map3-move.json'), 'utf8')));
 // move a set of nations from the old map to the new one. docs: { id: nation }. Returns counts. World-level lists are moved by map3World.
 function map3Move(docs) { const M = map3M(), O2N = M.old2new, N2O = M.new2old, main = h => { const L = O2N[h]; return L && L.length ? L[0][0] : null; };
@@ -165,14 +166,21 @@ function map3Move(docs) { const M = map3M(), O2N = M.old2new, N2O = M.new2old, m
     if (pick != null) { taken.add(pick); capOf[u] = pick; win[pick] = u; } }
   let moved = 0; const per = {};
   for (const [u, n] of Object.entries(docs)) { if (!n) continue; const hx = {}, dev = {}, oldDev = n.dev || {}, oldHex = n.hexes || {};
-    for (let i = 0; i < P3; i++) { if (win[i] !== u) continue; let t = null, dw = 0, da = 0; for (const [h, a] of N2O[i] || []) { if (own[h] !== u) continue; t = t == null ? oldHex[h] : Math.min(t, oldHex[h]); dw += (oldDev[h] || 0) * a; da += a; } hx[i] = t || Date.now(); const lv = da ? Math.round(dw / da) : 0; if (lv > 0) dev[i] = Math.min(4, lv); }
+    const raw = {}; for (let i = 0; i < P3; i++) { if (win[i] !== u) continue; let t = null, dw = 0, da = 0; for (const [h, a] of N2O[i] || []) { if (own[h] !== u) continue; t = t == null ? oldHex[h] : Math.min(t, oldHex[h]); dw += (oldDev[h] || 0) * a; da += a; } hx[i] = t || Date.now(); if (da && dw > 0) raw[i] = dw / da; }
+    { // development is conserved: the nation keeps the same total number of development levels, spread over its new provinces where they were (at most 4 each)
+      const T = Object.entries(oldDev).filter(([h]) => oldHex[h] != null && own[h] === u).reduce((s, [, l]) => s + (l || 0), 0), sum = Object.values(raw).reduce((s, x) => s + x, 0);
+      if (T > 0 && sum > 0) { const k = T / sum, want = Object.entries(raw).map(([i, x]) => [i, Math.min(4, x * k)]); let left = T; for (const [i, x] of want) { const f = Math.floor(x); if (f > 0) { dev[i] = f; left -= f; } }
+        for (const [i, x] of want.slice().sort((a, b) => (b[1] % 1) - (a[1] % 1))) { if (left <= 0) break; if ((dev[i] || 0) < 4 && x % 1 > 0) { dev[i] = (dev[i] || 0) + 1; left--; } } } }
     if (capOf[u] != null) { const c = capOf[u]; if (hx[c] == null) hx[c] = oldHex[n.cap] || Date.now(); const cl = oldDev[n.cap] || 0; if (cl > (dev[c] || 0)) dev[c] = cl; n.cap = c; }
     const spec = {}; for (const [h, l] of Object.entries(n.spec || {})) { const m = main(h); if (m != null && hx[m] != null) spec[m] = Math.max(spec[m] || 0, l); }
     const outp = {}, opl = {}, oldOpl = n.opl && !Array.isArray(n.opl) ? n.opl : {}; for (const [h, t] of Object.entries(n.outposts || {})) { const m = main(h); if (m != null && hx[m] != null && m !== n.cap) { outp[m] = t; if (oldOpl[h]) opl[m] = Math.max(opl[m] || 1, oldOpl[h]); } }
     const rm = x => x && x.h != null ? { ...x, h: main(x.h) != null ? main(x.h) : x.h } : x;
     n.hexes = hx; n.dev = dev; n.spec = spec; n.outposts = outp; n.opl = opl; if (n.rad) n.rad = rm(n.rad); if (Array.isArray(n.rads)) n.rads = n.rads.map(rm); if (n.nuked && n.nuked.h != null) n.nuked = rm(n.nuked);
-    const before = Object.keys(oldHex).length, after = Object.keys(hx).length; if (before && after !== before) n.mapAdj = { k: before - after, t: Date.now() }; // the rules that count provinces ease from the old count to the new one over 7 days
-    for (const k of ['tp', 'split', 'bat', 'cut', 'unrest', 'ptrade']) delete n[k]; per[u] = Object.keys(hx).length; moved++; }
+    { // keep every nation's load as it was: what it counted for administration (provinces minus legacy pieces) stays the same, and its old legacy pieces still count for size upkeep
+      const oldRaw = Object.keys(oldHex).length, oldLeg = Object.keys(n.split || {}).filter(h => oldHex[h] != null && n.split[h] === oldHex[h]).length, oldEff = Math.max(1, oldRaw - oldLeg), keys = Object.keys(hx);
+      const sp = {}; if (keys.length > oldEff) { const area = i => (PROV3.p[i] && PROV3.p[i].a) || 0, pick = keys.filter(i => +i !== n.cap && !outp[i] && !spec[i]).sort((a, b) => ((dev[a] || 0) - (dev[b] || 0)) || (map3A(a) - map3A(b)) || (+a - +b)); for (const i of pick.slice(0, keys.length - oldEff)) sp[i] = hx[i]; void area; }
+      n.split_ = sp; n.sizeExtra = oldLeg; delete n.mapAdj; }
+    for (const k of ['tp', 'split', 'bat', 'cut', 'unrest', 'ptrade']) delete n[k]; if (n.split_ && Object.keys(n.split_).length) n.split = n.split_; delete n.split_; per[u] = Object.keys(hx).length; moved++; }
   return { moved, per }; }
 function map3World() { const M = map3M(), main = h => { const L = M.old2new[h]; return L && L.length ? L[0][0] : h; };
   for (const d of S.dis || []) { if (d.h != null) d.h = main(d.h); if (Array.isArray(d.spill)) d.spill = d.spill.map(main); }
@@ -189,7 +197,7 @@ function map3Switch(why) {
   const r = map3Move(docs); map3World();
   PROV = PROV3; core = mkCore(PROV3); BOTS = makeBots(core, WP, rng); S.map3 = Date.now();
   try { SW = null; publicCache = null; } catch (e) {} try { labStop(); } catch (e) {} persist(true);
-  for (const [u, n] of Object.entries(docs)) { if (n.ai || BOTS.isBot(u)) continue; try { addNote(u, 'event', `🗺 The world now uses real borders. Your land was moved across: you held ${was[u] || 0} provinces on the old map and hold ${r.per[u] || 0} on the new one, each following a real state, province or region border. Your capital, development, outposts and specialties came with you.`); } catch (e) {} }
+  for (const [u, n] of Object.entries(docs)) { if (n.ai || BOTS.isBot(u)) continue; try { addNote(u, 'event', `🗺 The world now uses real borders. Your land was moved across: you held ${was[u] || 0} provinces on the old map and hold ${r.per[u] || 0} on the new one, each following a real state, province or region border. Your capital, development, outposts and specialties came with you, and any extra provinces are legacy pieces, so your administration and upkeep did not go up.`); } catch (e) {} }
   try { audit('System', 'The real-border map is live', `${PROV2.p.length} → ${PROV3.p.length} provinces (${why}). ${r.moved} nations moved.`); } catch (e) {}
   try { systemMessage(`🗺 The world map now follows real borders: ${PROV3.p.length.toLocaleString('en-US')} provinces, each a real state, province or region with its real name. Everyone's land, capital, development and outposts were moved across.`); } catch (e) {}
   setTimeout(() => { try { broadcast('config', effCfg()); broadcast('reload', { t: Date.now() }); } catch (e) {} }, 400);
@@ -742,7 +750,7 @@ function effCfg() {
   const c = { ...S.config }, now = Date.now(); const on = S.schedule.filter(x => BOOSTS[x.type] && x.start <= now && now < x.end);
   for (const x of on) { if (x.type === 'xp2') c.xp *= 2; if (x.type === 'income2') c.income *= 2; if (x.type === 'cd50') c.cd *= .5; }
   if (on.length) c.boost = { label: on.map(x => x.label || BOOSTS[x.type]).join(' + '), end: Math.min(...on.map(x => x.end)) };
-  if (S.map2) { c.map2 = 1; c.tall = 1; } // the bigger map, and the build-tall bonus that came with it
+  if (S.map2) { c.map2 = 1; c.tall = 1; } if (S.map3) c.map3 = 1; // the bigger map, and the build-tall bonus that came with it
   if (S.chaosTimer && S.chaosTimer.at > now && !(S.chaos && S.chaos.on)) c.chaosAt = S.chaosTimer.at; // a heads-up countdown the owner set
   if (S.chaos && S.chaos.on) { const o = S.chaos.o || {}; const sd = !!S.chaos.sd, sp = (o.speed || 10) * (sd ? 2 : 1); c.chaos = { end: S.chaos.end, speed: sp, meter: Math.round(S.chaos.meter || 0), sd: sd ? S.chaos.sd : 0, sdAt: S.chaos.end - chaosSdMs(S.chaos), lead: sd ? S.chaos.lead || null : null }; c.tm = 1 / sp; c.income *= 3; c.protectH = o.noShield || sd ? 0 : c.protectH; c.boost = { label: `💥 Chaos world: weapons unlocked, timers ${o.speed || 10}× faster. Everything resets when it ends`, end: S.chaos.end }; }
   c.overPause = S.overPause || 0;
