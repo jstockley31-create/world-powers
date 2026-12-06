@@ -1392,6 +1392,9 @@ function Core(PD, CARDS) {
     { k: 'land', ic: '🌍', n: 'Claim a second province', d: 'Open the World map, tap empty land next to yours and settle it. More land means more people, money and score.', cash: 6e5, ok: (W, u, n) => hexesOf(W, u).length > 1 },
     { k: 'decide', ic: '📜', n: 'Make a decision', d: 'Your ministers bring you choices. Each answer changes your nation.', cash: 4e5, ok: (W, u, n) => (n.cnt || {}).decide > 0 },
     { k: 'research', ic: '🔬', n: 'Fund research', d: 'Technology unlocks tanks, aircraft, missiles and more.', cash: 4e5, ok: (W, u, n) => (n.cnt || {}).research > 0 }] };
+  // Dec 5: a new nation's first two settles (in its first hour) can be made back to back, so a new leader sees the nation grow in the first minutes.
+  const NEWWAR_MIN = 60, QUICK_SETTLE = { maxP: 2, min: 60 };
+  const quickSettle = (W, n, u) => !!n && !n.ai && n.created && W.now - n.created < QUICK_SETTLE.min * MIN && hexesOf(W, u).length <= QUICK_SETTLE.maxP;
   const fastStart = (W, n) => n && !n.ai && n.created && W.now - n.created < GUIDE.fastMin * MIN ? GUIDE.fastCd : 0;
   function guideState(W, u) { const n = W.A[u]; if (!n || n.ai) return null; const g = n.guide || {}; if (g.fin || n.hideGuide || ((n.xp || 0) >= GUIDE.maxXp && !Object.keys(g).length)) return null;
     const steps = GUIDE.steps.map(s => ({ k: s.k, ic: s.ic, n: s.n, d: s.d, cash: s.cash, done: !!g[s.k] || !!s.ok(W, u, n), claimed: !!g[s.k], prog: s.prog && !g[s.k] ? s.prog(W, u, n) : null }));
@@ -1985,7 +1988,7 @@ function Core(PD, CARDS) {
     else if (k === 'rally') { const c = rallyCost(n); if (n.cash < c) fail(`Requires ${money(c)}.`); n.cash -= c; n.approval = clamp(n.approval + 6, 0, 100); msg = 'Your address was well received. Approval rose.'; }
     else if (k === 'campaign') { if (n.gov !== 'dem') fail('Only democracies hold elections.'); if (!n.nextElection || n.nextElection - W.now > 24 * HOUR) fail('Campaigning opens 24 hours before the election.'); if ((n.campaign || 0) >= 12) fail('Your campaign is already at full strength.'); const c = campaignCost(n); if (n.cash < c) fail(`Requires ${money(c)}.`); n.cash -= c; n.campaign = (n.campaign || 0) + 3; msg = `Campaign rallies held across the country. Projected vote +3% (total +${n.campaign}%).`; }
     else if (k === 'daily') { const st = n.streak && W.now - n.streak.t < 48 * HOUR ? n.streak.c + 1 : 1; n.streak = { c: st, t: W.now }; const sm = streakMult(st); const v = Math.round(dailyGrant(n) * sm); n.cash += v; if (st % 7 === 0) gainXP(W, u, 100); n.res.food += 100; n.res.oil += 60; n.res.steel += 60; n.res.goods += 30; msg = `Received a ${money(v)} grant and supplies.${st > 1 ? ` Day ${st} streak: ×${sm.toFixed(2)}${st % 7 === 0 ? ' — weekly bonus!' : '.'}` : ''}`; }
-    n.cd[k] = W.now + tq(W, a.cd * MIN * W.cfg.cd * (1 - legendF(n, 'logi')) * (1 - CATCH.cd * catchF(W, u)) * (1 - fastStart(W, n))); n.cnt[k] = (n.cnt[k] || 0) + 1; gainXP(W, u, a.xp); log(n, msg, W); touch(W, u);
+    n.cd[k] = (k === 'expand' && quickSettle(W, n, u)) ? W.now : W.now + tq(W, a.cd * MIN * W.cfg.cd * (1 - legendF(n, 'logi')) * (1 - CATCH.cd * catchF(W, u)) * (1 - fastStart(W, n))); n.cnt[k] = (n.cnt[k] || 0) + 1; gainXP(W, u, a.xp); log(n, msg, W); touch(W, u);
     return { msg };
   }
 
@@ -2638,6 +2641,8 @@ function Core(PD, CARDS) {
       if (!W.cfg.war) fail('Warfare is currently disabled by the administrators.');
       if (them.overlord === u) fail(`${them.name} is your vassal. Release it first.`); if (me.overlord === v) fail(`You are ${them.name}'s vassal. Declare independence instead.`);
       if (rankOf(me.xp) < 2) fail('You must reach the rank of Mayor to declare war.');
+      // Dec 5: brand-new leaders kept declaring war in their first minutes, which ended their own protection and usually their nation. The first hour is for building.
+      if (!me.ai && me.created && W.now - me.created < NEWWAR_MIN * MIN) fail(`Your nation is less than an hour old. Build up first: you can declare war in ${fmtT(me.created + NEWWAR_MIN * MIN - W.now)}. Remember that declaring war also ends your new-nation protection.`);
       if (atWar(W, u, v)) fail('You are already at war.');
       if (!them.ai && !them.protOff && W.now - them.created < W.cfg.protectH * HOUR && !(them.out || []).some(e => e.type === 'battle') && !hitRecently(W, u, v)) fail(`${them.name} is under new-nation protection for another ${fmtT(them.created + W.cfg.protectH * HOUR - W.now)}. You can declare war once it ends.`); // protection also ends early if they attack someone
       if (W.m.truce) fail('A World Council truce is in force: no new wars may be declared until it ends.');
