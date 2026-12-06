@@ -188,6 +188,20 @@ function map3World() { const M = map3M(), main = h => { const L = M.old2new[h]; 
   for (const c of S.camps || []) if (c && c.h != null) c.h = main(c.h);
   for (const L of [S.nukes, S.strikes, S.ntests]) for (const x of L || []) { if (x && x.h != null) x.h = main(x.h); if (x && typeof x.from === 'number') x.from = main(x.from); }
   try { TL = { v: 1, id: null, start: 0, names: {}, frames: [] }; TL_CUR = {}; fs.writeFileSync(TL_FILE, JSON.stringify(TL)); } catch (e) {} }
+// REPAIR (Dec 5): the first real-border build moved land without legacy pieces and without conserving development, so some nations were suddenly far over their
+// administration capacity (and could see uprisings) while others gained free development. If the world was switched by that build, redo the move on a copy of the
+// backup written just before the switch, and apply the fair result to the nations as they are now: legacy pieces, the old size count, and conserved development.
+function map3Repair() { if (!S.map3 || S.map3FixV1 || !PROV3) return null; S.map3FixV1 = Date.now(); let used = null;
+  try { const fl = fs.readdirSync(BACKUP_DIR).filter(f => /^before-real-map-\d+\.json\.gz$/.test(f)).map(f => ({ f, t: +f.match(/\d+/)[0] })).filter(x => x.t <= S.map3 + 60e3).sort((a, b) => b.t - a.t); if (!fl.length) { logErr('map3Repair: no backup from before the switch'); return null; }
+    used = fl[0].f; const B = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(BACKUP_DIR, used))).toString()); const docs = {}; for (const [k, n] of Object.entries(B.docs || {})) if (k.startsWith('nations/') && n) docs[k.slice(8)] = n;
+    map3Move(docs); let fixed = 0, legacy = 0;
+    for (const [u, f] of Object.entries(docs)) { const n = S.docs['nations/' + u]; if (!n || !n.hexes) continue;
+      n.sizeExtra = f.sizeExtra || 0; delete n.mapAdj; delete n.admSince; delete n.overSince;
+      const sp = {}; for (const h of Object.keys(f.split || {})) if (n.hexes[h] != null && +h !== +n.cap) { sp[h] = n.hexes[h]; legacy++; } if (Object.keys(sp).length) n.split = sp; else delete n.split;
+      const dev = {}; for (const [h, l] of Object.entries(f.dev || {})) if (n.hexes[h] != null) dev[h] = l; for (const [h, l] of Object.entries(n.dev || {})) if (n.hexes[h] != null && f.hexes && f.hexes[h] == null) dev[h] = l; /* land taken since the switch keeps its level */ n.dev = dev; fixed++; }
+    persist(true); console.log(`Real-border map repaired from ${used}: ${fixed} nations, ${legacy} legacy pieces.`); try { audit('System', 'Real-border map repaired', `${fixed} nations, ${legacy} legacy pieces, from ${used}`); } catch (e) {}
+    return { fixed, legacy }; } catch (e) { logErr('map3Repair: ' + (e.stack || e)); return null; } }
+setTimeout(() => { try { if (map3Repair()) { SW = null; publicCache = null; for (const k of Object.keys(S.docs)) if (k.startsWith('nations/')) try { sendNation(k.slice(8)); } catch (e) {} } } catch (e) { logErr('map3Repair: ' + e.message); } }, 3000);
 // switch the running game to the real-border map: only with the real world loaded and no Chaos world running, and never without a backup
 function map3Switch(why) {
   if (S.map3 || !PROV3) return false; if (S.fresh || (S.chaos && S.chaos.on)) return false;
@@ -195,7 +209,7 @@ function map3Switch(why) {
   const docs = {}; for (const [k, n] of Object.entries(S.docs)) if (k.startsWith('nations/') && n) docs[k.slice(8)] = n;
   const was = {}; for (const [u, n] of Object.entries(docs)) was[u] = Object.keys(n.hexes || {}).length;
   const r = map3Move(docs); map3World();
-  PROV = PROV3; core = mkCore(PROV3); BOTS = makeBots(core, WP, rng); S.map3 = Date.now();
+  PROV = PROV3; core = mkCore(PROV3); BOTS = makeBots(core, WP, rng); S.map3 = Date.now(); S.map3FixV1 = S.map3;
   try { SW = null; publicCache = null; } catch (e) {} try { labStop(); } catch (e) {} persist(true);
   for (const [u, n] of Object.entries(docs)) { if (n.ai || BOTS.isBot(u)) continue; try { addNote(u, 'event', `🗺 The world now uses real borders. Your land was moved across: you held ${was[u] || 0} provinces on the old map and hold ${r.per[u] || 0} on the new one, each following a real state, province or region border. Your capital, development, outposts and specialties came with you, and any extra provinces are legacy pieces, so your administration and upkeep did not go up.`); } catch (e) {} }
   try { audit('System', 'The real-border map is live', `${PROV2.p.length} → ${PROV3.p.length} provinces (${why}). ${r.moved} nations moved.`); } catch (e) {}
