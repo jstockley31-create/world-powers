@@ -3214,8 +3214,11 @@ PMQ.bigland.make = (W, h) => { const own = {}; for (const [hx, o] of Object.entr
 const PM_RANDOM = 6; // how many of these are kept open at once
 function pmPay(W, m, win) { const tot = pmTotal(m), onWin = win != null ? (m.pool[win] || 0) : 0, out = {}; if (!tot) return out;
   for (const [u, B] of Object.entries(m.bets || {})) { const n = W.A[u]; if (!n) continue; const mine = Object.values(B).reduce((a, b) => a + b, 0); let pay = 0, back = false;
-    if (win == null || !onWin || onWin >= tot) { pay = mine; back = true; } // nobody on the other side: nothing to win, so nobody loses the 5% either else if (B[win]) pay = Math.floor(tot * (1 - PM.cut) * B[win] / onWin);
-    if (pay > 0) { lateGive(W, n, pay, 'other'); core.touch(W, u); } out[u] = { staked: mine, pay, back };
+    if (win == null || !onWin || onWin >= tot) { pay = mine; back = true; } // nobody on the other side: nothing to win, so nobody loses the 5% either
+    // Dec 6 fix: the winners' line used to sit at the end of the comment above, so it never ran and nobody who called a market right was ever paid.
+    // A winner also always gets at least their own stake back: the 5% cut comes only out of what the losers put in.
+    else if (B[win]) pay = Math.max(B[win], Math.floor(B[win] + (tot - onWin) * (1 - PM.cut) * B[win] / onWin));
+    if (pay > 0) { lateGive(W, n, pay, 'other'); core.touch(W, u); } out[u] = { staked: mine, pay, back, on: { ...B } };
     if (S.users[u]) addNote(u, 'economy', back ? `🔮 Prediction market: "${m.q}" ended with no winner, so your ${WP.moneyS(mine)} was returned.` : pay > 0 ? `🔮 Prediction market: you called it! "${m.q}" paid you ${WP.moneyS(pay)} for your ${WP.moneyS(B[win])} stake.` : `🔮 Prediction market: "${m.q}" did not go your way. Your ${WP.moneyS(mine)} stake is gone.`); }
   return out; }
 function pmResolve(W, m, now) { let win = null, why = '';
@@ -3243,7 +3246,15 @@ function pmLoop() { try { if (!pmOn() || SHUTTING) return; if (finaleLock()) ret
       for (const [a, b] of wars) { if (!roomDay) break; if (S.pm.m.filter(m => m.k === 'war').length >= PM.maxWar) break; if (S.pm.m.some(m => m.k === 'war' && ((m.a === a && m.b === b) || (m.a === b && m.b === a)))) continue; if (S.pm.hist.some(h => h.k === 'war' && h.ab === a + '|' + b && now - h.t < 2 * HOUR)) continue;
         mk({ k: 'war', a, b, q: `${W.A[a].name} against ${W.A[b].name}: who takes more of the other's land in 24 hours?`, opts: [{ id: a, n: W.A[a].name }, { id: b, n: W.A[b].name }], ha: core.hexesOf(W, a).map(Number), hb: core.hexesOf(W, b).map(Number) }); } }
     if (ch) { commit(W); persist(); } } catch (e) { logErr('prediction market: ' + (e.stack || e)); } }
-setInterval(pmLoop, 60e3); setTimeout(pmLoop, 20e3);
+// Dec 6: one-time repair for the score-leader market settled on Dec 6 with nobody paid (the bug above). Land of Striphe (860M) and New America (100M) had called County of Sin;
+// the 6.5M staked on other answers is shared between them after the 5% cut, on top of their own stakes.
+function pmFixV1() { try { if (S.pmFixV1 || !S.pm || !S.pm.hist) return; S.pmFixV1 = Date.now(); const h = S.pm.hist.find(x => x.id === 'pm1' && x.k === 'lead' && x.win === 'County of Sin'); if (!h || !h.paid) return;
+  const on = { 'SjBZTZ-gLzcR': 860e6, 'Od3ZQoK52jZ4': 100e6 }, onWin = 960e6, lose = Math.max(0, (h.total || 0) - onWin), out = [];
+  for (const [u, st] of Object.entries(on)) { const d = S.docs['nations/' + u], p = h.paid[u]; if (!d || !p || p.pay > 0) continue; const pay = Math.floor(st + lose * (1 - PM.cut) * st / onWin);
+    applyGrant(d, { cash: pay, log: `🔮 Prediction market fix: you called "${h.q}" right (County of Sin), but a bug paid nothing. You have now been paid ${WP.moneyS(pay)} for your ${WP.moneyS(st)} stake.` });
+    addNote(u, 'economy', `🔮 Sorry: you called "${h.q}" right, but a bug paid nothing. You have now been paid ${WP.moneyS(pay)} for your ${WP.moneyS(st)} stake.`); p.pay = pay; p.fixed = true; try { sendNation(u); } catch (e) {} out.push(`${d.name} ${WP.moneyS(pay)}`); }
+  if (out.length) { SW = null; publicCache = null; persist(true); try { audit('System', 'Prediction market winners paid after a bug', out.join(', ')); } catch (e) {} } } catch (e) { logErr('pmFixV1: ' + (e.stack || e)); } }
+setInterval(pmLoop, 60e3); setTimeout(pmLoop, 20e3); setTimeout(pmFixV1, 25e3);
 function pmView(uid) { const n = S.docs['nations/' + uid], now = Date.now(), W0 = mkWorld();
   return { on: pmOn(), cut: PM.cut, cap: n ? pmCap(n) : 0, min: PM.minBet, cash: n ? Math.floor(n.cash || 0) : 0,
     markets: S.pm.m.map(m => { const tot = pmTotal(m), mine = (m.bets || {})[uid] || {}; return { id: m.id, k: m.k, q: m.q, close: m.close, end: m.end, total: tot, party: m.k === 'war' && (m.a === uid || m.b === uid || [m.a, m.b].some(x => W0.A[x] && W0.A[uid] && (core.pact(W0, uid, x, 'ally') || core.sameBloc(W0, uid, x)))), bar: pmBar(W0, uid, m), staked: Object.values(mine).reduce((a, b) => a + b, 0),
