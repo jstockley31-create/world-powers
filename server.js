@@ -3378,6 +3378,20 @@ function idleTaxRun(W) { const over = +S.config.idleOver || 0, pct = +S.config.i
   for (const [u, n] of Object.entries(W.A)) { const ex = (n.cash || 0) + sxVal(n) - over; if (!(ex > 0)) continue; const t = Math.floor(ex * (1 - Math.pow(1 - Math.min(50, pct) / 100, hrs))); if (t < 1) continue; try { core.finSync(W, n); } catch (e) {} { const c_ = Math.min(t, Math.max(0, n.cash || 0)); n.cash -= c_; if (t > c_) sxSeize(n, t - c_); } try { core.finAdd(W, n, 'tax', -t); } catch (e) {} took += t; core.touch(W, u);
     if (!n.ai && S.users[u]) { const m = meta(u), day = Math.floor(now / 864e5); if (m.idleDay !== day) { m.idleDay = day; addNote(u, 'economy', `🏦 World Bank holding tax: money in your treasury above ${WP.moneyS(over)} is taxed ${pct}% an hour. Spend or invest it to avoid the tax.`); } } }
   S.econ.idleTaken = (S.econ.idleTaken || 0) + took; S.econ.idleLast = { t: now, took }; return took; }
+// IDLE RELEASE (Dec 5): a player nation with only 1–3 provinces whose leader has been away for more than 7 days is released, so its land opens up for new players.
+// Nothing else is lost: the treasury, research, army and titles are kept on the account and come back when the player founds a nation again. Admin switch: config.idleRelease.
+const IDLE_KEEP = ['cash', 'res', 'tech', 'xp', 'train', 'infra', 'fort', 'troops', 'spies', 'air', 'ships', 'titles', 'badges', 'ach', 'prestige'], IDLE_MAXP = 3, IDLE_DAYS = 7;
+function releaseIdle() { try { if (S.fresh || S.config.idleRelease === false) return []; const now = Date.now(), D = 864e5, W = mkWorld(), out = [];
+  for (const [u, n] of Object.entries(W.A)) { if (!n || n.ai || BOTS.isBot(u) || !S.users[u]) continue; const pc = Object.keys(n.hexes || {}).length; if (pc > IDLE_MAXP) continue;
+    const seen = (S.meta[u] || {}).lastSeen || n.created || 0; if (now - seen < IDLE_DAYS * D || now - (n.created || 0) < IDLE_DAYS * D) continue; if ([...clients].some(c => c.uid === u)) continue;
+    const d = { t: now, name: n.name }; for (const k of IDLE_KEEP) if (n[k] != null) d[k] = JSON.parse(JSON.stringify(n[k])); meta(u).dormant = d;
+    delete W.A[u]; delete S.docs['nations/' + u]; for (const [v2, m] of Object.entries(W.A)) if (m.rel && m.rel[u]) { delete m.rel[u]; W.changed.add(v2); }
+    for (const bl of Object.values(S.blocs || {})) if (bl && Array.isArray(bl.members) && bl.members.includes(u)) { bl.members = bl.members.filter(x => x !== u); if (Array.isArray(bl.co)) bl.co = bl.co.filter(x => x !== u); if (bl.leader === u) bl.leader = bl.co && bl.co[0] || bl.members[0] || null; W.bch = true; }
+    addNote(u, 'event', `🌍 ${n.name} was released because you were away for more than ${IDLE_DAYS} days with only ${pc} province${pc > 1 ? 's' : ''}, so its land could go to new players. Your treasury, research, army and titles are kept: found a nation again and they come back with you.`);
+    out.push(n.name); sendNation(u); }
+  if (!out.length) return out; for (const [id, bl] of Object.entries(S.blocs || {})) if (bl && Array.isArray(bl.members) && !bl.members.length) delete S.blocs[id];
+  W.OWN = core.computeOwn(W.A); commit(W); SW = null; publicCache = null; persist(true); try { audit('System', 'Released idle nations', out.join(', ')); } catch (e) {} console.log('Released idle nations: ' + out.join(', ')); return out; } catch (e) { logErr('releaseIdle: ' + (e.stack || e)); return []; } }
+setInterval(releaseIdle, 60 * 60e3).unref(); setTimeout(releaseIdle, 90e3).unref();
 // IDLE DRAIN: money above $1B in a nation whose leader has not been online for 7+ days slowly drains away (2% a day by default), so abandoned treasuries do not sit in the economy for good. Admin switch: config.idleDrain / idleDrainPct.
 const DRAIN = { days: 7, floor: 1e9, pct: 2 };
 const drainOn = () => S.config.idleDrain !== false, drainPct = () => (S.config.idleDrainPct != null ? +S.config.idleDrainPct : DRAIN.pct);
@@ -4843,6 +4857,8 @@ async function handle(req, res) {
       if (fair) { if (r.casino) r.casino.fair = { nonce: fair.nonce, hash: W.fairHash }; fair.nonce++; }
       if (b.c === 'dip' && b.kind === 'peace' && typeof b.v === 'string' && S.users[b.v] && !BOTS.isBot(b.v) && r.msg !== undefined && core.atWar(W, me.id, b.v)) { const seen = (S.meta[b.v] || {}).lastSeen || 0, on = [...clients].some(c => c.uid === b.v); if (!on && Date.now() - seen >= PEACE_IDLE.awayH * 36e5) r.msg = `Peace offered. They haven't played for over a day, so if they don't answer within ${PEACE_IDLE.waitH} hours, peace is signed for them automatically.`; }
       actLog(me.id, W, b, true, r.msg); try { botRecord(me.id, b, readyAt, req, b.c === 'act' && W.A[me.id] ? Math.max(0, +((W.A[me.id].cd || {})[String(b.k)] || 0) - Date.now()) : 0); } catch (e) {} pactCheck(W); if (W.crch || (b.c === 'attack' && S.crisis)) crisisCheck(W);
+      if (b.c === 'found' && !S.fresh && W.A[me.id] && (S.meta[me.id] || {}).dormant) { const d = S.meta[me.id].dormant, n = W.A[me.id]; delete S.meta[me.id].dormant; // a nation released while its leader was away comes back with them
+        for (const k of IDLE_KEEP) if (d[k] != null) n[k] = (k === 'res') ? { ...n.res, ...d.res } : d[k]; W.changed.add(me.id); r.msg = (r.msg || '') + ` Welcome back: the treasury, research, army and titles of ${d.name} are yours again.`; }
       if (b.c === 'found') { stat('nations'); if (!S.fresh) inviteReward(W, me.id); else if (S.seasons.cur && S.seasons.cur.fresh) { const pl = S.seasons.cur.played = S.seasons.cur.played || {}; pl[me.id] = 1; } } if (b.c === 'found' && S.fresh && W.A[me.id] && champCarry(W.A[me.id], me.id)) W.changed.add(me.id);
       if (!S.fresh && !chaosOn() && me.ref && !me.refRank) inviteRank(W, me.id);
       const pendFound = b.c === 'found' && !S.fresh && S.meta[me.id] && (S.meta[me.id].seasonPending || []).length;

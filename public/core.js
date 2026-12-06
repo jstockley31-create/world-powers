@@ -1563,7 +1563,9 @@ function Core(PD, CARDS) {
     bn = CEDE.minKeep - 1; for (const [u, n] of Object.entries(W.A)) { if (n.ai && n.ai.boss) continue; const c = hexesOf(W, u).length; if (c > bn) { bn = c; best = u; } } return best; }
   const cedeSoft = (W, d) => { const n = W.A[d]; return !!n && !n.ai && hexesOf(W, d).length <= maxHex(n); }; // the biggest-nation fallback: a player who is not over capacity
   function cedePool(W, d) { const n = W.A[d], cap = n.cap; return new Set(hexesOf(W, d).filter(h => +h !== +cap).sort((a, b) => devLvl(n, a) - devLvl(n, b) || (P[cap] ? kmBetween(b, cap) - kmBetween(a, cap) : 0)).slice(0, CEDE.pool).map(Number)); }
-  function startOk(W, h) { const sd = startDist(W); if (sd >= 0) return startClear(W, h, sd); const d = cedeDonor(W); if (!d || !P[h]) return false; const o = W.OWN[h]; if (!o || o.u !== d || +h === +W.A[d].cap) return false; return cedeSoft(W, d) ? cedePool(W, d).has(+h) : true; }
+  // Dec 5: new players may start on any unclaimed province that borders no nation (one province clear). Two clear provinces were required while the world was
+  // empty enough, but the Americas and Europe are now full of nations, so that rule left new players only scattered spots in Asia and Africa.
+  function startOk(W, h) { const sd = startDist(W); if (sd === 2 && startClear(W, h, 1)) return true; if (sd >= 0) return startClear(W, h, sd); const d = cedeDonor(W); if (!d || !P[h]) return false; const o = W.OWN[h]; if (!o || o.u !== d || +h === +W.A[d].cap) return false; return cedeSoft(W, d) ? cedePool(W, d).has(+h) : true; }
   // land you've held a long time and invested in is much harder to take: +5% per day held (up to +100% after 20 days), +15% per development level
   const holdF = (W, n, h) => (1 + Math.min(1, hexAge(W, h) * .05)) * (1 + devLvl(n, h) * .15);
   function hexAge(W, h) { const o = W.OWN[h]; if (!o) return 0; const ts = o.cap ? W.A[o.u].created : o.ts; return (W.now - ts) / (24 * HOUR); }
@@ -1937,7 +1939,7 @@ function Core(PD, CARDS) {
     if (Object.values(W.A).some(n => n.name.toLowerCase() === name.toLowerCase())) fail('That name is already in use.');
     const color = COLORS.includes(o.color) ? o.color : COLORS[0];
     const gov = has(GOV, o.gov) ? o.gov : 'dem';
-    const sd = startDist(W), h = Number(o.hex); if (!Number.isInteger(h) || !startOk(W, h)) fail(sd === 2 ? 'Select an unclaimed province at least two provinces away from any nation.' : sd === 1 ? 'The map is filling up: choose unclaimed land that does not border another nation.' : sd === 0 ? 'Choose any unclaimed province.' : 'Every province is taken: tap “Pick a good spot for me” to receive land ceded by a larger nation.');
+    const sd = startDist(W), h = Number(o.hex); if (!Number.isInteger(h) || !startOk(W, h)) fail(sd === 2 ? 'Choose unclaimed land that does not border another nation.' : sd === 1 ? 'The map is filling up: choose unclaimed land that does not border another nation.' : sd === 0 ? 'Choose any unclaimed province.' : 'Every province is taken: tap “Pick a good spot for me” to receive land ceded by a larger nation.');
     if (sd < 0) { const d = W.OWN[h].u, dn = W.A[d], soft = cedeSoft(W, d); delete dn.hexes[h]; delete dn.hexes[String(h)]; if (dn.dev) delete dn.dev[h]; if (dn.conq) delete dn.conq[h]; log(dn, `${pname(h)} was ceded to a newly founded nation.`, W); if (soft) note(W, d, 'diplo', `🌍 The world is full, so as the largest nation you ceded ${pname(h)}, one of your least-developed outer provinces, to let a new player join.`); touch(W, d); W.OWN = computeOwn(W.A); }
     const now = W.now;
     const n = W.A[u] = normalize({ v: 4, name, color, gov, created: now, cap: h, hexes: {}, xp: 0, cash: 1e6, pop: 1e5, troops: 300, ships: isCoastal(h) ? 2 : 0, air: 0, spies: 0, tech: 0, train: 0, infra: 0, fort: 0, tax: 20, approval: 60, stability: 60, aggr: 0,
