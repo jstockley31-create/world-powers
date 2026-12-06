@@ -130,6 +130,10 @@ process.on('uncaughtException', e => logErr('Crash avoided: ' + (e.stack || e)))
 process.on('unhandledRejection', e => logErr('Async error: ' + (e && e.stack || e)));
 const rng = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32;
 if (S.map2) { PROV = PROV2; core = mkCore(PROV2); } // the bigger map is already in use
+// THE REAL-BORDER MAP (Dec 5): v3, about 1,930 provinces drawn on real state, province and region borders. Its province numbers are new, so the switch
+// moves every nation's land, capital, development, outposts and specialties across (map3Switch below); map3-move.json says which new provinces cover each old one.
+let PROV3 = null; try { PROV3 = require('./prov3-lite.json'); } catch (e) {}
+if (S.map3 && PROV3) { PROV = PROV3; core = mkCore(PROV3); }
 let BOTS = makeBots(core, WP, rng);
 // the pieces each v1 province was split into: { old number: [new numbers] }
 const MAP2_PIECES = (() => { const m = {}; PROV2.p.forEach((p, i) => { if (p.of != null) (m[p.of] = m[p.of] || []).push(i); }); return m; })();
@@ -147,6 +151,49 @@ function map2Switch(why) {
   setTimeout(() => { try { broadcast('config', effCfg()); broadcast('reload', { t: Date.now() }); } catch (e) {} }, 400);
   return true;
 }
+let MAP3M = null; const map3M = () => MAP3M || (MAP3M = JSON.parse(fs.readFileSync(path.join(__dirname, 'map3-move.json'), 'utf8')));
+// move a set of nations from the old map to the new one. docs: { id: nation }. Returns counts. World-level lists are moved by map3World.
+function map3Move(docs) { const M = map3M(), O2N = M.old2new, N2O = M.new2old, main = h => { const L = O2N[h]; return L && L.length ? L[0][0] : null; };
+  const own = {}, ts = {}; for (const [u, n] of Object.entries(docs)) { if (!n || !n.hexes) continue; for (const [h, t] of Object.entries(n.hexes)) { if (own[h] == null || t > ts[h]) { own[h] = u; ts[h] = t; } } }
+  const win = {}, P3 = PROV3.p.length;
+  for (let i = 0; i < P3; i++) { const tally = {}; let free = 0; for (const [h, a] of N2O[i] || []) { const u = own[h]; if (u) tally[u] = (tally[u] || 0) + a; else free += a; } let best = null, ba = free; for (const [u, a] of Object.entries(tally)) if (a > ba) { best = u; ba = a; } if (best) win[i] = best; }
+  // capitals first: each nation's capital goes to the new province that covers most of it (or the next one, if a neighbour's capital already took it)
+  const capOf = {}, taken = new Set(); const order = Object.entries(docs).filter(([, n]) => n && n.cap != null && P3).sort((a, b) => (a[1].created || 0) - (b[1].created || 0));
+  for (const [u, n] of order) { let pick = null; for (const [i] of O2N[n.cap] || []) if (!taken.has(i)) { pick = i; break; }
+    if (pick == null) for (let i = 0; i < P3; i++) if (win[i] === u && !taken.has(i)) { pick = i; break; }
+    if (pick == null) { const c = PROV3.p[(O2N[n.cap] || [[0]])[0][0]].c; let bd = 1e9; for (let i = 0; i < P3; i++) { if (taken.has(i) || win[i]) continue; const q = PROV3.p[i].c, d = (q[0] - c[0]) ** 2 + (q[1] - c[1]) ** 2; if (d < bd) { bd = d; pick = i; } } }
+    if (pick != null) { taken.add(pick); capOf[u] = pick; win[pick] = u; } }
+  let moved = 0; const per = {};
+  for (const [u, n] of Object.entries(docs)) { if (!n) continue; const hx = {}, dev = {}, oldDev = n.dev || {}, oldHex = n.hexes || {};
+    for (let i = 0; i < P3; i++) { if (win[i] !== u) continue; let t = null, dw = 0, da = 0; for (const [h, a] of N2O[i] || []) { if (own[h] !== u) continue; t = t == null ? oldHex[h] : Math.min(t, oldHex[h]); dw += (oldDev[h] || 0) * a; da += a; } hx[i] = t || Date.now(); const lv = da ? Math.round(dw / da) : 0; if (lv > 0) dev[i] = Math.min(4, lv); }
+    if (capOf[u] != null) { const c = capOf[u]; if (hx[c] == null) hx[c] = oldHex[n.cap] || Date.now(); const cl = oldDev[n.cap] || 0; if (cl > (dev[c] || 0)) dev[c] = cl; n.cap = c; }
+    const spec = {}; for (const [h, l] of Object.entries(n.spec || {})) { const m = main(h); if (m != null && hx[m] != null) spec[m] = Math.max(spec[m] || 0, l); }
+    const outp = {}, opl = {}, oldOpl = n.opl && !Array.isArray(n.opl) ? n.opl : {}; for (const [h, t] of Object.entries(n.outposts || {})) { const m = main(h); if (m != null && hx[m] != null && m !== n.cap) { outp[m] = t; if (oldOpl[h]) opl[m] = Math.max(opl[m] || 1, oldOpl[h]); } }
+    const rm = x => x && x.h != null ? { ...x, h: main(x.h) != null ? main(x.h) : x.h } : x;
+    n.hexes = hx; n.dev = dev; n.spec = spec; n.outposts = outp; n.opl = opl; if (n.rad) n.rad = rm(n.rad); if (Array.isArray(n.rads)) n.rads = n.rads.map(rm); if (n.nuked && n.nuked.h != null) n.nuked = rm(n.nuked);
+    const before = Object.keys(oldHex).length, after = Object.keys(hx).length; if (before && after !== before) n.mapAdj = { k: before - after, t: Date.now() }; // the rules that count provinces ease from the old count to the new one over 7 days
+    for (const k of ['tp', 'split', 'bat', 'cut', 'unrest', 'ptrade']) delete n[k]; per[u] = Object.keys(hx).length; moved++; }
+  return { moved, per }; }
+function map3World() { const M = map3M(), main = h => { const L = M.old2new[h]; return L && L.length ? L[0][0] : h; };
+  for (const d of S.dis || []) { if (d.h != null) d.h = main(d.h); if (Array.isArray(d.spill)) d.spill = d.spill.map(main); }
+  const nb = {}; for (const [h, v] of Object.entries(S.burn || {})) nb[main(+h)] = v; S.burn = nb;
+  for (const c of S.camps || []) if (c && c.h != null) c.h = main(c.h);
+  for (const L of [S.nukes, S.strikes, S.ntests]) for (const x of L || []) { if (x && x.h != null) x.h = main(x.h); if (x && typeof x.from === 'number') x.from = main(x.from); }
+  try { TL = { v: 1, id: null, start: 0, names: {}, frames: [] }; TL_CUR = {}; fs.writeFileSync(TL_FILE, JSON.stringify(TL)); } catch (e) {} }
+// switch the running game to the real-border map: only with the real world loaded and no Chaos world running, and never without a backup
+function map3Switch(why) {
+  if (S.map3 || !PROV3) return false; if (S.fresh || (S.chaos && S.chaos.on)) return false;
+  try { fs.mkdirSync(BACKUP_DIR, { recursive: true }); fs.writeFileSync(path.join(BACKUP_DIR, `before-real-map-${Date.now()}.json.gz`), zlib.gzipSync(JSON.stringify(S))); } catch (e) { logErr('Could not write the backup before the real-border map: ' + e.message); return false; }
+  const docs = {}; for (const [k, n] of Object.entries(S.docs)) if (k.startsWith('nations/') && n) docs[k.slice(8)] = n;
+  const was = {}; for (const [u, n] of Object.entries(docs)) was[u] = Object.keys(n.hexes || {}).length;
+  const r = map3Move(docs); map3World();
+  PROV = PROV3; core = mkCore(PROV3); BOTS = makeBots(core, WP, rng); S.map3 = Date.now();
+  try { SW = null; publicCache = null; } catch (e) {} try { labStop(); } catch (e) {} persist(true);
+  for (const [u, n] of Object.entries(docs)) { if (n.ai || BOTS.isBot(u)) continue; try { addNote(u, 'event', `🗺 The world now uses real borders. Your land was moved across: you held ${was[u] || 0} provinces on the old map and hold ${r.per[u] || 0} on the new one, each following a real state, province or region border. Your capital, development, outposts and specialties came with you.`); } catch (e) {} }
+  try { audit('System', 'The real-border map is live', `${PROV2.p.length} → ${PROV3.p.length} provinces (${why}). ${r.moved} nations moved.`); } catch (e) {}
+  try { systemMessage(`🗺 The world map now follows real borders: ${PROV3.p.length.toLocaleString('en-US')} provinces, each a real state, province or region with its real name. Everyone's land, capital, development and outposts were moved across.`); } catch (e) {}
+  setTimeout(() => { try { broadcast('config', effCfg()); broadcast('reload', { t: Date.now() }); } catch (e) {} }, 400);
+  return true; }
 const rid = () => Date.now().toString(36) + crypto.randomBytes(4).toString('hex');
 
 // ---------- passwords ----------
@@ -189,7 +236,7 @@ STATIC['/vendor/d3.min.js'] = loadFile('vendor/d3.min.js', JS, 'public, max-age=
 STATIC['/core.js'] = loadFile('core.js', JS, 'no-cache'); STATIC['/scenarios.js'] = loadFile('scenarios.js', JS, 'no-cache');
 STATIC['/sw.js'] = loadFile('sw.js', JS, 'no-cache');
 STATIC['/landing-land.js'] = loadFile('landing-land.js', JS, 'public, max-age=604800');
-STATIC['/prov.js'] = loadFile('prov.js', JS, 'public, max-age=31536000, immutable'); STATIC['/prov2.js'] = loadFile('prov2.js', JS, 'public, max-age=31536000, immutable'); const GAME2 = loadFile('index2.html', HTML, 'no-cache'), gameFile = () => S.map2 ? GAME2 : GAME; // index2.html is index.html loading the bigger map // the URL carries a version number, so browsers keep it until the map changes
+STATIC['/prov.js'] = loadFile('prov.js', JS, 'public, max-age=31536000, immutable'); STATIC['/prov2.js'] = loadFile('prov2.js', JS, 'public, max-age=31536000, immutable'); try { STATIC['/prov3.js'] = loadFile('prov3.js', JS, 'public, max-age=31536000, immutable'); } catch (e) {} const GAME2 = loadFile('index2.html', HTML, 'no-cache'); let GAME3 = null; try { GAME3 = loadFile('index3.html', HTML, 'no-cache'); } catch (e) {} const gameFile = () => S.map3 && GAME3 ? GAME3 : S.map2 ? GAME2 : GAME; // index2.html is index.html loading the bigger map // the URL carries a version number, so browsers keep it until the map changes
 STATIC['/og.jpg'] = loadFile('og.jpg', 'image/jpeg', 'public, max-age=604800');
 // the new-player tutorial video: served with byte ranges, which phones (Safari especially) need to play a video
 const TUTV = (() => { try { const buf = fs.readFileSync(path.join(__dirname, 'public', 'tutorial.mp4')); return { buf, etag: '"t' + crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16) + '"' }; } catch (e) { return null; } })();
@@ -2243,7 +2290,7 @@ function freshSepRestore(snap) { const now = Date.now(), did = [];
 function freshSave(se) { wgFinishAll('The world changed.');
   const nations = {}; for (const [k, v] of Object.entries(S.docs)) if (k.startsWith('nations/')) nations[k.slice(8)] = v;
   const meta_ = {}; for (const [u, m] of Object.entries(S.meta)) if (m && (m.fallen || m.rem)) meta_[u] = { fallen: m.fallen || null, rem: m.rem || null };
-  const snap = { v: 1, map2: !!S.map2, t: Date.now(), season: se.id, name: se.name, nations, keys: Object.fromEntries(FRESH_KEYS.map(k => [k, S[k] === undefined ? null : S[k]])), meta: meta_, rh: RH , sep: freshSepSnap() };
+  const snap = { v: 1, map2: !!S.map2, map3: !!S.map3, t: Date.now(), season: se.id, name: se.name, nations, keys: Object.fromEntries(FRESH_KEYS.map(k => [k, S[k] === undefined ? null : S[k]])), meta: meta_, rh: RH , sep: freshSepSnap() };
   const txt = JSON.stringify(snap), tmp = FRESH_FILE + '.tmp';
   fs.writeFileSync(tmp, txt); fs.renameSync(tmp, FRESH_FILE);
   try { fs.mkdirSync(BACKUP_DIR, { recursive: true }); fs.writeFileSync(path.join(BACKUP_DIR, `season-realworld-${se.id}.json`), txt); } catch (e) { logErr('Could not write the second copy of the real world: ' + e.message); }
@@ -2314,6 +2361,7 @@ function freshRestore(by, why) {
   try { freshSepRestore(snap); } catch (e) { logErr('Season separation: ' + (e.stack || e)); }
   S.fresh = null; SW = null; publicCache = null; S.moneyLog = []; persist(true); // the restored world is on disk before the save file is retired
   try { if (!S.map2) map2Switch('the real world came back'); else if (!snap.map2) { map2GrantAll(); persist(true); } } catch (e) { logErr('Bigger map switch failed: ' + (e.stack || e)); }
+  try { if (S.map3 && !snap.map3) { const d_ = {}; for (const [k, n] of Object.entries(S.docs)) if (k.startsWith('nations/') && n) d_[k.slice(8)] = n; map3Move(d_); map3World(); persist(true); } } catch (e) { logErr('Real-border map move after the season failed: ' + (e.stack || e)); }
   try { blocRepair(); } catch (e) {}
   try { ntestSweep(); } catch (e) {}
   try { fs.renameSync(src, path.join(DATA_DIR, `season-realworld-restored-${snap.season}-${now}.json`)); } catch (e) {}
@@ -2346,7 +2394,7 @@ function chaosShift(o, from, to, d, all, depth = 0) {
 function chaosSave() { wgFinishAll('The world changed.');
   const nations = {}; for (const [k, v] of Object.entries(S.docs)) if (k.startsWith('nations/')) nations[k.slice(8)] = v;
   const meta_ = {}; for (const [u, m] of Object.entries(S.meta)) if (m) meta_[u] = { fallen: m.fallen || null, rem: m.rem || null };
-  const snap = { v: 1, map2: !!S.map2, t: Date.now(), nations, keys: Object.fromEntries(CHAOS_KEYS.map(k => [k, S[k] === undefined ? null : S[k]])), meta: meta_, rh: RH, fresh: S.fresh || null };
+  const snap = { v: 1, map2: !!S.map2, map3: !!S.map3, t: Date.now(), nations, keys: Object.fromEntries(CHAOS_KEYS.map(k => [k, S[k] === undefined ? null : S[k]])), meta: meta_, rh: RH, fresh: S.fresh || null };
   const txt = JSON.stringify(snap), tmp = CHAOS_FILE + '.tmp';
   fs.writeFileSync(tmp, txt); fs.renameSync(tmp, CHAOS_FILE);
   try { fs.mkdirSync(BACKUP_DIR, { recursive: true }); fs.writeFileSync(path.join(BACKUP_DIR, `chaos-realworld-${snap.t}.json`), txt); } catch (e) { logErr('Could not write the second copy of the world before Chaos world: ' + e.message); }
@@ -2414,6 +2462,7 @@ function chaosEnd(by, why) {
       const n = S.docs['nations/' + r.u]; if (n && real) n.prestige = (n.prestige || 0) + P3[i]; if (recap && recap.top[i]) recap.top[i].prize = `${IC[i]} badge${real ? ` + ${P3[i]} prestige` : ''}`; }); }
   S.chaos = null; if (lab && S.testLab) S.testLab.on = true;
   try { if (S.map2 && !snap.map2) map2GrantAll(); else if (!S.map2 && !S.fresh) map2Switch('after Chaos world'); } catch (e) { logErr('map2 after chaos: ' + e.message); }
+  try { if (S.map3 && !snap.map3) { const d_ = {}; for (const [k, n] of Object.entries(S.docs)) if (k.startsWith('nations/') && n) d_[k.slice(8)] = n; map3Move(d_); map3World(); } } catch (e) { logErr('map3 after chaos: ' + e.message); }
   SW = null; publicCache = null; S.moneyLog = []; persist(true);
   try { blocRepair(); } catch (e) {} try { ntestSweep(); } catch (e) {}
   try { fs.renameSync(CHAOS_FILE, path.join(DATA_DIR, `chaos-realworld-restored-${t0}.json`)); } catch (e) {}
@@ -2661,7 +2710,7 @@ const labSnap = () => { const nations = {}; for (const [k, d] of Object.entries(
 function labStart() {
   if (labW || !S.testLab.on) return;
   try {
-    labW = new Worker(path.join(__dirname, 'testlab.js'), { workerData: { map2: !!S.map2, snap: labSnap(), speed: S.testLab.speed, paused: S.testLab.paused, prev: LAB }, resourceLimits: { maxOldGenerationSizeMb: 384 } });
+    labW = new Worker(path.join(__dirname, 'testlab.js'), { workerData: { map2: !!S.map2, map3: !!S.map3, snap: labSnap(), speed: S.testLab.speed, paused: S.testLab.paused, prev: LAB }, resourceLimits: { maxOldGenerationSizeMb: 384 } });
     labW.on('message', m => { if (m.type === 'report') { LAB = m.state; if (Date.now() - labSaveT > 120e3) { labSaveT = Date.now(); S.testLab.state = { gen: LAB.gen, stats: LAB.stats, findings: LAB.findings, coverage: Object.fromEntries(Object.entries(LAB.coverage || {}).map(([k, v]) => [k, { tries: v.tries, ok: v.ok, why: Object.fromEntries(v.why || []) }])), casino: LAB.casino, history: LAB.history }; persist(); } } else if (m.type === 'wantSnap' && labW) labW.postMessage({ type: 'snap', snap: labSnap() }); });
     labW.on('error', e => { logErr('test lab: ' + e.message); });
     labW.on('exit', code => { labW = null; if (S.testLab.on && code !== 0) { labRestart = Date.now() + 60e3; } });
@@ -3394,7 +3443,7 @@ function readyReminders(W) {
 { const lim = Date.now() + COUNCIL_H * HOUR; for (const p of (S.council && S.council.props) || []) if (p.status === 'open') { p.votes = playerVotes(p.votes); if (p.end > lim) p.end = lim; } }
 // ---------- rollback snapshots: the game world (nations, council, events) every 10 minutes, kept 26 hours ----------
 const SNAP_DIR = path.join(DATA_DIR, 'snaps'); let lastSnap = 0;
-function gameState() { const nations = {}; for (const [k, v] of Object.entries(S.docs)) if (k.startsWith('nations/')) nations[k.slice(8)] = v; return { t: Date.now(), map2: !!S.map2, world: S.fresh ? S.fresh.id : 'real', nations, council: S.council, blocs: S.blocs, crisis: S.crisis, games: S.games, dis: S.dis, event: S.event, nextEvent: S.nextEvent, lastEventKey: S.lastEventKey, fallen: S.fallen }; }
+function gameState() { const nations = {}; for (const [k, v] of Object.entries(S.docs)) if (k.startsWith('nations/')) nations[k.slice(8)] = v; return { t: Date.now(), map2: !!S.map2, map3: !!S.map3, world: S.fresh ? S.fresh.id : 'real', nations, council: S.council, blocs: S.blocs, crisis: S.crisis, games: S.games, dis: S.dis, event: S.event, nextEvent: S.nextEvent, lastEventKey: S.lastEventKey, fallen: S.fallen }; }
 function takeSnap(tag) {
   try {
     fs.mkdirSync(SNAP_DIR, { recursive: true }); const t = Date.now(); lastSnap = t;
@@ -3411,6 +3460,7 @@ function rollback(name, by) {
   if ((st.world || 'real') !== (S.fresh ? S.fresh.id : 'real')) throw Object.assign(new Error(S.fresh ? 'That snapshot is from the real world, and a fresh-start season is running. To bring the real world back, use Seasons → Restore the real world.' : 'That snapshot is from a fresh-start season world, not the real world, so it cannot be rolled back to.'), { status: 400 });
   takeSnap('undo'); const now = Date.now();
   for (const k of Object.keys(S.docs)) if (k.startsWith('nations/')) delete S.docs[k];
+  if (S.map3 && !st.map3) { try { map3Move(st.nations); } catch (e) { logErr('map3 import: ' + e.message); } }
   for (const [id, n] of Object.entries(st.nations)) { n.lastTick = now; if (S.map2 && !st.map2) map2Grant(n); S.docs['nations/' + id] = n; }
   S.council = st.council || { props: [], active: {} }; if (st.blocs) S.blocs = Object.assign(Object.create(null), st.blocs); if (st.crisis !== undefined) S.crisis = st.crisis; if (st.games !== undefined) S.games = st.games; if (Array.isArray(st.dis)) S.dis = st.dis; S.event = st.event || null; S.nextEvent = st.nextEvent || now + 6 * HOUR; S.lastEventKey = st.lastEventKey; S.fallen = st.fallen || [];
   persist(true); const when = new Date(sn.t).toLocaleTimeString('en-US', { timeZone: 'America/Denver', hour: 'numeric', minute: '2-digit' });
@@ -3913,7 +3963,7 @@ async function adminRoute(p, req, res, me) {
   if (p === '/api/admin/features') { // owner only (in CO_NO): switches and oversight for the features added in December
     const FLAGS = { gdpPrices: 'Prices that keep up with the economy', pmOn: 'Prediction market', pcOn: 'Player companies', terms: 'Peace with terms', lentCap: 'Allied-defense cap', fog: 'Fog of war', cine: 'Cinematic moments', faqAuto: 'Helpdesk FAQ answers', popTerr: 'Population by territory', realRes: 'Real world: real resources (oil, grain, iron, lithium, rare earths...)', fxOn: 'Real world: national currencies', seasons: 'Real world: seasons and terrain in battle', refugees: 'Real world: refugees and migration', pandemic: 'Real world: pandemics and the vaccine race', climate: 'Real world: climate change and the Climate Accord', allyCap: 'Clear sides (pact limit)', sizeCost: 'Size upkeep (rising cost per province)', finOn: 'New finance (IPOs, funds, options, takeovers, tips, bond auctions, term deposits)' };
     const view = () => { const W = mkWorld(), nm = u => (W.A[u] || {}).name || (S.users[u] ? 'New leader' : 'Gone'), now = Date.now();
-      return { flags: Object.entries(FLAGS).map(([k, t]) => ({ k, t, on: k === 'gdpPrices' || k === 'popTerr' || REAL_FLAGS.includes(k) ? S.config[k] === true : S.config[k] !== false })),
+      return { map3: { live: S.map3 || 0, ready: !!PROV3, n: PROV3 ? PROV3.p.length : 0, now: PROV.p.length }, flags: Object.entries(FLAGS).map(([k, t]) => ({ k, t, on: k === 'gdpPrices' || k === 'popTerr' || REAL_FLAGS.includes(k) ? S.config[k] === true : S.config[k] !== false })),
         pm: S.pm.m.map(m => ({ id: m.id, q: m.q, k: m.k, close: m.close, end: m.end, total: pmTotal(m), stakes: Object.entries(m.bets || {}).flatMap(([u, B]) => Object.entries(B).map(([o, a]) => ({ who: nm(u), on: (m.opts.find(x => x.id === o) || {}).n || o, amt: a }))).sort((a, b) => b.amt - a.amt) })),
         pmHist: S.pm.hist.slice(0, 12).map(h => ({ q: h.q, win: h.win, why: h.why, total: h.total, t: h.t, paid: Object.entries(h.paid || {}).map(([u, x]) => ({ who: nm(u), staked: x.staked, pay: x.pay, back: !!x.back })) })),
         pc: Object.entries(S.pc.co).map(([id, c]) => { const hold = Object.entries(W.A).filter(([, n]) => n && n.pcs && n.pcs[id]).map(([u, n]) => ({ who: n.name, cost: n.pcs[id].c, val: Math.floor(n.pcs[id].u * c.p) })); return { id, name: c.name, tick: c.tick, nation: nm(id), p: c.p, t: c.t, holders: hold.sort((a, b) => b.val - a.val), invested: hold.reduce((a, x) => a + x.cost, 0), worth: hold.reduce((a, x) => a + x.val, 0) }; }),
@@ -3924,6 +3974,7 @@ async function adminRoute(p, req, res, me) {
         tl: { frames: TL.frames.length, start: TL.start, world: TL.id }, faq: hdFaqLoad().list.length }; };
     if (req.method === 'GET') return send(res, 200, view());
     const b = await readBody(req, 4096), op = String(b.op || ''); let msg = 'Done.';
+    if (op === 'map3go') { if (S.map3) return send(res, 400, { error: 'The real-border map is already live.' }); if (!PROV3) return send(res, 400, { error: 'The real-border map files are missing from this upload.' }); if (S.fresh || (S.chaos && S.chaos.on)) return send(res, 400, { error: 'Switch maps when the real world is loaded (not during a fresh season or a Chaos world).' }); const ok = map3Switch('switched on by ' + me.name); if (!ok) return send(res, 500, { error: 'The switch did not run (the backup could not be written). Nothing was changed.' }); audit(me.name, 'Switched to the real-border map'); return send(res, 200, { ok: true, msg: `The real-border map is live: ${PROV3.p.length} provinces. Everyone was moved across and their pages reload now.` }); }
     if (op === 'flag') { const k = String(b.k || ''); if (!Object.prototype.hasOwnProperty.call(FLAGS, k)) return send(res, 400, { error: 'Unknown switch.' }); S.config = { ...S.config, [k]: !!b.on }; publicCache = null; audit(me.name, `${FLAGS[k]} switched ${b.on ? 'on' : 'off'}`); msg = `${FLAGS[k]} is now ${b.on ? 'on' : 'off'}.`; if (k === 'popTerr' && b.on) { const n = tpInitAll(); if (n) msg += ` ${n} nations were split across their territories.`; } if (REAL_FLAGS.includes(k)) { if (k === 'climate' && b.on && !S.real.clim) S.real.clim = { T: core.CLIM.T0, hist: [], acc: {}, e0: 0 }; if (k === 'pandemic' && !b.on) S.real.pan = null; S.real.tH = 0; persist(); setTimeout(() => { try { broadcast('real', realView()); } catch (e) {} }, 50); } SW = null; publicCache = null; try { broadcast('config', effCfg()); } catch (e) {} }
     else if (op === 'pmvoid') { const m = S.pm.m.find(x => x.id === String(b.id || '')); if (!m) return send(res, 404, { error: 'That question is already settled.' }); const W = mkWorld(), tot = pmTotal(m); pmPay(W, m, null); S.pm.m = S.pm.m.filter(x => x !== m); S.pm.hist.unshift({ id: m.id, k: m.k, q: m.q, win: null, why: 'cancelled by the game staff', total: tot, t: Date.now(), paid: {} }); commit(W); audit(me.name, 'Prediction question cancelled, stakes returned', m.q, WP.moneyS(tot)); msg = 'Question cancelled. Every stake was returned.'; }
     else if (op === 'pcclose') { const id = String(b.id || ''), c = S.pc.co[id]; if (!c) return send(res, 404, { error: 'That company is no longer listed.' }); const W = mkWorld(); pcPayOut(W, id, 1, 'was taken off the exchange by the game staff'); commit(W); audit(me.name, 'Player company delisted, shareholders paid out', `${c.name} (${c.tick})`); msg = 'Company delisted. Every shareholder was paid out at the current price.'; }
