@@ -1097,7 +1097,7 @@ function wgBegin(a, b) {
   const now = Date.now(), end = now + WP.WARGAME.h * HOUR, id = crypto.randomBytes(5).toString('hex');
   const g = { id, a, b, start: now, end, snap: { [a]: wgClone(da), [b]: wgClone(db) }, A: {}, log: [] };
   for (const [u, v] of [[a, b], [b, a]]) { const n = wgClone(S.docs['nations/' + u]); n.rel = { [v]: { war: now - 3 * HOUR } }; // already at war and mobilized: the fighting can start at once
-    for (const k of ['bloc', 'overlord', 'vassalT', 'shield', 'exped', 'wg', 'wgin', 'wgz', 'embargo', 'trades', 'tap', 'lastStand', 'regroup']) delete n[k]; n.cd = { ...(n.cd || {}) }; delete n.cd.attack; n.lastTick = now; g.A[u] = n; }
+    for (const k of ['bloc', 'overlord', 'vassalT', 'shield', 'exped', 'exinv', 'wg', 'wgin', 'wgz', 'embargo', 'trades', 'tap', 'lastStand', 'regroup']) delete n[k]; n.cd = { ...(n.cd || {}) }; delete n.cd.attack; n.lastTick = now; g.A[u] = n; }
   S.wgs[id] = g; da.wgz = end; db.wgz = end; // the real nations: frozen
   for (const u of [a, b]) { sendNation(u, true); addNote(u, 'war', `🎯 War games with ${(u === a ? db : da).name} have begun: one hour, just the two of you. Your real nation is frozen and comes back exactly as it was.`); }
   persist(); for (const u of [a, b]) sendTo(u, 'reload', { t: now }); return true;
