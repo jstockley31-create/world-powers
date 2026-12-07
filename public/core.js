@@ -827,6 +827,105 @@ Object.assign(EXINTRO, {
     atlantis: as('abyss', 'Dive Ship', 'The Temple of Tides', ['Outer Wall', 'Sunken Harbour', 'The Drop Gate', 'Street of Statues', 'Glowing Baths', 'The Broken Aqueduct', 'Palace Steps', 'The Library', 'The Pit']),
     moon: as('orbit', 'Launch Site', 'Shackleton Crater', ['Max Q', 'Coast Phase', 'Lunar Transfer', 'Descent Burn', 'Sea of Tranquillity', 'Boulder Field', 'Crater Rim', 'Lava Tube', 'Dark Side'])
   }); }
+// Dec 7 (later): seven more destinations
+Object.assign(EXPEDS, {
+  island: { n: 'Hidden island landing', ic: '🏝', d: 'A green island that is on no chart: coconuts, pearls and an old castaway camp. Needs a coastal province.', h: 2, cost: { cash: 1.2e5, food: 60, oil: 40 }, cx: 2, res: 'goods', share: .3, coast: true, as: 'jungle',
+    boom: 'a reef tore open the landing boats', leg: ['The castaway\'s hoard', 'a sea chest buried by a castaway two hundred years ago'], arts: ['Castaway\'s Spyglass', 'Black Pearl Necklace'],
+    ev: [['A cave on the cliff is only reachable at low tide.', 'Go in now', 'Wait for the next low tide'], ['Smoke is rising from the far side of the island.', 'Go and look', 'Stay by the boats']] },
+  outback: { n: 'Outback gold rush', ic: '🦘', d: 'Red desert, dry creeks and gold nuggets the size of a fist, if the heat does not get you first.', h: 3, cost: { cash: 2.5e5, food: 160, oil: 60 }, cx: 3, res: 'cash', share: 0, as: 'desert',
+    boom: 'a bushfire swept through the diggings', leg: ['The Welcome Stranger', 'a gold nugget bigger than a man\'s head'], arts: ['Golden Boomerang', 'Prospector\'s Lucky Pan'],
+    ev: [['A dry creek bed glitters after the rain.', 'Pan it all', 'Mark a claim and move on'], ['The water truck has a slow leak.', 'Push on', 'Head back to the station']] },
+  angkor: { n: 'Lost jungle temples', ic: '🛕', d: 'Stone faces in the roots of giant trees: a temple city swallowed by the forest.', h: 6, cost: { cash: 5e5, food: 260, oil: 90 }, cx: 6, res: 'goods', share: .3, as: 'jungle',
+    boom: 'a temple tower collapsed on the camp', leg: ['The Golden Buddha', 'a solid gold statue hidden in a sealed sanctuary'], arts: ['Smiling Stone Face', 'Lotus Crown'],
+    ev: [['Tree roots have split a sealed sanctuary wall.', 'Squeeze through', 'Clear the roots slowly'], ['The monsoon is a week early.', 'Keep working', 'Cover the dig and wait']] },
+  tunguska: { n: 'Tunguska crater', ic: '☄', d: 'Where a fireball flattened a forest the size of a city. Something came down here, and it is still in the ground.', h: 8, cost: { cash: 8e5, food: 300, oil: 200 }, cx: 9, res: 'tech', share: .3, as: 'arctic',
+    boom: 'the bog swallowed the drilling rig', leg: ['The star stone', 'a fragment of the object that fell from the sky'], arts: ['Melted Glass Pebble', 'Compass That Points Down'],
+    ev: [['The compass needles are spinning near a strange mound.', 'Dig into it', 'Map it from a distance'], ['Mosquito swarms are driving the crew mad.', 'Work through it', 'Move camp to the hills']] },
+  everest: { n: 'Roof of the world', ic: '🏔', d: 'Climb the highest mountain on Earth after a lost climbing party and a monastery hidden above the clouds.', h: 10, cost: { cash: 1e6, food: 300, oil: 150 }, cx: 11, res: 'steel', share: .3, as: 'mountains',
+    boom: 'an avalanche swept the high camp away', leg: ['The cloud monastery', 'a monastery above the clouds, its vaults full of treasure'], arts: ['Prayer Wheel of the High Pass', 'Ice Axe of the Lost Party'],
+    ev: [['The weather window is closing fast.', 'Go for the summit', 'Turn back to camp'], ['A climber from another team has collapsed.', 'Carry him down', 'Leave him with supplies']] },
+  antarctic: { n: 'South Pole traverse', ic: '🐧', d: 'Cross the frozen continent to a research base that went silent. Needs Guild rank 1.', h: 14, cost: { cash: 1.4e6, food: 400, oil: 450 }, cx: 16, res: 'tech', share: .3, guild: 1, as: 'arctic',
+    boom: 'a crevasse swallowed the snow tractors', leg: ['The lake under the ice', 'a warm lake under the ice sheet, full of unknown life'], arts: ['Emperor Penguin Totem', 'Frozen Expedition Flag'],
+    ev: [['A snow bridge spans a crevasse on the shortest route.', 'Drive across', 'Go round it'], ['Katabatic winds are coming off the plateau.', 'Keep moving', 'Dig in and wait']] },
+  mars: { n: 'Mars mission', ic: '🔴', d: 'Seven months there, a few weeks on the red planet, and home. The greatest journey ever. Needs Guild rank 4.', h: 48, cost: { cash: 8e6, food: 800, oil: 3000 }, cx: 60, res: 'tech', share: .3, guild: 4, as: 'orbit',
+    boom: 'the landing rockets failed in the thin air', leg: ['The ancient riverbed', 'fossils in a dry riverbed: proof of life on Mars'], arts: ['Red Dust Phial', 'Olympus Mons Stone'],
+    ev: [['A dust storm is covering half the planet.', 'Keep exploring', 'Seal the habitat'], ['The rover has found a cave on the canyon wall.', 'Drive inside', 'Photograph it']] }
+});
+Object.assign(EXSCN, {
+  island: [
+    ['🥥', 'The castaway camp has a hand-drawn map nailed to a palm tree.', 'Follow the map', 'Search the beach first', 'The map led straight to a buried barrel of trade goods.', 'The map led into a swamp. {n} of the crew came back covered in leeches.', 'The beach gave up shells, rope and an old bottle.'],
+    ['🦀', 'Giant coconut crabs have taken over the supply tent.', 'Chase them out', 'Move camp', 'Crab dinner for everyone, and the tent is yours again.', 'A crab took {c}\'s finger nearly off. Tempers are short.', 'A new camp up the beach, and peace with the crabs.'],
+    ['🌊', 'A lagoon inside the reef is full of oyster beds.', 'Dive for pearls', 'Fish for dinner instead', 'Three black pearls in the first hour.', 'A stonefish sting. The diving is over for the day.', 'A fine fish supper on the sand.'],
+    ['🗿', 'Carved stones stand in a ring at the top of the island.', 'Dig in the middle', 'Leave them be', 'A stone box full of carved jade.', 'The ring was a burial site. The crew is spooked.', 'They sketched the stones and moved on.', ['Bring offerings first', 'They left gifts at each stone. The island seemed to welcome them.']]
+  ],
+  outback: [
+    ['🌡', 'It is 48 degrees and the diggers want to rest until dark.', 'Keep digging', 'Rest until dark', 'They hit a pocket of nuggets before lunch.', 'Two diggers collapsed from the heat.', 'A night dig by lantern light. Cool and steady.'],
+    ['🐍', 'A brown snake is curled up in the best trench.', 'Move it with a stick', 'Dig a new trench', 'It slithered off. The trench gave up a fat nugget.', 'It struck. {c} needed the flying doctor.', 'A fresh trench, and a fair day\'s gold.'],
+    ['🚙', 'An old prospector offers to sell his secret claim.', 'Buy it', 'Keep your money', 'The secret claim was real. Gold in every pan.', 'The claim was salted with a few nuggets. Nothing more.', 'Your own claim did fine.', ['Hire him as a guide', 'He knew every gully for fifty miles.']],
+    ['⛈', 'A storm is coming. Flash floods fill these creeks in minutes.', 'Work the creek', 'Climb to high ground', 'They panned the creek just before the water came.', 'The flood took the sluice and half the gear.', 'They watched the flood roll past from the ridge.']
+  ],
+  angkor: [
+    ['🌳', 'A giant fig tree is growing straight through a temple roof.', 'Climb into the roof', 'Search the ground floor', 'A hidden room under the roof, untouched for centuries.', 'A roof stone gave way. {c} fell and broke an arm.', 'The ground floor held carvings and a few small relics.'],
+    ['🐒', 'Temple monkeys have stolen the survey camera.', 'Chase them', 'Trade them bananas', 'They dropped the camera in a hidden courtyard.', 'The chase ended in a thorn bush.', 'A fair trade. The camera came back, a little sticky.'],
+    ['🛕', 'A causeway leads across a flooded moat to the inner temple.', 'Wade across', 'Build a raft', 'Waist-deep water, then the inner temple.', 'Leeches and a lost toolbox.', 'The raft took a day, and kept everyone dry.'],
+    ['🔔', 'A bronze bell hangs in the central tower. Locals say ringing it is bad luck.', 'Ring it', 'Leave it silent', 'It rang, and a hidden door slid open.', 'The workers walked off the job in fright.', 'The bell stayed silent and the workers stayed happy.', ['Ask the village elder', 'The elder rang it himself, and blessed the dig.']]
+  ],
+  tunguska: [
+    ['🧭', 'Every compass on site points at a low mound in the bog.', 'Dig into the mound', 'Survey around it', 'A fused lump of strange metal.', 'The bog flooded the pit and swallowed a pump.', 'A careful map of the strange field.'],
+    ['🌲', 'Fallen trees lie in rings pointing away from the centre.', 'Head to the centre', 'Work the outer ring', 'The centre held glassy beads found nowhere else on Earth.', 'The centre was a sinkhole. The tractor is stuck.', 'Steady sampling in the outer ring.'],
+    ['🦟', 'The mosquitoes are unbearable and the crew wants to leave.', 'Push on', 'Light smoke fires and rest', 'They worked through it and found the best samples yet.', 'Two crew left for the city in the night.', 'Smoky, but bearable. Work carried on.'],
+    ['⚡', '{c} reports a faint glow over the bog at night.', 'Investigate in the dark', 'Wait for daylight', 'A pocket of glowing minerals. The scientists are amazed.', 'Someone fell into a bog hole in the dark.', 'In daylight they found nothing, but logged the glow.', ['Bring the night cameras', 'The cameras caught it clearly, and led them straight to the spot.']]
+  ],
+  everest: [
+    ['🧗', 'The fixed ropes on the icefall are old and frayed.', 'Climb them anyway', 'Lay new ropes', 'The ropes held. A day saved.', 'A rope snapped. {c} slid fifty metres before the next anchor held.', 'New ropes took a day, and everyone felt safer.'],
+    ['🌬', 'The jet stream is roaring over the summit ridge.', 'Go for it', 'Wait at high camp', 'They timed it perfectly between gusts.', 'Frostbite. Two climbers are going down.', 'A cold wait, but the wind dropped by morning.'],
+    ['🙏', 'Monks at the monastery offer a blessing before the climb, if the team waits a day.', 'Skip it and climb', 'Wait for the blessing', 'They gained a day and the weather held.', 'The weather turned. The porters blame the missed blessing.', 'A blessing and a rest day. Morale is high.'],
+    ['⛺', 'An old tent is half-buried in the snow at 8,000 metres.', 'Dig it out', 'Mark it and climb on', 'Inside: the lost party\'s diary and their camera.', 'Hours of digging at altitude. Everyone is exhausted.', 'They marked it for the next team.', ['Use bottled oxygen', 'With oxygen they dug it out in an hour.']]
+  ],
+  antarctic: [
+    ['🐧', 'A huge emperor penguin colony blocks the easy route.', 'Drive through slowly', 'Go round it', 'The penguins barely looked up. Lovely photos.', 'The tractors spooked the colony. The base radioed a complaint.', 'A long way round, and the penguins in peace.'],
+    ['❄', 'A whiteout. You cannot see your own hand.', 'Keep driving on GPS', 'Stop and wait', 'The GPS held true. Two days gained.', 'A tractor drove into a snowdrift and broke an axle.', 'They waited in the cabins. Cards, tea and a long sleep.'],
+    ['📻', 'The silent base answers the radio with three short clicks.', 'Head straight there', 'Keep to the planned route', 'The base crew was alive, cut off by a broken radio. They shared everything.', 'The shortcut ran into a crevasse field.', 'They kept to the route and arrived a day later.'],
+    ['🧊', 'Ice cores from here could be a million years old, but drilling takes the spare fuel.', 'Drill', 'Save the fuel', 'A million years of climate in one core.', 'Fuel ran short on the way home. A cold, slow return.', 'They kept the fuel and drilled a shallower core.', ['Call in a supply flight', 'The plane brought fuel, and the drill went deep.']]
+  ],
+  mars: [
+    ['🌪', 'A dust devil a kilometre tall is crossing the landing zone.', 'Drive out to study it', 'Stay in the habitat', 'Amazing data, and the rover\'s panels came back clean.', 'The rover was knocked over. Hours of repairs.', 'They watched it from the window. Safe.'],
+    ['💧', 'The radar shows ice under a crater floor.', 'Drill down to it', 'Log it for the next mission', 'Water! Mars has a drinkable future.', 'The drill bit snapped deep in the rock.', 'Logged and mapped for the next crew.'],
+    ['🏜', 'A canyon wall shows layered rock from an ancient lake.', 'Rappel down the wall', 'Sample the boulders below', 'Fossil-like shapes in the layers. Huge news.', 'A rock fall nearly hit {c}. The climb was called off.', 'The boulders gave good samples.'],
+    ['☢', 'A solar flare is coming. The crew has two hours.', 'Finish the experiment', 'Shelter now', 'The experiment finished just as the flare hit.', 'Radiation alarms. The doctor is worried.', 'Safe in the shelter with a movie.'],
+    ['🛰', 'An old Mars rover sits on a ridge, its wheels worn through.', 'Visit it', 'Keep to your own work', 'A moment of history, and its old data drive.', 'The detour drained the batteries. A cold night.', 'A wave from a distance, and back to work.'],
+    ['🚀', 'The return window opens a day early. Leaving now cuts the trip short.', 'Stay the full time', 'Leave early', 'One more day of discovery, and a perfect launch.', 'The window narrowed. A hard launch and a rough ride home.', 'An early, gentle launch home.', ['Burn extra fuel to stay', 'Extra fuel bought one more day of exploring.']]
+  ]
+});
+Object.assign(EXOWN, { mars: 1 });
+Object.assign(EXSTORY, {
+  island: { t: 'The Castaway', ch: ['A sun-bleached journal in the castaway camp: a sailor marooned in 1791.', 'His notes tell of a cave he found on a stormy night, and what he hid in it.', 'The cave holds his sea chest, and his last letter home.'] },
+  outback: { t: 'The Lost Reef of Gold', ch: ['A rusty tin holds a map of a gold reef, signed by a prospector who never came back.', 'His campfire and cart are found by a dry lake, exactly where the map said.', 'The reef is real: a wall of quartz shot through with gold.'] },
+  angkor: { t: 'The King\'s Last Temple', ch: ['A carving shows a king carrying a golden statue into the forest.', 'A road of stone faces leads deep into the jungle.', 'At its end, a sealed sanctuary and the golden statue.'] },
+  tunguska: { t: 'The Fire in the Sky', ch: ['An old hunter\'s diary describes a second sun and a wind that knocked down the forest.', 'A scientist\'s lost camp holds notes on a stone that hums.', 'The stone is found, deep in the bog, still warm.'] },
+  everest: { t: 'The Lost Party', ch: ['A frozen oxygen tank carries the name of a team lost in 1924.', 'Their diary says they reached the top, and saw something on the far side.', 'On the far side, a monastery above the clouds, and the climbers\' final camp.'] },
+  antarctic: { t: 'The Silent Base', ch: ['The base\'s last message mentions a lake under the ice.', 'A trail of flags leads from the base toward the deep interior.', 'Under the ice, the lake, and the crew\'s greatest discovery.'] },
+  mars: { t: 'Life on Mars', ch: ['The rover finds smooth stones, rounded by water long ago.', 'A dry riverbed winds toward a crater lake that vanished a billion years ago.', 'In the lake bed: fossils. We are not alone, and never were.'] }
+});
+Object.assign(EXINTRO, {
+  island: ['Dawn, the surf rolling in.', 'Noon, white sand burning hot.', 'Dusk, parrots heading home.', 'A night of crashing waves.', 'Morning, crabs everywhere.', 'Afternoon, a cooling breeze.'],
+  outback: ['Dawn, kangaroos on the plain.', 'Noon, the air shimmering.', 'Dusk, the red rocks glowing.', 'A night under the Milky Way.', 'Morning, flies already busy.', 'Afternoon, a willy-willy dancing past.'],
+  angkor: ['Dawn mist over the moat.', 'Noon, cicadas screaming.', 'Dusk, bats leaving the towers.', 'A warm night of rain.', 'Morning, monkeys on the walls.', 'Afternoon, thunder in the hills.'],
+  tunguska: ['Grey dawn over the taiga.', 'Noon, clouds of midges.', 'Dusk, the dead trees like bones.', 'A white night that never gets dark.', 'Morning, mist on the bog.', 'Afternoon, wind in the larches.'],
+  everest: ['Dawn, prayer flags snapping.', 'Noon, blinding snow glare.', 'Dusk, the summit turning gold.', 'Night, minus forty.', 'Morning, the porters singing.', 'Afternoon, a plume off the summit.'],
+  antarctic: ['Endless daylight.', 'The sun circling low.', 'The tractors roaring.', 'Minus fifty-five.', 'A blue sky and a white world.', 'Wind off the plateau.'],
+  mars: ['Sol 1, a butterscotch sky.', 'Noon on Mars, minus twenty.', 'A blue Martian sunset.', 'Night, two moons overhead.', 'Morning, frost on the rover.', 'Sol 19, the dust settling.']
+});
+{ const as = (b, s, g, nm) => { const B = EXMAP[b]; let i = 0; return { s: [B.s[0], B.s[1], s], g: [B.g[0], B.g[1], g], c: B.c.map(L => L.map(p => [p[0], p[1], nm[i++] || p[2], p[3]])) }; };
+  Object.assign(EXMAP, {
+    island: as('jungle', 'Landing Beach', 'Castaway Cove', ['Palm Point', 'The Lagoon', 'Crab Flats', 'Waterfall Pool', 'Bamboo Thicket', 'Black Rocks', 'Parrot Cliffs', 'Stone Ring', 'The Blowhole']),
+    outback: as('desert', 'Cattle Station', 'The Golden Reef', ['Dingo Creek', 'Red Gully', 'Termite Plain', 'Dry Lake', 'Ghost Town', 'Snake Ridge', 'Old Well', 'Opal Fields', 'Devil\'s Marbles']),
+    angkor: as('jungle', 'River Village', 'The Golden Sanctuary', ['Lotus Pond', 'Monkey Gate', 'Leech Marsh', 'Road of Faces', 'Fig Tree Temple', 'The Flooded Moat', 'Elephant Terrace', 'The Library', 'Collapsed Tower']),
+    tunguska: as('arctic', 'Railway Halt', 'The Epicentre', ['Hunter\'s Hut', 'Larch Forest', 'The Bog', 'Fallen Ring', 'Dead River', 'Mosquito Hollow', 'The Glow', 'Scientist\'s Camp', 'The Sinkhole']),
+    everest: as('mountains', 'Base Camp', 'The Cloud Monastery', ['Tea House', 'Prayer Wall', 'The Icefall', 'Camp Two', 'The Yellow Band', 'Lhotse Face', 'South Col', 'Hillary Step', 'The Death Zone']),
+    antarctic: as('arctic', 'Coastal Base', 'Lake Vostok', ['Penguin Bay', 'Ice Shelf Edge', 'Crevasse Field', 'Nunatak', 'The Plateau', 'Sastrugi Fields', 'Silent Base', 'Flag Trail', 'Pole of Cold']),
+    mars: as('orbit', 'Launch Site', 'Jezero Crater', ['Max Q', 'Earth Orbit', 'Trans-Mars Burn', 'Deep Space', 'Solar Storm Belt', 'Mars Approach', 'Valles Marineris', 'Olympus Foothills', 'Dust Basin'])
+  }); }
 // ----- Dec 7: the Explorers' Guild. Every trip, contract and joint expedition earns guild points; each rank adds 1% to every haul and opens new destinations -----
 const EXGUILD = { ranks: [['Novice', 0], ['Pathfinder', 150], ['Trailblazer', 500], ['Master Explorer', 1200], ['Legend of the Guild', 2500]], haul: .01,
   ep: { careful: 10, standard: 15, daring: 25, leg: 40, joint: 10, back: 5 } };
@@ -842,7 +941,9 @@ const EXCT = {
 };
 // joint expeditions: up to two partner nations (allies or the same alliance). Each pays its own cost; every partner adds 10% to everyone's haul,
 // takes 2 points off the disaster chance and makes legendary finds 15% more likely. Partners can join until the first stop.
-const EXJT = { max: 2, m: .1, d: .02, leg: .15, inviteMin: 30 };
+const EXJT = { max: 2, m: .1, d: .02, leg: .15, inviteMin: 30, voteMin: 3, agree: .03, emo: ['👍', '🎉', '😱', '🙏', '🔥', '💪', '🤞', '😂', '🧭', '🏆'], emoS: 4 };
+// on a joint trip the party votes on bold or safe at each stop: the order goes when everyone has voted, or 3 minutes after the first vote
+// (most votes wins; a tie goes the leader's way). When everyone agrees, the party gets a teamwork bonus: morale up and 3% more haul.
 // bold orders pay off 65% of the time (+12% haul) and backfire 35% (+9% disaster chance); playing safe trims the danger a little;
 // turning back ends the trip now with a sure, smaller haul that grows with the distance covered (always less than the trip cost on average)
 // morale: every gamble that pays off (or paid help) lifts the crew a step, every one that backfires (or a stop left without orders)
@@ -3681,7 +3782,7 @@ function Core(PD, CARDS) {
   const jtLinked = (W, u, v) => allies(W, u).includes(v) || sameBloc(W, u, v);
   const seedR = s0 => { let h = (s0 >>> 0) || 1; return () => { h ^= h << 13; h >>>= 0; h ^= h >>> 17; h ^= h << 5; h >>>= 0; return h / 4294967296; }; };
   function jtSync(W, u, x) { x = x || (W.A[u] && W.A[u].exped); if (!x || !x.jt) return; for (const v of x.jt.on || []) { const y = W.A[v] && W.A[v].exped; if (!y || y.with !== u || y.t !== x.t) continue;
-      const was = y.back; y.trek = JSON.parse(JSON.stringify(x.trek)); y.pn = x.jt.on.length; if (x.back != null && was == null) { y.back = trekBack(W, y); y.backAt = x.backAt; y.end = W.now; } touch(W, v); } }
+      const was = y.back; y.trek = JSON.parse(JSON.stringify(x.trek)); y.pn = x.jt.on.length; y.party = [u, ...x.jt.on]; if (x.back != null && was == null) { y.back = trekBack(W, y); y.backAt = x.backAt; y.end = W.now; } touch(W, v); } }
   function jtInvite(W, u, v, x) { const n = W.A[u], m = W.A[v]; x = x || (n && n.exped); if (!x || x.with) fail('Only the nation that launched the expedition can invite partners.'); if (!x.trek) fail('This expedition cannot take partners.');
     if (!m || m.ai || v === u) fail('Unknown nation.'); if (!jtLinked(W, u, v)) fail(`${m.name} must be your ally or in your alliance.`); x.jt = x.jt || { inv: {}, on: [] }; x.jt.inv = x.jt.inv || {};
     if (x.jt.on.includes(v) || x.jt.inv[v] > W.now) fail(`${m.name} is already invited.`); if (x.trek.st.length) fail('Partners can only join before the first stop.');
@@ -3699,8 +3800,18 @@ function Core(PD, CARDS) {
     delete x.jt.inv[v]; x.jt.on.push(v); n.exinv = (n.exinv || []).filter(i => i.u !== u); jtSync(W, u, x);
     const E = EXPEDS[x.k]; note(W, u, 'economy', `🤝 ${n.name} has joined your ${E.n.toLowerCase()}. Everyone on the trip now brings home ${Math.round(EXJT.m * x.jt.on.length * 100)}% more.`);
     log(n, `You joined ${L.name}'s ${E.n.toLowerCase()} as a partner.`, W); touch(W, u); touch(W, v); mTrack(W, v, 'exped', 1);
-    return { msg: `You have joined ${L.name}'s ${E.n.toLowerCase()}. Either of you can give orders at the stops.` }; }
+    return { msg: `You have joined ${L.name}'s ${E.n.toLowerCase()}. You vote together at every stop.` }; }
   function jtNo(W, v, u) { const n = W.A[v]; if (!n) fail('Found a nation first.'); n.exinv = (n.exinv || []).filter(i => i.u !== u); const x = W.A[u] && W.A[u].exped; if (x && x.jt && x.jt.inv) { delete x.jt.inv[v]; note(W, u, 'economy', `${n.name} cannot join your expedition this time.`); touch(W, u); } touch(W, v); return { msg: 'Invitation declined.' }; }
+  function jtTally(W, u, x, st, rng) { const vo = st.vo || {}, ids = Object.keys(vo); if (!ids.length || st.pick) return false; let b = 0, sf = 0; for (const q of ids) vo[q].v === 'bold' ? b++ : sf++;
+    const win = b > sf ? 'bold' : sf > b ? 'safe' : ((vo[u] || {}).v || 'safe'), src = (vo[u] && vo[u].v === win ? vo[u] : ids.map(q => vo[q]).find(z => z.v === win)) || {}, li = x.trek.st.length;
+    if (src.nx != null && li < 3 && x.trek.w[li] !== src.nx) x.trek.w[li] = src.nx;
+    const all = [u, ...((x.jt && x.jt.on) || [])], agree = all.every(q => vo[q] && vo[q].v === win);
+    trekOrder(W, u, x, st, win, rng || Math.random); if (agree) { st.agree = 1; trekMo(x, 1); st.mo = x.trek.mo || 0; }
+    const lab = win === 'bold' ? st.a : st.b, msg = `🗳 The party voted ${b}–${sf} at ${st.at}: "${lab}". ${st.out}${agree ? ' Everyone agreed: teamwork bonus!' : ''}`;
+    for (const q of all) { const m = W.A[q]; if (m) { log(m, msg, W); if (q !== (EXACT || '')) note(W, q, 'economy', msg); } } jtSync(W, u, x); return true; }
+  function jtEmote(W, u, e) { const y = W.A[u] && W.A[u].exped; if (!y) fail('No expedition is under way.'); const lead = y.with || u, x = y.with ? W.A[y.with] && W.A[y.with].exped : y; if (!x || !x.trek || !(x.jt && x.jt.on && x.jt.on.length)) fail('Emotes are for joint expeditions.');
+    if (!EXJT.emo.includes(e)) fail('Unknown emote.'); x.trek.emt = x.trek.emt || {}; if (W.now - (x.trek.emt[u] || 0) < EXJT.emoS * 1000) fail('Not so fast.'); x.trek.emt[u] = W.now;
+    x.trek.em = [...(x.trek.em || []), { u, e, t: W.now }].slice(-12); touch(W, lead); jtSync(W, lead, x); return { msg: '', em: e }; }
   const jtRoute = (W, u, f) => { const y = W.A[u] && W.A[u].exped; if (!y || !y.with) return null; const L = W.A[y.with], x = L && L.exped; if (!x || x.t !== y.t) fail('The joint expedition is already on its way home.');
     EXACT = u; try { const r = f(y.with); jtSync(W, y.with, x); return r; } finally { EXACT = null; } };
   function expedCost(W, u, k) { const n = W.A[u], E = EXPEDS[k]; return { ...E.cost, cash: Math.round(Math.max(E.cost.cash, expUnit(n) * E.cx)) }; }
@@ -3750,6 +3861,7 @@ function Core(PD, CARDS) {
     else { st.pick = 'safe'; st.r = 0; st.out = trekFill(st, S.s); } st.mo = x.trek.mo || 0; }
   // what the orders so far have done to this trip: haul multiplier, change in disaster chance, and how many bold orders were given
   const trekMods = x => { let m = 1, d = 0, bold = 0; ((x.trek && x.trek.st) || []).forEach((st, i) => { const R = TREK.rt[trekKind(x, i)] || TREK.rt.n; m *= R.m; d += R.d; }); for (const st of (x.trek && x.trek.st) || []) { if (st.pick === 'bold') { bold++; if (st.r > 0) m *= TREK.good; else d += TREK.bad; } else if (st.pick === 'spend') { m *= TREK.spend.m; d += TREK.spend.d; } else if (st.pick === 'gear') { m *= EXGEARFX.m; d += EXGEARFX.d; } else if (st.pick === 'safe') d += TREK.safeD; }
+    for (const st of (x.trek && x.trek.st) || []) if (st.agree) m *= 1 + EXJT.agree;
     const L = EXLEAD[x.lead]; if (L) { m *= L.m || 1; d += L.dz || 0; } const rv = x.trek && x.trek.rv; if (rv && rv.pick === 'coop') { m *= EXRIVAL.coop.m; d += EXRIVAL.coop.d; } else if (rv && rv.pick === 'sab') { if (rv.r > 0) m *= EXRIVAL.sab.m; else d += EXRIVAL.sab.d; }
     return { m, d, bold }; };
   const trekSpend = x => Math.round((x.c || 0) * TREK.spend.cost);
@@ -3765,6 +3877,11 @@ function Core(PD, CARDS) {
       if (v === 'gear' && !(st.gr && (x0.gear || []).includes(st.gr) && !(x0.trek.gu || []).includes(st.gr))) fail('The team did not pack what this needs.');
       const li = x0.trek.st.length; let rtMsg = ''; // li = the leg the team starts next (1 or 2); the goal is fixed
       if (nx != null && nx !== '' && li < 3) { const j = Math.floor(Number(nx)); if (!(j >= 0 && j <= 2)) fail('Unknown route.'); const fr = (W.now - x0.t) / Math.max(1, x0.end - x0.t), f0 = x0.trek.f[li - 1], f1 = x0.trek.f[li]; if (fr > f0 + (f1 - f0) * TREK.rtLate) fail('The team is already on its way to the next stop. The route can only be chosen early in a leg.'); if (x0.trek.w[li] !== j) { x0.trek.w[li] = j; rtMsg = ` Heading for ${trekPlace(x0, li)} next.`; } }
+      if ((v === 'bold' || v === 'safe') && x0.jt && (x0.jt.on || []).length) { const who = EXACT || u, all = [u, ...x0.jt.on]; st.vo = st.vo || {}; st.vo[who] = { v, nx: nx != null && nx !== '' ? Math.floor(Number(nx)) : undefined, t: W.now }; if (!st.vt) st.vt = W.now;
+        if (all.every(q => st.vo[q])) { jtTally(W, u, x0, st, R); touch(W, u); return { msg: st.out, trek: { r: st.r, pick: st.pick, mo: x0.trek.mo || 0, agree: st.agree || 0 }, voted: 1 }; }
+        const wait = all.filter(q => !st.vo[q]).map(q => (W.A[q] || {}).name || 'a partner'), lab = v === 'bold' ? st.a : st.b, me_ = (W.A[who] || {}).name;
+        for (const q of all) if (q !== who) note(W, q, 'economy', `🗳 ${me_} voted "${lab}" at ${st.at}. Cast your vote on the Expeditions page: the order goes in ${EXJT.voteMin} minutes.`); touch(W, u); jtSync(W, u, x0);
+        return { msg: `Your vote is in: "${lab}". Waiting for ${wait.join(' and ')}. The order goes as soon as everyone votes, or in ${EXJT.voteMin} minutes.`, vote: 1 }; }
       trekOrder(W, u, x0, st, v === 'bold' || v === 'spend' || v === 'gear' ? v : 'safe', R); touch(W, u); log(n0, `Expedition orders at ${st.at}: ${st.pick === 'bold' ? st.a : st.pick === 'spend' ? st.c : st.pick === 'gear' ? 'Use the ' + EXGEAR[st.gr].n.toLowerCase() : st.b}. ${st.out}`, W);
       return { msg: st.out + rtMsg, trek: { r: st.r, pick: st.pick, mo: x0.trek.mo || 0 } }; }
     const n = W.A[u], x = n && n.exped; if (!x || !x.ev || x.ev.pick) fail('There is no decision waiting.'); if (W.now >= x.end) fail('Your expedition is already on its way home.');
@@ -3782,13 +3899,14 @@ function Core(PD, CARDS) {
     const n = W.A[u], x = n.exped; if (!x) return false; const E = EXPEDS[x.k]; if (!E) { n.exped = null; return true; }
     if (x.with && W.now < x.end) return false; // a partner on a joint trip follows the leader's stops
     if (x.trek && W.now < x.end) { const T = x.trek, fr = (W.now - x.t) / Math.max(1, x.end - x.t); let ch = false;
-      while (T.st.length < T.f.length && fr >= T.f[T.st.length]) { const last = T.st[T.st.length - 1]; if (last && !last.pick) { trekOrder(W, u, x, last, 'safe', rng); last.auto = 1; trekMo(x, -1); last.mo = x.trek.mo; } const st = trekScene(W, u, x, T.st.length, rng); T.st.push(st); ch = true;
+      { const lv = T.st[T.st.length - 1]; if (lv && !lv.pick && lv.vt && W.now - lv.vt >= EXJT.voteMin * MIN && jtTally(W, u, x, lv, rng)) ch = true; }
+      while (T.st.length < T.f.length && fr >= T.f[T.st.length]) { const last = T.st[T.st.length - 1]; if (last && !last.pick && last.vo && jtTally(W, u, x, last, rng)) { /* the votes so far decide */ } else if (last && !last.pick) { trekOrder(W, u, x, last, 'safe', rng); last.auto = 1; trekMo(x, -1); last.mo = x.trek.mo; } const st = trekScene(W, u, x, T.st.length, rng); T.st.push(st); ch = true;
         note(W, u, 'economy', `🧭 ${E.n}, at ${st.at}: ${st.q} Open the expedition map on the Expeditions page to give your orders: "${st.a}" or "${st.b}". If you do not choose before the next stop, they play it safe.`);
-        if (x.jt) for (const v of x.jt.on || []) note(W, v, 'economy', `🧭 Joint ${E.n.toLowerCase()}, at ${st.at}: ${st.q} Any nation on the trip can give the orders on the Expeditions page.`); }
+        if (x.jt) for (const v of x.jt.on || []) note(W, v, 'economy', `🧭 Joint ${E.n.toLowerCase()}, at ${st.at}: ${st.q} Cast your vote on the Expeditions page.`); }
       if (x.jt && x.jt.inv) for (const v of Object.keys(x.jt.inv)) if (x.jt.inv[v] <= W.now || T.st.length) { delete x.jt.inv[v]; const m = W.A[v]; if (m && m.exinv) m.exinv = m.exinv.filter(i => i.u !== u); ch = true; }
       if (ch && x.jt) jtSync(W, u, x);
       return ch; }
-    if (x.trek) { const last = x.trek.st[x.trek.st.length - 1]; if (last && !last.pick) { trekOrder(W, u, x, last, 'safe', rng); last.auto = 1; trekMo(x, -1); last.mo = x.trek.mo; } if (x.jt && W.now >= x.end) jtSync(W, u, x); }
+    if (x.trek) { const last = x.trek.st[x.trek.st.length - 1]; if (last && !last.pick && last.vo && !x.with) jtTally(W, u, x, last, rng); if (last && !last.pick) { trekOrder(W, u, x, last, 'safe', rng); last.auto = 1; trekMo(x, -1); last.mo = x.trek.mo; } if (x.jt && W.now >= x.end) jtSync(W, u, x); }
     if (!x.trek && !x.evDone && x.c && W.now >= x.t + (x.end - x.t) / 2 && W.now < x.end) { x.evDone = 1; if (rng() < EXP.evChance) { const i = Math.floor(rng() * E.ev.length); x.ev = { i, pick: null }; note(W, u, 'economy', `🧭 ${E.n}: ${E.ev[i][0]} Choose on the Operations page before it returns: "${E.ev[i][1]}" or "${E.ev[i][2]}".`); } return true; }
     if (W.now < x.end) return false; n.exped = null;
     const cash0 = n.cash;
@@ -3815,8 +3933,8 @@ function Core(PD, CARDS) {
       if ((res === 'win' || res === 'rich' || res === 'leg') && EXSTORY[x.k] && x.crew) { const cur = (n.exch || {})[x.k] || 0; if (cur < 3) { chap = cur + 1; n.exch = { ...(n.exch || {}), [x.k]: chap }; if (chap === 3) { const b = Math.round(paid); n.cash += b; gainXP(W, u, 80); txt += ` 📖 Story complete: ${EXSTORY[x.k].t}. The patrons paid a ${money(b)} bonus.`; } } } // each find in a region turns the next page of its story; finishing all three pays the trip's cost again, once
       if (x.crew && Array.isArray(n.excrew)) { const hurt = new Set(x.trek.st.map(z => z.hurt).filter(Boolean)); n.excrew = n.excrew.map(m => x.crew.includes(m.n) ? { ...m, t: (m.t || 0) + 1, h: hurt.has(m.n) ? 1 : 0 } : m);
         if (res === 'lost') { fell = x.crew[Math.floor(rng() * x.crew.length)]; const gone = n.excrew.find(m => m.n === fell); n.excrew = n.excrew.filter(m => m.n !== fell); n.exfallen = [{ n: fell, r: gone ? gone.r : 0, trips: gone ? gone.t : 0, k: x.k, t: W.now }, ...(n.exfallen || [])].slice(0, 8); crewGet(n, rng, W.now); } }
-      const got = Math.round(n.cash - cash0); n.exlast = { k: x.k, risk, t: x.t, end: W.now, trek: x.trek, back: x.back != null ? 1 : 0, txt, res, got, paid, art: art ? art.n : null, lead: x.lead, gear: x.gear, crew: x.crew, ch: chap || undefined, fell: fell || undefined };
-      n.exhist = [{ ...n.exlast, trek: { seed: x.trek.seed, w: x.trek.w, f: x.trek.f, mo: x.trek.mo || 0, rv: x.trek.rv, st: x.trek.st.map(z => ({ ic: z.ic, at: z.at, q: z.q, a: z.a, b: z.b, c: z.c, pick: z.pick, r: z.r, out: z.out, auto: z.auto, gr: z.gr, hurt: z.hurt })) } }, ...(n.exhist || [])].slice(0, TREK.hist); }
+      const got = Math.round(n.cash - cash0); n.exlast = { k: x.k, risk, t: x.t, end: W.now, trek: x.trek, back: x.back != null ? 1 : 0, txt, res, got, paid, art: art ? art.n : null, lead: x.lead, gear: x.gear, crew: x.crew, pals: jn ? (x.with ? [x.with] : [...(x.jt.on || [])]) : undefined, ch: chap || undefined, fell: fell || undefined };
+      n.exhist = [{ ...n.exlast, trek: { seed: x.trek.seed, w: x.trek.w, f: x.trek.f, mo: x.trek.mo || 0, rv: x.trek.rv, st: x.trek.st.map(z => ({ ic: z.ic, at: z.at, q: z.q, a: z.a, b: z.b, c: z.c, pick: z.pick, r: z.r, out: z.out, auto: z.auto, gr: z.gr, hurt: z.hurt, agree: z.agree })) } }, ...(n.exhist || [])].slice(0, TREK.hist); }
     n.tally = n.tally || {}; n.tally.exped = (n.tally.exped || 0) + 1; n.expd = { ...(n.expd || {}), [x.k]: ((n.expd || {})[x.k] || 0) + 1 }; gainXP(W, u, R.xp);
     { const rs = x.back != null ? 'back' : roll < O.lose ? 'lost' : roll < O.lose + O.empty ? 'empty' : /^🌟/.test(txt) ? 'leg' : 'win', good = rs === 'win' || rs === 'leg';
       let ep = rs === 'lost' ? 5 : rs === 'back' ? EXGUILD.ep.back : EXGUILD.ep[risk] || 15; if (rs === 'leg') ep += EXGUILD.ep.leg; if (jn) ep += EXGUILD.ep.joint;
@@ -4806,7 +4924,7 @@ function Core(PD, CARDS) {
       case 'warhead': return buildWarhead(W, u);
       case 'law': return setLaw(W, u, String(c.k), !!c.on);
       case 'wonder': return wonder(W, u, String(c.k), !!c.abandon);
-      case 'exped': return c.op === 'jinv' ? jtInvite(W, u, String(c.v)) : c.op === 'join' ? jtJoin(W, u, String(c.u), rng) : c.op === 'jno' ? jtNo(W, u, String(c.u)) : c.op === 'ctclaim' ? ctClaim(W, u, c.i) : c.op === 'pick' ? expedPick(W, u, String(c.v), rng, c.nx) : c.op === 'skill' ? expedSkill(W, u, c.s) : c.op === 'rival' ? expedRival(W, u, String(c.v), rng) : expedition(W, u, String(c.k), String(c.risk || ''), rng, { lead: c.lead, gear: c.gear, v2: !!c.v2, inv: Array.isArray(c.inv) ? c.inv : null });
+      case 'exped': return c.op === 'jinv' ? jtInvite(W, u, String(c.v)) : c.op === 'join' ? jtJoin(W, u, String(c.u), rng) : c.op === 'jno' ? jtNo(W, u, String(c.u)) : c.op === 'ctclaim' ? ctClaim(W, u, c.i) : c.op === 'emote' ? jtEmote(W, u, String(c.e)) : c.op === 'pick' ? expedPick(W, u, String(c.v), rng, c.nx) : c.op === 'skill' ? expedSkill(W, u, c.s) : c.op === 'rival' ? expedRival(W, u, String(c.v), rng) : expedition(W, u, String(c.k), String(c.risk || ''), rng, { lead: c.lead, gear: c.gear, v2: !!c.v2, inv: Array.isArray(c.inv) ? c.inv : null });
       case 'camp': return campAttack(W, u, c.h, c.X, rng);
       case 'pirate': return pirHunt(W, u, String(c.id), c.S, rng);
       case 'wargame': return wargame(W, u, c);
