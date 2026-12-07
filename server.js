@@ -3299,7 +3299,7 @@ function pmResolve(W, m, now) { let win = null, why = '';
   if (PMQ[m.k]) { try { const r = PMQ[m.k].res(W, m) || {}; win = r.win == null ? null : r.win; why = r.why || ''; } catch (e) { win = null; why = 'it could not be settled, so every stake was returned'; logErr('prediction question ' + m.k + ': ' + (e.stack || e)); } }
   const paid = pmPay(W, m, win), tot = pmTotal(m), wn = win == null ? null : (m.opts.find(o => o.id === win) || {}).n || null;
   S.pm.hist.unshift({ id: m.id, k: m.k, ab: m.k === 'war' ? m.a + '|' + m.b : undefined, q: m.q, win: wn, why, total: tot, t: now, paid }); S.pm.hist = S.pm.hist.slice(0, 20);
-  if (tot > 0) systemMessage(`🔮 Prediction market: "${m.q}" is settled: ${wn ? `${wn} (${why})` : why + ', all stakes returned'}. ${WP.moneyS(tot)} was at stake.`); }
+  if (false && tot > 0) /* Dec 7: no longer posted in World Chat; bettors still get their own note */ systemMessage(`🔮 Prediction market: "${m.q}" is settled: ${wn ? `${wn} (${why})` : why + ', all stakes returned'}. ${WP.moneyS(tot)} was at stake.`); }
 function pmVoid(refund, why) { try { if (!S.pm || !S.pm.m.length) return; for (const m of S.pm.m) if (refund) for (const [u, B] of Object.entries(m.bets || {})) { const d = S.docs['nations/' + u], amt = Object.values(B).reduce((a, b) => a + b, 0); if (d && amt > 0) { applyGrant(d, { cash: amt, log: `🔮 The prediction market closed because ${why}. Your ${WP.moneyS(amt)} stake is back in your treasury.` }); } } S.pm.m = []; } catch (e) { logErr('pmVoid: ' + (e.stack || e)); } }
 function pmLoop() { try { if (!pmOn() || SHUTTING) return; if (finaleLock()) return; const now = Date.now(), W = mkWorld(); let ch = false;
     const live = u => W.A[u] && !W.A[u].ai && S.users[u] && W.A[u].cap != null;
