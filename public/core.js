@@ -3825,7 +3825,7 @@ function Core(PD, CARDS) {
   function jtSync(W, u, x) { x = x || (W.A[u] && W.A[u].exped); if (!x || !x.jt) return; for (const v of x.jt.on || []) { const y = W.A[v] && W.A[v].exped; if (!y || y.with !== u || y.t !== x.t) continue;
       const was = y.back; y.trek = JSON.parse(JSON.stringify(x.trek)); y.pn = x.jt.on.length; y.party = [u, ...x.jt.on]; if (x.back != null && was == null) { y.back = trekBack(W, y); y.backAt = x.backAt; y.end = W.now; } touch(W, v); } }
   function jtInvite(W, u, v, x) { const n = W.A[u], m = W.A[v]; x = x || (n && n.exped); if (!x || x.with) fail('Only the nation that launched the expedition can invite partners.'); if (!x.trek) fail('This expedition cannot take partners.');
-    if (!m || m.ai || v === u) fail('Unknown nation.'); if (!jtLinked(W, u, v)) fail(`${m.name} must be your ally or in your alliance.`); x.jt = x.jt || { inv: {}, on: [] }; x.jt.inv = x.jt.inv || {};
+    if (!m || m.ai || v === u) fail('Unknown nation.'); if (!jtLinked(W, u, v)) fail(`${m.name} must be your ally or in your alliance.`); if (m.exped) fail(`${m.name} already has a team out on an expedition.`); if (rankOf(m.xp) < 1) fail(`${m.name} needs the rank of Elder for expeditions.`); x.jt = x.jt || { inv: {}, on: [] }; x.jt.inv = x.jt.inv || {};
     if (x.jt.on.includes(v) || x.jt.inv[v] > W.now) fail(`${m.name} is already invited.`); if (x.trek.st.length >= x.trek.f.length) fail('The team has passed its last stop: it is too late to join.');
     if (x.jt.on.length + Object.keys(x.jt.inv).filter(q => x.jt.inv[q] > W.now).length >= EXJT.max) fail(`At most ${EXJT.max} partner nations can join one expedition.`);
     x.jt.inv[v] = W.now + EXJT.inviteMin * MIN; m.exinv = [...(m.exinv || []).filter(i => i.u !== u && i.until > W.now), { u, k: x.k, risk: x.risk, t: x.t, until: x.jt.inv[v] }];
@@ -3886,8 +3886,9 @@ function Core(PD, CARDS) {
     { const o = opt || {}, x = n.exped, R = rng || Math.random; if (has(EXLEAD, o.lead)) x.lead = o.lead; const g = [...new Set((Array.isArray(o.gear) ? o.gear : []).map(String).filter(q => has(EXGEAR, q)))].slice(0, EXGEARN); if (g.length) x.gear = g;
       if (o.v2) { /* only a page that knows about rivals and crews gets them */ if (R() < EXRIVAL.p) x.trek.rv = { n: EXRIVALS[Math.floor(R() * EXRIVALS.length)], pick: null }; const cr = crewGet(n, R, W.now), fit = cr.filter(m => !m.h); for (const m of cr) if (m.h) m.h = 0; /* the hurt sit this one out and are fit again next time */ x.crew = (fit.length >= 2 ? fit : cr).slice(0, 3).map(m => m.n); }
       if (has(EXJROLE, o.role)) { x.trek.roles = { [u]: o.role }; } if (o.open) x.jt = { inv: {}, on: [], open: 1 }; if (nightOf(W, o.tzo)) x.night = 1;
-      if (Array.isArray(o.inv)) for (const v of [...new Set(o.inv.map(String))].slice(0, EXJT.max)) { try { jtInvite(W, u, v, x); } catch (e) { /* a partner who cannot be invited is skipped */ } } } log(n, `An expedition has set out: ${E.n} (${EXRISK[risk].n.toLowerCase()}). It returns in ${E.h} hours.`, W); touch(W, u); mTrack(W, u, 'exped', 1);
-    return { msg: `Expedition launched — back in ${E.h} hours.` };
+      if (Array.isArray(o.inv)) for (const v of [...new Set(o.inv.map(String))].slice(0, EXJT.max)) { try { jtInvite(W, u, v, x); (x.invOk = x.invOk || []).push(v); } catch (e) { (x.invNo = x.invNo || []).push(e.message); } } } log(n, `An expedition has set out: ${E.n} (${EXRISK[risk].n.toLowerCase()}). It returns in ${E.h} hours.`, W); touch(W, u); mTrack(W, u, 'exped', 1);
+    const x_ = n.exped, inv_ = x_.invOk ? ` Invitations sent to ${x_.invOk.map(v => W.A[v].name).join(' and ')}.` : '', no_ = x_.invNo ? ` Not invited: ${x_.invNo.join(' ')}` : ''; delete x_.invOk; delete x_.invNo;
+    return { msg: `Expedition launched — back in ${E.h} hours.${inv_}${no_}` };
   }
   // ----- the trek: a route across the expedition's map with three stops, each with a situation and orders to give -----
   const trekNew = rng => { const R = rng || Math.random; return { seed: Math.floor(R() * 1e9), w: [0, 1, 2].map(() => Math.floor(R() * 3)), f: TREK.f.map(f => Math.round((f + (R() * 2 - 1) * TREK.jit) * 1000) / 1000), st: [], mo: 0 }; };
