@@ -74,14 +74,16 @@ function run(W, u, cmd, tag) {
   stats.cmds++; const c = tag === 'fuzz' ? 'fuzz:' + String(cmd.c).slice(0, 20) : cmd.c + (cmd.c === 'act' ? ':' + cmd.k : cmd.c === 'heavy' ? ':' + cmd.k : cmd.c === 'casino' ? ':' + cmd.g : cmd.c === 'covert' ? ':' + cmd.op : '');
   const cv = coverage[c] || (coverage[c] = { tries: 0, ok: 0, why: {} }); cv.tries++;
   const n = W.A[u], cash0 = n ? n.cash : 0, fuzz = tag === 'fuzz', ach0 = n ? Object.keys(n.ach || {}).length : 0, rk0 = n ? C.rankOf(n.xp) : 0, ms0 = n && n.mis ? JSON.stringify((n.mis.list || []).map(m => m.claimed)) + n.mis.bonus : '';
-  let r;
+  let r; const cdLeft = cmd.c === 'act' && n && n.cd ? (+n.cd[cmd.k] || 0) - W.now : 0; // Dec 6: the real rule: an operation may not run while its own timer is still counting down
   try { r = C.exec(W, u, cmd, R); }
   catch (e) { if (e && e.user) { stats.refused++; const w = String(e.message).replace(/[0-9][0-9,.:]*/g, '#').slice(0, 90); cv.why[w] = (cv.why[w] || 0) + 1; if (Object.keys(cv.why).length > 12) { const k = Object.keys(cv.why).sort((a, b) => cv.why[a] - cv.why[b])[0]; delete cv.why[k]; } return null; } crash(c, e); return null; }
   stats.ok++; cv.ok++;
   const n2 = W.A[u], rewarded = n2 && (Object.keys(n2.ach || {}).length !== ach0 || C.rankOf(n2.xp) !== rk0 || (n2.mis ? JSON.stringify((n2.mis.list || []).map(m => m.claimed)) + n2.mis.bonus : '') !== ms0); // achievements, promotions and mission rewards pay cash legitimately
   if (n2 && !rewarded && NOINCOME.has(cmd.c) && n2.cash > cash0 + 1 && !(cmd.c === 'disarm')) find('red', 'Money', 'free:' + c, `"${c}" gave money it should not`, `${n2.name} gained ${WP.money(n2.cash - cash0)} from ${JSON.stringify(cmd).slice(0, 160)}`, 'This command should never add money.');
   if (fuzz && n2 && !rewarded && n2.cash > cash0 + 1 && cmd.c !== 'act' && cmd.c !== 'casino' && cmd.c !== 'market' && cmd.c !== 'bonds' && cmd.c !== 'mission' && cmd.c !== 'decide' && cmd.c !== 'crisis') find('amber', 'Money', 'fuzzcash:' + c, `Broken input to "${c}" was accepted and added money`, JSON.stringify(cmd).slice(0, 200), 'Check the input validation on this command.');
-  if (cmd.c === 'act') { const a = WP.ACTS.find(x => x.k === cmd.k); const key = u + ':' + cmd.k, cd = a && a.cd ? a.cd * MIN * (cfgNow().cd || 1) : 0; if (cd && lastCd[key] && now - lastCd[key] < cd * .45) find('red', 'Cooldowns', 'cd:' + cmd.k, `"${cmd.k}" ran again before its cooldown ended`, `${(W.A[u] || {}).name}: ${Math.round((now - lastCd[key]) / 1000)} s apart, cooldown ${Math.round(cd / 1000)} s.`, 'Cooldowns must hold.'); lastCd[key] = now; }
+  /* Dec 6: cooldowns are legitimately shorter for small nations (catch-up), new nations, the Logistics legend perk and the Chaos world, and a Rapid redeployment clears them,
+     so comparing against the listed cooldown raised thousands of false alarms. Only a run while the nation's own timer was still counting down is a real fault. */
+  if (cmd.c === 'act' && cdLeft > 1000) find('red', 'Cooldowns', 'cd:' + cmd.k, `"${cmd.k}" ran while its cooldown was still counting down`, `${(W.A[u] || {}).name}: ${Math.round(cdLeft / 1000)} s were still left on the timer.`, 'Cooldowns must hold.');
   return r || {};
 }
 const NUMF = ['cash', 'pop', 'troops', 'ships', 'air', 'spies', 'xp', 'tech', 'infra', 'fort', 'approval', 'stability', 'aggr', 'debt', 'unemp', 'infl', 'tax', 'gdp', 'morale', 'health', 'edu'];
