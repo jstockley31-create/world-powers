@@ -3509,6 +3509,20 @@ function fadeIdle() { try { if (S.fresh || S.config.idleFade === false) return; 
     addNote(u, 'attack', `🏚 You have been away ${Math.floor(away / D)} days: ${lost} province${lost > 1 ? 's' : ''} went back to unclaimed land (${m.fadeLost} so far). Log in to stop it.`); W.changed.add(u); }
   if (ch) { commit(W); persist(); try { audit('System', 'Inactive land faded', hit.join(', ')); } catch (e) {} } } catch (e) { logErr('fadeIdle: ' + (e.stack || e)); } }
 setInterval(fadeIdle, 30 * 60e3).unref(); setTimeout(fadeIdle, 120e3).unref();
+// Dec 8 (owner's decision): UNUSED LAND FADES for every nation over 30 provinces: land left at development level 0 for 5 days drifts back to unclaimed, oldest first,
+// at most 10% of those provinces a day. Players get one warning a day the day before. Admin switch: config.bareFade (false = off). Rules live in core.bareFade.
+function bareLoop() { try { if (S.fresh || S.config.bareFade === false || S.config.chaos) return; const now = Date.now(), W = mkWorld(), first = !S.bareStart; let ch = false; const hit = []; if (first) { S.bareStart = now; ch = true; }
+  for (const [u, n] of Object.entries(W.A)) { if (!n || n.ai || BOTS.isBot(u) || !S.users[u] || !n.hexes) continue; const r = core.bareFade(W, u, now, first); if (W.changed.has(u)) ch = true;
+    const m = meta(u), day = Math.floor(now / 864e5);
+    if (r.warn && m.bareWarn !== day) { m.bareWarn = day; const pl = r.warn > 1, them = pl ? 'them' : 'it', they = pl ? 'they' : 'it';
+      addNote(u, 'economy', first ? `🏚 New rule: in nations with more than ${core.BARE.minP} provinces, land with no development slowly goes back to unclaimed land. You have ${r.warn} undeveloped province${pl ? 's' : ''}. Develop ${them} to at least level 1 within a day, or ${they} will start going back, a few a day. The Territories page shows which ones.`
+        : `🏚 ${r.warn} of your provinces ${pl ? 'have' : 'has'} had no development for ${core.BARE.warnD} days. Develop ${them} to at least level 1 within a day, or ${they} will start going back to unclaimed land, a few a day.`); ch = true; }
+    if (r.gone.length) { hit.push(`${n.name} −${r.gone.length}`); (n.log = n.log || []).unshift({ t: now, x: `Undeveloped land went back to unclaimed: ${r.gone.join(', ')}.` }); n.log = n.log.slice(0, 60);
+      if (m.bareNote !== day) { m.bareNote = day; addNote(u, 'economy', `🏚 Land with no development for ${core.BARE.days} days is going back to unclaimed: ${r.gone.join(', ')}. Develop a province to level 1 to keep it.`); } W.changed.add(u); ch = true; } }
+  if (ch) { commit(W); persist(); if (hit.length) try { audit('System', 'Undeveloped land faded', hit.join(', ')); } catch (e) {} } } catch (e) { logErr('bareLoop: ' + (e.stack || e)); } }
+setInterval(bareLoop, 30 * 60e3).unref(); setTimeout(bareLoop, 150e3).unref();
+// Dec 8 (owner's decision): great-power upkeep now starts at 80 provinces instead of 100 (admin can still change it under World economy).
+setTimeout(() => { try { if (S.migBig80) return; S.migBig80 = 1; if (S.config.bigFrom == null || +S.config.bigFrom === 100) { S.config.bigFrom = 80; try { audit('System', 'World economy · great powers start at', '100 → 80 provinces'); } catch (e) {} } persist(); } catch (e) { logErr('migBig80: ' + (e.stack || e)); } }, 6000);
 // IDLE DRAIN: money above $1B in a nation whose leader has not been online for 7+ days slowly drains away (2% a day by default), so abandoned treasuries do not sit in the economy for good. Admin switch: config.idleDrain / idleDrainPct.
 const DRAIN = { days: 7, floor: 1e9, pct: 2 };
 // Dec 6: the great-power upkeep and tax start from now, phased in over 48 hours (core.bigRamp)
@@ -4519,7 +4533,7 @@ async function adminRoute(p, req, res, me) {
         if ((n.shield || 0) - Date.now() > 8 * 864e5) { found.push(`${n.name}: an attack shield longer than a week`); if (fix) { n.shield = Date.now() + 24 * HOUR; ch = true; } }
         if (n.uw) for (const k of Object.keys(n.uw)) if (!WP.UWONDERS[k]) { found.push(`${n.name}: building an unknown wonder (${k})`); if (fix) { delete n.uw[k]; ch = true; } }
         if (ch) setDoc('nations', id, n); }
-      for (const t of Object.values(S.poker.tables)) for (let i = 0; i < t.seats.length; i++) { const st = t.seats[i]; if (st && !S.docs['nations/' + st.u]) { found.push(`${t.name}: a seat belongs to a nation that no longer exists`); if (fix) { try { PK.foldOut(t, i, Date.now()); } catch (e) { } t.seats[i] = null; } } }
+      for (const t of Object.values(S.poker.tables)) for (let i = 0; i < t.seats.length; i++) { const st = t.seats[i]; if (st && !st.bot && !String(st.u).startsWith('house:') && !S.docs['nations/' + st.u]) { /* Dec 8: house dealers aren't nations, so they're never flagged */ found.push(`${t.name}: a seat belongs to a nation that no longer exists`); if (fix) { try { PK.foldOut(t, i, Date.now()); } catch (e) { } t.seats[i] = null; } } }
       for (const bl of Object.values(S.blocs || {})) { const live = (bl.members || []).filter(m => S.docs['nations/' + m]); if (live.length !== (bl.members || []).length) { found.push(`${bl.name}: lists ${bl.members.length - live.length} nation(s) that no longer exist`); if (fix) bl.members = live; }
         for (const m of live) { const n = S.docs['nations/' + m]; if (n.bloc !== bl.id) { found.push(`${bl.name}: ${n.name} is a member but its nation points elsewhere`); if (fix) { const other = n.bloc && S.blocs[n.bloc] && S.blocs[n.bloc].members.includes(m); if (other) bl.members = bl.members.filter(x => x !== m); else { n.bloc = bl.id; setDoc('nations', m, n); } } } }
         if (fix && !bl.members.length) { delete S.blocs[bl.id]; continue; }
