@@ -1967,6 +1967,30 @@ table thead th{letter-spacing:.06em}
 .nacc .st{padding:6px 8px;border-radius:6px;min-width:0}.nacc .st span{font-size:9.5px;letter-spacing:.03em;line-height:1.2}@media(max-width:1400px) and (min-width:901px){.nacc .st span{font-size:8.5px;letter-spacing:0}.nacc .st{padding:6px}}
 .nacc .st b{font-size:14px}.nacc .st small{font-size:10px;line-height:1.25}
 @media(max-width:560px){.nacc .econ{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* the owner's giant crab (Dec 7) */
+#wpmon{position:fixed;inset:0;pointer-events:none;z-index:99990;overflow:hidden}
+#wpmon .wmwalk{position:absolute;bottom:-14px;width:min(46vw,420px);height:min(29vw,266px);left:0;animation:wmgo 8s linear forwards}
+#wpmon .wmwalk[style*="--dir:-1"]{animation-name:wmgoL}
+@keyframes wmgo{from{transform:translateX(-110%)}to{transform:translateX(calc(100vw + 10%))}}
+@keyframes wmgoL{from{transform:translateX(calc(100vw + 10%))}to{transform:translateX(-110%)}}
+#wpmon .wmbob{width:100%;height:100%;animation:wmbob .38s ease-in-out infinite;position:relative;filter:drop-shadow(0 14px 18px rgba(0,0,0,.5))}
+@keyframes wmbob{0%,100%{transform:translateY(0) rotate(-1.5deg)}50%{transform:translateY(-10px) rotate(1.5deg)}}
+#wpmon .wml0{animation:wmleg .38s ease-in-out infinite}#wpmon .wml1{animation:wmleg .38s ease-in-out infinite reverse}
+@keyframes wmleg{0%,100%{transform:rotate(-9deg)}50%{transform:rotate(9deg)}}
+#wpmon .wmcL{animation:wmclawL 1.1s ease-in-out infinite}#wpmon .wmcR{animation:wmclawR 1.1s ease-in-out infinite .3s}
+@keyframes wmclawL{0%,100%{transform:rotate(0)}40%{transform:rotate(-14deg)}}@keyframes wmclawR{0%,100%{transform:rotate(0)}40%{transform:rotate(14deg)}}
+#wpmon .wmpin{animation:wmsnip .55s ease-in-out infinite}@keyframes wmsnip{0%,100%{transform:rotate(0)}50%{transform:rotate(-22deg)}}
+#wpmon .wmeye{animation:wmeye 2.4s ease-in-out infinite;transform-origin:150px 92px}@keyframes wmeye{0%,100%{transform:rotate(0)}30%{transform:rotate(-6deg)}70%{transform:rotate(6deg)}}
+#wpmon .wmsay{position:absolute;top:-6%;left:50%;transform:translateX(-50%);background:#fff;color:#1a1a1a;font:900 clamp(13px,1.6vw,19px)/1.1 system-ui,sans-serif;padding:8px 14px;border-radius:14px;white-space:nowrap;box-shadow:0 4px 0 rgba(0,0,0,.25);animation:wmsay 8s linear forwards;opacity:0}
+#wpmon .wmsay:after{content:"";position:absolute;left:50%;bottom:-9px;margin-left:-8px;border:8px solid transparent;border-top-color:#fff;border-bottom:0}
+@keyframes wmsay{0%,15%{opacity:0;transform:translateX(-50%) scale(.6)}20%,70%{opacity:1;transform:translateX(-50%) scale(1)}76%,100%{opacity:0;transform:translateX(-50%) scale(.8)}}
+#wpmon .wmcap{position:absolute;top:70px;left:50%;transform:translateX(-50%);background:rgba(10,14,20,.88);border:1px solid #c9a24a;color:#f3dc9c;font-weight:700;font-size:14px;padding:8px 16px;border-radius:999px;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis;animation:wmcap 8s ease forwards}
+@keyframes wmcap{0%{opacity:0;transform:translate(-50%,-10px)}6%,88%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}
+#wpmon .wmdust{position:fixed;bottom:4px;width:34px;height:20px;margin-left:-17px;border-radius:50%;background:rgba(200,185,150,.55);animation:wmdust .9s ease-out forwards}
+@keyframes wmdust{from{transform:scale(.4);opacity:.8}to{transform:scale(2.2) translateY(-14px);opacity:0}}
+#wpmon.wmout{transition:opacity .5s;opacity:0}
+#main.wmshake{animation:wmshake .28s ease}@keyframes wmshake{0%,100%{transform:none}25%{transform:translate(2px,1px)}50%{transform:translate(-2px,-1px)}75%{transform:translate(1px,-2px)}}
+#wpmon .wmred{left:50%;animation:none;transform:translateX(-50%)}#wpmon .wmred .wmbob,#wpmon .wmred *{animation:none!important}#wpmon .wmred .wmsay{opacity:1}
 /* official gear */
 .gearg{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.gearc{background:linear-gradient(160deg,#1f1a10,#141a24);border:1px solid #4a3c1c;border-radius:14px;padding:16px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}.geari{font-size:56px}.gearp{font-size:22px;font-weight:800;color:#ffd166}.gearno{color:var(--mu);font-size:12px}.gearrules{margin-top:12px;font-size:13px}.gearrules ul{margin:6px 0 0;padding-left:18px;line-height:1.6}
 /* every team on the chart */
@@ -2175,7 +2199,7 @@ on('bm',()=>emit('wp-bm',{}));on('poker',e=>{try{emit('wp-poker',JSON.parse(e.da
 on('games',e=>{WP.extra.games=JSON.parse(e.data);emit('wp-games',WP.extra.games)});
 on('dis',e=>{WP.extra.dis=JSON.parse(e.data)||[];emit('wp-dis',WP.extra.dis)});
 on('real',e=>{WP.extra.real=JSON.parse(e.data)||{on:{}};emit('wp-real',WP.extra.real)});
-on('camps',e=>{WP.extra.camps=JSON.parse(e.data)||[];emit('wp-dis',WP.extra.dis)});on('pirates',e=>{WP.extra.pirates=JSON.parse(e.data)||[];emit('wp-dis',WP.extra.dis)});on('ww',e=>{WP.extra.ww=JSON.parse(e.data)||null;emit('wp-dis',WP.extra.dis)});on('pirnext',e=>{WP.extra.pirNext=+JSON.parse(e.data)||0});on('wex',e=>{WP.extra.wex=JSON.parse(e.data)||null;emit('wp-dis',WP.extra.dis)});on('merch',e=>{const it=JSON.parse(e.data)||null;if(it){WP.extra.merch=WP.extra.merch||{};WP.extra.merch.items=it}emit('wp-dis',WP.extra.dis)});
+on('camps',e=>{WP.extra.camps=JSON.parse(e.data)||[];emit('wp-dis',WP.extra.dis)});on('monster',e=>{try{window.wpMonster&&window.wpMonster(JSON.parse(e.data))}catch(_){}});on('pirates',e=>{WP.extra.pirates=JSON.parse(e.data)||[];emit('wp-dis',WP.extra.dis)});on('ww',e=>{WP.extra.ww=JSON.parse(e.data)||null;emit('wp-dis',WP.extra.dis)});on('pirnext',e=>{WP.extra.pirNext=+JSON.parse(e.data)||0});on('wex',e=>{WP.extra.wex=JSON.parse(e.data)||null;emit('wp-dis',WP.extra.dis)});on('merch',e=>{const it=JSON.parse(e.data)||null;if(it){WP.extra.merch=WP.extra.merch||{};WP.extra.merch.items=it}emit('wp-dis',WP.extra.dis)});
 on('duels',e=>{WP.extra.duels=JSON.parse(e.data)||{};emit('wp-duels',WP.extra.duels)});
 on('mkt',e=>{const m=JSON.parse(e.data)||null,o=WP.extra.mkt;if(m&&!m.hist&&o&&o.hist)m.hist=o.hist;WP.extra.mkt=m;emit('wp-mkt',m)});
 on('crisis',e=>{WP.extra.crisis=JSON.parse(e.data);emit('wp-crisis',WP.extra.crisis)});
@@ -9265,5 +9289,85 @@ let nameKey='';async function loadNames(){if(!U)return;const ids=[...new Set([..
 // read-only hook for the admin page's "Run full check" (same site only): is the game ready, and open a page
 window.WP_CHECK={ready:()=>!!(loaded&&me),noNation:()=>!!(loaded&&!me),go:p=>{page=p;render()},hush:()=>{try{SND.hush()}catch(e){}},heavy:()=>Object.keys(C.HEAVY),gl:()=>GL,pv:()=>P,own:()=>W&&W.OWN,uid:()=>uid,globe:()=>{const c=document.querySelector('.gwrap canvas');return !!(c&&c.width>0)}};
 
+/* Dec 7: the owner's giant crab. An original cartoon crab stomps across the bottom of the screen for a few seconds, then leaves. Purely visual: it can't be clicked and changes nothing. */
+window.wpMonster=function(d){d=d||{};if(document.getElementById('wpmon'))return;if(d.k&&d.k!=='crab')return wpFun(d);const red=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const PAL=[['#e5533d','#b8321f','#ffb199'],['#3d8be5','#1f5bb8','#9fd0ff'],['#9b5de5','#6a2fb8','#d9b8ff'],['#e5b23d','#b8851f','#ffe3a0']][d.c%4|0],[c1,c2,c3]=PAL;
+ const SAY=['SNIP SNIP!','CLACK CLACK!','I AM THE CRAB!','WHO ORDERED SEAFOOD?','SIDEWAYS IS THE ONLY WAY!','PINCH! PINCH!','BEHOLD MY CLAWS!','JUST PASSING THROUGH!'][d.say%8|0];
+ const dir=d.dir===-1?-1:1,leg=(x,y,s,i)=>`<g class="wml wml${i%2}" style="transform-origin:${x}px ${y}px"><path d="M${x} ${y} q${18*s} -22 ${38*s} -6 q${14*s} 10 ${22*s} 46" fill="none" stroke="${c2}" stroke-width="11" stroke-linecap="round"/><path d="M${x} ${y} q${18*s} -22 ${38*s} -6 q${14*s} 10 ${22*s} 46" fill="none" stroke="${c1}" stroke-width="6" stroke-linecap="round"/></g>`;
+ const claw=(x,s,cls)=>`<g class="${cls}" style="transform-origin:${x}px 112px"><path d="M${x} 112 q${-6*s} -40 ${10*s} -62" fill="none" stroke="${c2}" stroke-width="14" stroke-linecap="round"/><g class="wmpin" style="transform-origin:${x+10*s}px 50px"><path d="M${x+10*s} 50 c${-30*s} -10 ${-36*s} -44 ${-8*s} -52 c${16*s} -4 ${30*s} 6 ${34*s} 20 l${-18*s} 4 z" fill="${c1}" stroke="${c2}" stroke-width="4" stroke-linejoin="round"/></g><path d="M${x+10*s} 50 c${10*s} -16 ${34*s} -18 ${40*s} -2 c${-8*s} 10 ${-26*s} 14 ${-40*s} 2 z" fill="${c1}" stroke="${c2}" stroke-width="4" stroke-linejoin="round"/></g>`;
+ const svg=`<svg viewBox="0 0 300 190" width="100%" height="100%" aria-hidden="true">
+  ${[0,1,2].map(i=>leg(112-i*14,132+i*4,-1,i)).join('')}${[0,1,2].map(i=>leg(188+i*14,132+i*4,1,i+1)).join('')}
+  ${claw(96,-1,'wmc wmcL')}${claw(204,1,'wmc wmcR')}
+  <ellipse cx="150" cy="128" rx="74" ry="44" fill="${c1}" stroke="${c2}" stroke-width="5"/>
+  <path d="M86 120 q64 -40 128 0" fill="none" stroke="${c3}" stroke-width="5" stroke-linecap="round" opacity=".55"/>
+  ${[[118,140],[150,148],[182,140],[134,112],[166,112]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="5" fill="${c2}" opacity=".5"/>`).join('')}
+  <g class="wmeye"><line x1="134" y1="92" x2="128" y2="62" stroke="${c2}" stroke-width="7" stroke-linecap="round"/><line x1="166" y1="92" x2="172" y2="62" stroke="${c2}" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="128" cy="58" r="13" fill="#fff" stroke="${c2}" stroke-width="3"/><circle cx="172" cy="58" r="13" fill="#fff" stroke="${c2}" stroke-width="3"/>
+  <circle class="wmpup" cx="${128+4*dir}" cy="60" r="6" fill="#111"/><circle class="wmpup" cx="${172+4*dir}" cy="60" r="6" fill="#111"/></g>
+  <path d="M136 150 q14 12 28 0" fill="none" stroke="${c2}" stroke-width="5" stroke-linecap="round"/></svg>`;
+ const el=document.createElement('div');el.id='wpmon';el.setAttribute('aria-hidden','true');
+ el.innerHTML=`<div class="wmwalk${red?' wmred':''}" style="--dir:${dir}"><div class="wmbob"><div class="wmsay">${SAY}</div>${svg}</div></div><div class="wmcap">🦀 ${d.msg?`${esc(d.by||'')}: ${esc(d.msg)}`:`A giant crab is stomping through${d.by?`, sent by ${esc(d.by)}`:''}!`}</div>`;
+ document.body.appendChild(el);let dust=null;
+ if(!red){let n=0;dust=setInterval(()=>{const w=el.querySelector('.wmwalk');if(!w)return;const r=w.getBoundingClientRect(),p=document.createElement('i');p.className='wmdust';p.style.left=(r.left+r.width*(.3+Math.random()*.4))+'px';el.appendChild(p);setTimeout(()=>p.remove(),900);
+  if(++n%2===0){const m=document.getElementById('main');if(m){m.classList.remove('wmshake');void m.offsetWidth;m.classList.add('wmshake')}}},380)}
+ setTimeout(()=>{clearInterval(dust);const m=document.getElementById('main');if(m)m.classList.remove('wmshake');el.classList.add('wmout');setTimeout(()=>el.remove(),600)},red?4000:8200)};
+
+/* Dec 7: more of the owner's surprises. Each is purely visual, can't be clicked, and leaves on its own after a few seconds. */
+function wpFun(d){const red=matchMedia('(prefers-reduced-motion: reduce)').matches,R=(a,b)=>a+Math.random()*(b-a),W_=innerWidth,H_=innerHeight,k=d.k;
+ const FX={
+  octo:{ic:'🐙',t:'A giant octopus has surfaced',dur:8000},ufo:{ic:'🛸',t:'A flying saucer is visiting',dur:8000},confetti:{ic:'🎉',t:'Party time',dur:6500},
+  meteor:{ic:'☄️',t:'Meteor shower overhead',dur:6500},ducks:{ic:'🦆',t:'The rubber duck parade is coming through',dur:9000},snow:{ic:'❄️',t:'A sudden snowstorm',dur:8000},
+  fireworks:{ic:'🎆',t:'Fireworks',dur:7000},balloons:{ic:'🎈',t:'Balloons',dur:8000},money:{ic:'💸',t:'It\'s raining money',dur:7000},whale:{ic:'🐋',t:'A whale is swimming past',dur:9000}}[k];
+ if(!FX)return;const el=document.createElement('div');el.id='wpmon';el.className='wf wf_'+k;el.setAttribute('aria-hidden','true');let h='';
+ const cap=`<div class="wmcap" style="animation-duration:${FX.dur}ms">${FX.ic} ${d.msg?`${esc(d.by||'')}: ${esc(d.msg)}`:`${FX.t}${d.by?`, sent by ${esc(d.by)}`:''}!`}</div>`;
+ const many=(n,f)=>Array.from({length:red?Math.min(n,12):n},(_,i)=>f(i)).join('');
+ if(k==='confetti'){const C=['#ff5d5d','#ffd23f','#3ddc97','#4cc9f0','#b388ff','#ff8fd8'];h=many(160,i=>`<i class="cf" style="left:${R(0,100)}%;background:${C[i%6]};width:${R(6,11)}px;height:${R(10,18)}px;animation-delay:${R(0,1.6)}s;animation-duration:${R(2.6,4.6)}s;--sx:${R(-120,120)}px;--rz:${R(360,1440)}deg"></i>`)}
+ else if(k==='snow')h=many(140,()=>{const z=R(3,9);return`<i class="sn" style="left:${R(-5,100)}%;width:${z}px;height:${z}px;opacity:${R(.5,1)};animation-delay:${R(0,3)}s;animation-duration:${R(4,7)}s;--sx:${R(-60,60)}px"></i>`});
+ else if(k==='money')h=many(60,()=>`<i class="mn" style="left:${R(0,96)}%;animation-delay:${R(0,2.5)}s;animation-duration:${R(3,5)}s;--sx:${R(-80,80)}px;--rz:${R(-540,540)}deg"><b>$</b></i>`);
+ else if(k==='balloons'){const C=['#ff5d5d','#ffd23f','#3ddc97','#4cc9f0','#b388ff','#ff8fd8','#ff9f43'];h=many(28,i=>`<i class="bl" style="left:${R(0,94)}%;animation-delay:${R(0,2.6)}s;animation-duration:${R(4.5,7)}s;--sx:${R(-50,50)}px"><svg viewBox="0 0 40 90" width="${R(38,60)}"><path d="M20 50 q-4 14 2 24 q-6 8 0 16" fill="none" stroke="#ddd" stroke-width="1.2"/><ellipse cx="20" cy="24" rx="17" ry="22" fill="${C[i%7]}"/><ellipse cx="13" cy="15" rx="4" ry="7" fill="#fff" opacity=".35"/><path d="M17 46 l3 5 l3 -5 z" fill="${C[i%7]}"/></svg></i>`)}
+ else if(k==='meteor')h=many(16,()=>`<i class="me" style="top:${R(-10,45)}%;left:${R(20,110)}%;animation-delay:${R(0,4)}s;animation-duration:${R(.9,1.6)}s"></i>`);
+ else if(k==='fireworks'){const C=['#ff5d5d','#ffd23f','#3ddc97','#4cc9f0','#b388ff','#ff8fd8'];h=many(9,i=>{const x=R(10,90),y=R(12,55),c=C[i%6],dl=R(0,4.8);return`<div class="fw" style="left:${x}%;top:${y}%">${Array.from({length:18},(_,j)=>`<i style="background:${c};--a:${j*20}deg;--r:${R(70,130)}px;animation-delay:${dl}s"></i>`).join('')}<b style="animation-delay:${dl}s;background:${c}"></b></div>`})}
+ else if(k==='ducks'){const duck=`<svg viewBox="0 0 60 52"><ellipse cx="30" cy="36" rx="24" ry="14" fill="#ffd23f"/><circle cx="40" cy="18" r="12" fill="#ffd23f"/><path d="M50 18 l10 3 l-10 4 z" fill="#ff8a1f"/><circle cx="43" cy="15" r="2.4" fill="#222"/><path d="M14 32 q8 -8 18 0" fill="none" stroke="#e8b81e" stroke-width="3" stroke-linecap="round"/></svg>`;
+  h=`<div class="dk">${many(7,i=>`<span class="dku" style="animation-delay:${-i*.11}s;width:${i===0?110:76}px">${i%3===1?'<em>quack!</em>':''}${duck}</span>`)}</div>`}
+ else if(k==='whale')h=`<div class="wh"><svg viewBox="0 0 320 150"><path d="M20 80 q20 -60 120 -56 q100 4 130 46 l34 -30 q6 30 -10 54 q14 18 10 46 l-36 -28 q-40 34 -120 30 q-110 -6 -128 -62z" fill="#3a6fb0"/><path d="M40 98 q90 40 200 4 q-40 34 -110 32 q-70 -2 -90 -36z" fill="#cfe3f5"/><circle cx="70" cy="70" r="6" fill="#0d1b2a"/><circle cx="72" cy="68" r="2" fill="#fff"/><path d="M58 92 q14 8 30 2" fill="none" stroke="#0d1b2a" stroke-width="3" stroke-linecap="round"/><path d="M150 112 q20 22 44 14 q-16 -8 -18 -22z" fill="#2c5a92"/></svg><div class="spout">${Array.from({length:7},(_,i)=>`<i style="--a:${-60+i*20}deg"></i>`).join('')}</div></div>`;
+ else if(k==='ufo')h=`<div class="uf"><div class="beam"></div><span class="cow">🐄</span><svg viewBox="0 0 200 90" class="sau"><ellipse cx="100" cy="34" rx="38" ry="26" fill="#9fe7ff" opacity=".85"/><ellipse cx="100" cy="52" rx="96" ry="22" fill="#8e9aab"/><ellipse cx="100" cy="46" rx="96" ry="14" fill="#c4ccd6"/>${[22,52,82,118,148,178].map((x,i)=>`<circle class="lt" cx="${x}" cy="56" r="5" fill="${['#ffd23f','#ff5d5d','#3ddc97'][i%3]}" style="animation-delay:${i*.12}s"/>`).join('')}<circle cx="92" cy="30" r="5" fill="#2a2a3a"/><circle cx="108" cy="30" r="5" fill="#2a2a3a"/></svg></div>`;
+ else if(k==='octo'){const x=R(20,70);h=`<div class="oc" style="left:${x}%"><svg viewBox="0 0 260 250">${Array.from({length:8},(_,i)=>{const bx=40+i*25;return`<path class="tn" style="animation-delay:${i*.13}s;transform-origin:${bx}px 150px" d="M${bx} 150 q${(i-3.5)*10} 50 ${(i-3.5)*18} 96" fill="none" stroke="#a24ccf" stroke-width="18" stroke-linecap="round"/>`}).join('')}<ellipse cx="130" cy="96" rx="88" ry="80" fill="#b45fe0"/><ellipse cx="100" cy="60" rx="20" ry="28" fill="#fff" opacity=".18"/><circle cx="100" cy="112" r="17" fill="#fff"/><circle cx="160" cy="112" r="17" fill="#fff"/><circle class="op" cx="104" cy="114" r="8" fill="#111"/><circle class="op" cx="164" cy="114" r="8" fill="#111"/><path d="M114 146 q16 12 32 0" fill="none" stroke="#5a2280" stroke-width="5" stroke-linecap="round"/><circle cx="84" cy="138" r="8" fill="#ff8fd8" opacity=".5"/><circle cx="176" cy="138" r="8" fill="#ff8fd8" opacity=".5"/></svg></div>${many(5,()=>`<i class="ink" style="left:${R(2,90)}%;top:${R(5,70)}%;width:${R(60,130)}px;height:${R(60,130)}px;animation-delay:${R(2.5,4.5)}s"></i>`)}`}
+ if(red)h='';
+ el.innerHTML=h+cap+`<style>
+ #wpmon.wf *{box-sizing:border-box}
+ .wf_confetti .cf,.wf_snow .sn,.wf_money .mn,.wf_balloons .bl{position:absolute;top:-30px;animation-name:wffall;animation-timing-function:linear;animation-fill-mode:both}
+ .wf_snow .sn{border-radius:50%;background:#fff;box-shadow:0 0 6px rgba(255,255,255,.8)}
+ @keyframes wffall{from{transform:translate(0,0) rotate(0)}to{transform:translate(var(--sx),${H_+60}px) rotate(var(--rz,0deg))}}
+ .wf_money .mn{width:56px;height:28px;border-radius:4px;background:linear-gradient(135deg,#6fcf6a,#2f9a3a);border:2px solid #1f6e2a;display:flex;align-items:center;justify-content:center}.wf_money .mn b{color:#0f3d16;font:900 15px system-ui;border:2px solid #0f3d16;border-radius:50%;width:20px;height:20px;line-height:16px;text-align:center}
+ .wf_balloons .bl{top:auto;bottom:-120px;animation-name:wfrise}@keyframes wfrise{from{transform:translate(0,0)}50%{transform:translate(var(--sx),-${H_*.6}px)}to{transform:translate(0,-${H_+200}px)}}
+ .wf_meteor .me{position:absolute;width:160px;height:3px;border-radius:3px;background:linear-gradient(90deg,#fff,#ffd27a 30%,transparent);transform:rotate(-35deg);box-shadow:0 0 12px #ffc861;animation:wfmet linear both}
+ @keyframes wfmet{from{transform:rotate(-35deg) translateX(0);opacity:0}10%{opacity:1}to{transform:rotate(-35deg) translateX(-${Math.round(W_*.9)}px);opacity:0}}
+ .wf_meteor{background:radial-gradient(ellipse at top,rgba(30,20,70,.35),transparent 70%)}
+ .wf_fireworks .fw{position:absolute}.wf_fireworks .fw i{position:absolute;width:6px;height:6px;border-radius:50%;opacity:0;animation:wfboom 1.6s ease-out both;box-shadow:0 0 8px currentColor}
+ @keyframes wfboom{0%{opacity:1;transform:rotate(var(--a)) translateX(0)}70%{opacity:1}100%{opacity:0;transform:rotate(var(--a)) translateX(var(--r)) translateY(30px)}}
+ .wf_fireworks .fw b{position:absolute;width:40px;height:40px;margin:-17px;border-radius:50%;opacity:0;filter:blur(8px);animation:wfflash .5s ease-out both}@keyframes wfflash{0%{opacity:.9;transform:scale(.3)}100%{opacity:0;transform:scale(3)}}
+ .wf_ducks .dk{position:absolute;bottom:6px;display:flex;gap:10px;align-items:flex-end;flex-direction:row-reverse;animation:wfduck 9s linear both}@keyframes wfduck{from{transform:translateX(-110%)}to{transform:translateX(${W_+50}px)}}
+ .wf_ducks .dk{left:0}.wf_ducks .dku{position:relative;display:block;animation:wfwad .45s ease-in-out infinite}.wf_ducks svg{width:100%;display:block}
+ @keyframes wfwad{0%,100%{transform:rotate(-8deg) translateY(0)}50%{transform:rotate(8deg) translateY(-6px)}}
+ .wf_ducks em{position:absolute;top:-26px;left:4px;background:#fff;color:#222;font:800 12px system-ui;font-style:normal;padding:2px 7px;border-radius:9px;white-space:nowrap}
+ .wf_whale .wh{position:absolute;bottom:20px;width:min(50vw,440px);right:-50%;animation:wfwhale 9s linear both}@keyframes wfwhale{from{transform:translateX(0)}to{transform:translateX(-${W_+500}px)}}
+ .wf_whale .wh svg{width:100%;animation:wfbob 1.6s ease-in-out infinite}@keyframes wfbob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-10px) rotate(2deg)}}
+ .wf_whale .spout{position:absolute;left:22%;top:-10px}.wf_whale .spout i{position:absolute;width:10px;height:10px;border-radius:50%;background:#bfe6ff;opacity:0;animation:wfspout 1.8s ease-out infinite 1s}
+ @keyframes wfspout{0%{opacity:.9;transform:rotate(var(--a)) translateY(0)}100%{opacity:0;transform:rotate(var(--a)) translateY(-90px)}}
+ .wf_ufo .uf{position:absolute;top:70px;left:0;width:200px;animation:wfufo 8s ease-in-out both}
+ @keyframes wfufo{0%{transform:translateX(-260px)}20%,70%{transform:translateX(${Math.round(W_/2-100)}px)}100%{transform:translate(${W_+300}px,-200px)}}
+ .wf_ufo .sau{width:200px;position:relative;animation:wfbob 1.2s ease-in-out infinite}.wf_ufo .lt{animation:wfblink .4s steps(2) infinite}@keyframes wfblink{50%{opacity:.2}}
+ .wf_ufo .beam{position:absolute;top:60px;left:40px;width:120px;height:${H_-140}px;background:linear-gradient(rgba(170,255,200,.55),rgba(170,255,200,.08));clip-path:polygon(35% 0,65% 0,100% 100%,0 100%);opacity:0;animation:wfbeam 8s both}
+ @keyframes wfbeam{0%,22%{opacity:0}28%,66%{opacity:1}70%,100%{opacity:0}}
+ .wf_ufo .cow{position:absolute;left:78px;top:${H_-140}px;font-size:44px;opacity:0;animation:wfcow 8s both}
+ @keyframes wfcow{0%,26%{opacity:0;transform:translateY(0)}30%{opacity:1;transform:translateY(0) rotate(0)}66%{opacity:1;transform:translateY(-${H_-220}px) rotate(540deg) scale(.5)}70%,100%{opacity:0;transform:translateY(-${H_-200}px) scale(.3)}}
+ .wf_octo .oc{position:absolute;bottom:-20px;width:min(36vw,320px);animation:wfocto 8s ease-in-out both}.wf_octo .oc svg{width:100%;display:block}
+ @keyframes wfocto{0%{transform:translateY(105%)}18%,78%{transform:translateY(8%)}88%{transform:translateY(0)}100%{transform:translateY(110%)}}
+ .wf_octo .tn{animation:wftent 1.3s ease-in-out infinite alternate}@keyframes wftent{from{transform:rotate(-10deg)}to{transform:rotate(10deg)}}
+ .wf_octo .op{animation:wfeyes 2s ease-in-out infinite}@keyframes wfeyes{0%,100%{transform:translateX(0)}50%{transform:translateX(-7px)}}
+ .wf_octo .ink{position:absolute;border-radius:46% 54% 38% 62%/55% 40% 60% 45%;background:radial-gradient(circle at 40% 40%,#2a1240,#140820 70%);opacity:0;animation:wfink 3.4s ease both}
+ @keyframes wfink{0%{opacity:0;transform:scale(.2)}12%{opacity:.85;transform:scale(1.05)}25%{transform:scale(1)}70%{opacity:.8}100%{opacity:0}}
+ ${red?'#wpmon.wf .wmcap{animation:none}':''}</style>`;
+ document.body.appendChild(el);setTimeout(()=>{el.classList.add('wmout');setTimeout(()=>el.remove(),600)},red?3500:FX.dur)}
 </script>
 </body></html>
