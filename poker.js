@@ -86,7 +86,7 @@ function nextActor(t, from) {
 }
 const inHand = H => Object.keys(H.p).map(Number).filter(i => !H.p[i].folded);
 function legal(t, i) {
-  const H = t.hand; if (!H || H.done || H.toAct !== i) return null; const P = H.p[i], s = t.seats[i];
+  const H = t.hand; if (!H || H.done || H.toAct !== i) return null; const P = H.p[i], s = t.seats[i]; if (!P || !s) return null;
   const toCall = Math.max(0, Math.min(H.curBet - P.bet, s.stack)), canRaise = s.stack > toCall && (P.ack !== H.raiseId || !P.acted);
   const others = inHand(H).filter(j => j !== i && !H.p[j].allin).length;
   const minTo = Math.min(P.bet + s.stack, H.curBet + H.minRaise), maxTo = P.bet + s.stack;
@@ -160,6 +160,10 @@ function finish(t, now) {
 // clock: auto-play for players who run out of time, start the next hand
 function tick(t, now) {
   const H = t.hand; let changed = false;
+  // Dec 8: a seat emptied in the middle of a hand (for example by the admin health check) folds that player, so the hand can carry on instead of erroring every tick
+  if (H && !H.done) { const gone = Object.keys(H.p).map(Number).filter(i => !t.seats[i] && !H.p[i].folded);
+    if (gone.length) { for (const i of gone) { H.p[i].folded = true; H.log.push([i, 'fold']); } changed = true;
+      if (inHand(H).length <= 1) finish(t, now); else if (gone.includes(H.toAct)) advance(t, H.toAct, now); } }
   if (H && !H.done && H.toAct >= 0 && now >= H.deadline) {
     const i = H.toAct, L = legal(t, i), s = t.seats[i];
     act(t, i, L && L.check ? 'check' : 'fold', 0, now); if (s) { s.missed = (s.missed || 0) + 1; if (s.missed >= 2) s.sitOut = true; } changed = true;
