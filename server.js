@@ -2953,7 +2953,7 @@ function boxGrant(W, uid, k, sc = 1) { const n = W.A[uid], T = lateTax(W, uid), 
   else if (k === 'bond') { const tot = Math.round(Math.max(5e8, T * rr(60, 100) * x) / 1e6) * 1e6, now = Date.now(); lateGive(W, n, Math.round(tot * .2), 'other'); n.bond = { left: 4, amt: Math.round(tot * .2), next: now + 864e5, tot: (n.bond && n.bond.left ? n.bond.amt * n.bond.left : 0) }; if (n.bond.tot) n.bond.amt += Math.round(n.bond.tot / 4); delete n.bond.tot;
     out = `a bond worth ${M(tot)}: ${M(Math.round(tot * .2))} paid now and ${M(n.bond.amt)} a day for 4 days`; }
   else if (k === 'harvest') { const p = core.production(W, uid), h = rr(36, 60) * x, got = []; for (const r of ['food', 'oil', 'steel', 'goods']) { const q = Math.round(Math.max(p[r] * 6 * h, 2000 * x)); n.res[r] = (n.res[r] || 0) + q; got.push(`${nf(q)} ${r}`); } out = got.join(', '); }
-  else if (k === 'academy') { const t = Math.max(1, Math.round(rr(3, 5) * x)); n.tech = (n.tech || 0) + t; out = `+${t} tech levels (now ${n.tech})`; }
+  else if (k === 'academy') { const t = Math.max(3, Math.round(rr(3, 5) * x)); /* Dec 7: tech levels don't scale with the economy, so the Pocket Auction never gives fewer than the 3 promised */ n.tech = (n.tech || 0) + t; out = `+${t} tech levels (now ${n.tech})`; }
   else if (k === 'spy') { const sp = Math.max(Math.round(rr(60, 120) * x), Math.round((n.spies || 0) * rr(.6, 1) * x)); n.spies = (n.spies || 0) + sp; if (n.cd) n.cd.covert = 0; n.train = Math.min(core.maxTrain ? core.maxTrain(n) : 100, (n.train || 0) + Math.round(5 * x)); out = `${nf(sp)} more spies, +${Math.round(5 * x)} training, and your covert cooldown is cleared`; }
   else if (k === 'pardon') { const nuke = core.nukeRogue && core.nukeRogue(W, n), back = n.frozen ? n.frozen.amt || 0 : 0; if (back) lateGive(W, n, back, 'council'); n.frozen = null; n.embargo = 0; n.armsEmb = 0; n.condemned = 0; n.sanction = 0; if (!nuke) { n.rogue = 0; delete n.rogueT; n.aggr = 0; } else n.aggr = Math.min(n.aggr || 0, 50);
     n.approval = Math.min(100, (n.approval || 0) + Math.round(15 * x)); n.stability = Math.min(100, (n.stability || 0) + Math.round(15 * x)); out = `every Council measure lifted${back ? `, ${M(back)} of frozen assets returned` : ''}, aggression ${nuke ? 'cut (nuclear rogue status stays)' : 'cleared'}, +${Math.round(15 * x)} approval and stability`; }
@@ -2975,6 +2975,12 @@ function boxSettle() { const a = S.late.box; if (!a) return; const it = boxItem(
 // A winner sits out the next two Pocket Auctions, so the prizes go round.
 const PKT = { durH: 4, everyH: 8, minPct: 2, step: 1, maxPct: 300, snipeMin: 3, cool: 2, sc: .35, minAmt: 1e6 };
 S.late.pktHist = S.late.pktHist || []; S.late.pktCool = S.late.pktCool || {};
+// Dec 7 one-time fix: a Pocket Auction Royal Academy win paid fewer than the 3 tech levels promised. Top the latest such win up to 3, once.
+setTimeout(() => { try { if (S.migAcad3) return; S.migAcad3 = 1; const h = S.late.pktHist.find(x => x && x.k === 'academy' && /^\+[12] tech levels/.test(x.out || '') && Date.now() - (x.t || 0) < 3 * 864e5);
+  if (!h) { persist(); return; } const got = +h.out.match(/^\+(\d)/)[1], add = 3 - got, W = mkWorld(), u = Object.keys(W.A).find(k => W.A[k] && W.A[k].name === h.name && !W.A[k].ai);
+  if (!u || add < 1) { persist(); return; } W.A[u].tech = (W.A[u].tech || 0) + add; W.changed.add(u); commit(W); h.out = `+3 tech levels (now ${W.A[u].tech}; ${add} added on Dec 7 to make up the promised 3)`;
+  if (S.users[u]) addNote(u, 'economy', `🎓 Royal Academy correction: your Pocket Auction prize should have been at least 3 tech levels. We've added the missing ${add} (now ${W.A[u].tech}).`);
+  audit('System', 'Royal Academy Pocket Auction correction', `${h.name} +${add} tech`); persist(true); } catch (e) { logErr('Academy fix: ' + (e.stack || e)); } }, 9000);
 const pktDay = (W, u) => Math.max(0, lateTax(W, u)) * 144;
 const pktAmt = (W, u, pct) => Math.max(PKT.minAmt, Math.round(pktDay(W, u) * pct / 100 / 1e5) * 1e5);
 const pktCool = (u, id) => { const c = S.late.pktCool[u]; return c && id <= c ? c : 0; };

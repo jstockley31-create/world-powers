@@ -3276,7 +3276,7 @@ function Core(PD, CARDS) {
     n.cash -= c.cash; n.res.steel -= c.steel; n.res.oil -= c.oil; n.opl = { ...oplOf(n), [h]: L }; n.cd.outpost = W.now + tq(W, OUTPOST.cdH * HOUR); gainXP(W, u, 20 * L);
     log(n, `🏰 Outpost at ${pname(h)} upgraded to level ${L}: its supply lines reach ${num(OUTLV.km[L])} km further and it defends ${Math.round((OUTLV.def[L] - 1) * 100)}% better.`, W); touch(W, u); return { msg: `🏰 Outpost at ${pname(h)} is now level ${L}.` }; }
   function dropOutpost(W, u, h) { const n = W.A[u]; if (!n || !n.outposts || !n.outposts[h]) fail('There is no outpost there.'); const o = { ...n.outposts }; delete o[h]; n.outposts = o; if (n.opl) { const l = { ...n.opl }; delete l[h]; n.opl = l; } log(n, `Outpost at ${pname(h)} dismantled.`, W); touch(W, u); return { msg: `Outpost at ${pname(h)} dismantled. The province stays yours.` }; }
-  function outpostTidy(W, u) { const n = W.A[u]; if (!n || !n.outposts) return false; let ch = false; const o = { ...n.outposts }; for (const h of Object.keys(o)) if (owner(W, +h) !== u) { delete o[h]; if (n.opl) delete n.opl[h]; ch = true; log(n, `Your outpost at ${pname(+h)} was lost.`, W); } if (ch) { n.outposts = o; touch(W, u); } return ch; }
+  function outpostTidy(W, u) { const n = W.A[u]; if (!n || !n.outposts) return false; let ch = false; const o = { ...n.outposts }; for (const h of Object.keys(o)) if (owner(W, +h) !== u) { delete o[h]; if (n.opl) delete n.opl[h]; ch = true; log(n, `Your outpost at ${pname(+h)} was lost.`, W); } if (o[n.cap]) { delete o[n.cap]; if (n.opl) delete n.opl[n.cap]; ch = true; log(n, `Your outpost at ${pname(+n.cap)} became part of your capital, so its slot is free for a new outpost.`, W); } if (ch) { n.outposts = o; touch(W, u); } return ch; }
   // ---------- WORLD CASINO: games of chance with the nation's treasury (all randomness on the server) ----------
   const CASINO = { min: 1e4, maxAbs: 5e9, perMin: 30, slotMax: 1000,
     slots: { sym: ['cherry', 'bar', 'bell', 'star', 'diamond', 'seven'], name: ['Cherry', 'Bar', 'Bell', 'Star', 'Diamond', 'Seven'], w: [34, 26, 18, 12, 7, 3], three: [5, 10, 20, 40, 100, 300], two: { cherry: 1.5 } },
@@ -4413,10 +4413,12 @@ function Core(PD, CARDS) {
     W._src = 'capital'; applyEff(W, u, { boost: { ...CAPMOVE.weak, h: CAPMOVE.weakH } }); W._src = ''; // the government is in disarray for a day
     const domeMsg = n.dome ? ' Your Golden Dome was left behind and dismantled: build a new one around the new capital.' : '';
     if (n.dome) n.dome = null;
+    /* Dec 7: an outpost on the new capital's province is folded into the capital (the capital is already a full base), freeing the outpost slot */
+    const outMsg = n.outposts && n.outposts[h] ? ' The outpost there became part of the capital, so its slot is free for a new outpost.' : ''; if (outMsg) { const o = { ...n.outposts }; delete o[h]; n.outposts = o; if (n.opl) { const l = { ...n.opl }; delete l[h]; n.opl = l; } }
     W.OWN = computeOwn(W.A); W.selHex = h; const oldName = n.name; if (rename) n.name = rename;
     news(W, u, rename ? `${oldName} has moved its capital to ${pname(h)} and renamed itself ${rename}.` : `${n.name} has moved its capital from ${pname(old)} to ${pname(h)}.`);
-    log(n, `The capital moved from ${pname(old)} to ${pname(h)} at a cost of ${money(c.cash)}.${domeMsg}`, W); touch(W, u);
-    return { msg: `${rename ? `Welcome to ${rename}! ` : ''}${pname(h)} is your new capital. It cost ${moneyS(c.cash)} and materials; stability −${CAPMOVE.st}, approval −${CAPMOVE.ap}, morale −${CAPMOVE.morale}. For ${CAPMOVE.weakH} hours while the government settles in: −20% tax revenue, −15% defense everywhere and −5% GDP. The new capital's defenses are still going up (full capital bonus in ${CAPMOVE.fortH} hours).${domeMsg}` };
+    log(n, `The capital moved from ${pname(old)} to ${pname(h)} at a cost of ${money(c.cash)}.${domeMsg}${outMsg}`, W); touch(W, u);
+    return { msg: `${rename ? `Welcome to ${rename}! ` : ''}${pname(h)} is your new capital. It cost ${moneyS(c.cash)} and materials; stability −${CAPMOVE.st}, approval −${CAPMOVE.ap}, morale −${CAPMOVE.morale}. For ${CAPMOVE.weakH} hours while the government settles in: −20% tax revenue, −15% defense everywhere and −5% GDP. The new capital's defenses are still going up (full capital bonus in ${CAPMOVE.fortH} hours).${domeMsg}${outMsg}` };
   }
   // ---------- trade routes: breaking an old one hurts ----------
   function breakRoute(W, u, v, how) {
