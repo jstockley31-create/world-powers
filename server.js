@@ -3499,10 +3499,10 @@ const FADE = { warnD: 5, startD: 7, pct: .15 };
 function fadeIdle() { try { if (S.fresh || S.config.idleFade === false) return; const now = Date.now(), D = 864e5, W = mkWorld(); let ch = false; const hit = [];
   for (const [u, n] of Object.entries(W.A)) { if (!n || n.ai || BOTS.isBot(u) || !S.users[u] || !n.hexes) continue; if ([...clients].some(c => c.uid === u)) continue; if (n.vac > now) continue;
     const m = meta(u), seen = m.lastSeen || n.created || 0, away = now - seen; if (away < FADE.warnD * D) continue;
-    if (m.fadeWarn !== seen) { m.fadeWarn = seen; addNote(u, 'attack', `⚠ You have been away ${Math.floor(away / D)} days. From day ${FADE.startD}, your nation loses ${Math.round(FADE.pct * 100)}% of its provinces every day until you come back. Log in to stop it, and turn on vacation mode (Account page) before your next long break.`); }
+    if (m.fadeWarn !== seen) { m.fadeWarn = seen; addNote(u, 'attack', `⚠ You have been away ${Math.floor(away / D)} days. From day ${FADE.startD}, your nation loses ${Math.round(FADE.pct * 100)}% of its provinces every day (30% from day 14, 50% from day 21) until you come back. Log in to stop it, and turn on vacation mode (Account page) before your next long break.`); }
     if (away < FADE.startD * D || now - (m.fadeAt || 0) < D - 10 * 60e3) continue;
     const cap = n.cap, hs = Object.keys(n.hexes).map(Number).filter(h => h != cap); if (!hs.length) continue;
-    const k = Math.max(1, Math.round(hs.length * FADE.pct)), dist = h => { try { return cap != null ? core.kmBetween(cap, h) : 0; } catch (e) { return 0; } };
+    const pct = away >= 21 * D ? .5 : away >= 14 * D ? .3 : FADE.pct, k = Math.max(1, Math.round(hs.length * pct)), /* Dec 8 (owner): the longer you're gone, the faster it goes: 15% a day from day 7, 30% from day 14, 50% from day 21 */ dist = h => { try { return cap != null ? core.kmBetween(cap, h) : 0; } catch (e) { return 0; } };
     const drop = hs.sort((a, b) => (core.devLvl(n, a) - core.devLvl(n, b)) || (dist(b) - dist(a))).slice(0, k); let lost = 0; for (const h of drop) if (core.idleDrop(W, u, h)) lost++;
     if (!lost) continue; m.fadeAt = now; m.fadeLost = (seen > (m.fadeSeen || 0) ? 0 : (m.fadeLost || 0)) + lost; m.fadeSeen = seen; ch = true; hit.push(`${n.name} −${lost}`);
     (n.log = n.log || []).unshift({ t: now, x: `While you were away (${Math.floor(away / D)} days), ${lost} province${lost > 1 ? 's' : ''} went back to unclaimed land.` }); n.log = n.log.slice(0, 60);
