@@ -3129,7 +3129,7 @@ function Core(PD, CARDS) {
     }
     if (ch) touch(W, u); return ch;
   }
-  function setTax(W, u, t) { const n = W.A[u]; if (!n) fail('Found a nation first.'); t = Math.round(Number(t)); if (!(t >= 5 && t <= 50)) fail('Tax must be between 5% and 50%.'); const cur = effTax(W, n); if (t > cur) n.taxUp = { from: cur, at: W.now }; else delete n.taxUp; n.tax = t; touch(W, u); return { msg: `Tax rate set to ${t}%.${t > cur ? ` A higher rate takes ${TAX_RAISE_MIN} minutes to reach your tax collections.` : ''}` }; }
+  function setTax(W, u, t) { const n = W.A[u]; if (!n) fail('Found a nation first.'); t = Math.round(Number(t)); if (!(t >= 5 && t <= 50)) fail('Tax must be between 5% and 50%.'); const cur = effTax(W, n); if (t > cur) { if (!(n.taxUp && t === n.tax)) n.taxUp = { from: cur, at: W.now }; /* Dec 8: saving the same rate again keeps the raise's timer running */ } else delete n.taxUp; n.tax = t; touch(W, u); return { msg: `Tax rate set to ${t}%.${t > cur ? ` A higher rate takes ${TAX_RAISE_MIN} minutes to reach your tax collections.` : ''}` }; }
   function setBudget(W, u, b) {
     const n = W.A[u]; if (!n) fail('Found a nation first.');
     const spend = Math.round(Number(b.spend)); if (!(spend >= 5 && spend <= 40)) fail('Government spending must be between 5% and 40% of GDP.');

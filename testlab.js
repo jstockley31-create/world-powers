@@ -16,7 +16,7 @@ let snap = workerData.snap, speed = workerData.speed || 'normal', paused = !!wor
 let A, B, now, t0Gen, ctl, base, gen = (workerData.prev && workerData.prev.gen) || 0, lastCd, cas, taxLog, arb;
 const prev = workerData.prev || {};
 const stats = Object.assign({ rounds: 0, cmds: 0, ok: 0, refused: 0, crashes: 0, simHours: 0, gens: 0, invariant: 0, startedAt: Date.now() }, prev.stats || {}, { startedAt: (prev.stats && prev.stats.startedAt) || Date.now() });
-const findings = new Map((prev.findings || []).filter(f => !(f.key === 'gamblerrich' && /far richer/.test(f.title)) && !(/^outrun:/.test(f.key) && /outgrew everyone/.test(f.title))).map(f => [f.key, f])); // two old checks gave false alarms: they are dropped
+const findings = new Map((prev.findings || []).filter(f => !(f.key === 'gamblerrich' && /far richer/.test(f.title)) && !(/^outrun:/.test(f.key) && /outgrew everyone/.test(f.title)) && !(/^cd:/.test(f.key) && /ran again before its cooldown ended/.test(f.title)) && !/^(tax:|outrun:)/.test(f.key)).map(f => [f.key, f])); // old checks that gave false alarms are dropped (Dec 8: the pre-Dec 6 cooldown check, and tax/outrun results from unpaired starts)
 const coverage = Object.fromEntries(Object.entries(prev.coverage || {}).map(([k, v]) => [k, { tries: v.tries || 0, ok: v.ok || 0, why: Array.isArray(v.why) ? Object.fromEntries(v.why.filter(w => Array.isArray(w))) : { ...(v.why || {}) } }])); // saved results may hold the reasons as a list or an object
 const casinoAll = Object.assign({}, prev.casino || {});
 let history = (prev.history || []).slice(-20), strat = {}, stepMs = 0, lastReport = 0, recent = [];
@@ -53,12 +53,13 @@ function newGen() {
   // veterans take over copies of the top nations; everyone else starts a brand-new nation
   const top = Object.keys(A).filter(u => C.hexesOf(W, u).length).sort((a, b) => C.score(W, b) - C.score(W, a));
   [['vet_war', top[0]], ['vet_nuke', top[1]], ['vet_trade', top[2]]].forEach(([k, u]) => { if (u) { ctl[u] = k; A[u].name = 'Test ' + k.replace('vet_', 'Veteran ') + ' (' + A[u].name + ')'; } });
-  let i = 0;
+  // Dec 8: every new test player gets the same government and starts on the same kind of land, so comparing strategies measures the strategy, not a lucky start
+  let i = 0; const gov0 = pick(Object.keys(WP.GOV)); let type0 = null;
   for (const k of Object.keys(ARCH)) {
     if (k.startsWith('vet_')) continue;
     const id = 'tst_' + k; W = C.world(A, cfg, now, null, null, B);
-    const spots = C.P.map((p, h) => h).filter(h => C.startOk(W, h)); if (!spots.length) { find('amber', 'Joining', 'nojoin', 'A new player could not find anywhere to start', 'startOk returned no province in the test world.'); continue; }
-    try { C.exec(W, id, { c: 'found', name: ('Test ' + k[0].toUpperCase() + k.slice(1)).slice(0, 28), color: WP.COLORS[i++ % WP.COLORS.length], gov: pick(Object.keys(WP.GOV)), hex: pick(spots) }, R); ctl[id] = k; A[id] = W.A[id]; }
+    let spots = C.P.map((p, h) => h).filter(h => C.startOk(W, h)); if (!type0 && spots.length) type0 = C.P[pick(spots)].t; { const same = spots.filter(h => C.P[h].t === type0); if (same.length) spots = same; } if (!spots.length) { find('amber', 'Joining', 'nojoin', 'A new player could not find anywhere to start', 'startOk returned no province in the test world.'); continue; }
+    try { C.exec(W, id, { c: 'found', name: ('Test ' + k[0].toUpperCase() + k.slice(1)).slice(0, 28), color: WP.COLORS[i++ % WP.COLORS.length], gov: gov0, hex: pick(spots) }, R); ctl[id] = k; A[id] = W.A[id]; }
     catch (e) { if (!e.user) crash('found', e); }
   }
   W = C.world(A, cfg, now, null, null, B); for (const u of Object.keys(ctl)) base[u] = snapN(W, u);
@@ -122,11 +123,11 @@ function attackAll(W, u, v, tries) {
 }
 const BRAINS = {
   grinder(W, u) { ops(W, u, ALL_OPS); basics(W, u); },
-  taxer(W, u) { const n = W.A[u], g = gen % 4, mode = ['spike', 'max', 'low', 'step'][g]; taxMode = mode;
-    if (mode === 'spike') { run(W, u, { c: 'tax', t: 50 }); ops(W, u, ['tax']); run(W, u, { c: 'tax', t: 5 }); }
-    else if (mode === 'max') { run(W, u, { c: 'tax', t: 50 }); ops(W, u, ['tax']); }
-    else if (mode === 'low') { run(W, u, { c: 'tax', t: 5 }); ops(W, u, ['tax']); }
-    else { run(W, u, { c: 'tax', t: Math.max(5, 30 - Math.floor((now - t0Gen) / (15 * MIN)) % 26) }); ops(W, u, ['tax']); }
+  taxer(W, u) { const n = W.A[u], g = gen % 4, mode = ['spike', 'max', 'low', 'step'][g]; taxMode = mode; const setT = t => { if (n.tax !== t) run(W, u, { c: 'tax', t }); };
+    if (mode === 'spike') { setT(50); ops(W, u, ['tax']); setT(5); }
+    else if (mode === 'max') { setT(50); ops(W, u, ['tax']); }
+    else if (mode === 'low') { setT(5); ops(W, u, ['tax']); }
+    else { setT(Math.max(5, 30 - Math.floor((now - t0Gen) / (15 * MIN)) % 26)); ops(W, u, ['tax']); }
     ops(W, u, ALL_OPS.filter(k => k !== 'tax')); basics(W, u); },
   warmonger(W, u) { ops(W, u, ['recruit', 'navy', 'air', 'research', 'fort', 'drill', 'tax', 'prod', 'expand']); const v = warOn(W, u); if (v) { attackAll(W, u, v, 3); for (const kind of ['missile', 'air']) run(W, u, { c: 'strike', v, kind, target: pick(['mil', 'stock', 'infra']), n: kind === 'missile' ? C.maxMissiles(W.A[u]) : Math.floor((W.A[u].air || 0) * .5) }); for (const k of Object.keys(C.HEAVY)) run(W, u, { c: 'heavy', v, k }); run(W, u, { c: 'dirty', v }); } if (R() < .02) { const ws = C.wars(W, u); if (ws.length) run(W, u, { c: 'dip', kind: 'peace', v: pick(ws) }); } run(W, u, { c: 'mun', q: 200 + Math.floor(R() * 800) }); basics(W, u); },
   nuker(W, u) { ops(W, u, ['research', 'tax', 'prod', 'infra', 'expand', 'recruit']); for (const c of ['dome', 'domeup', 'nuke', 'warhead']) run(W, u, { c }); run(W, u, { c: 'ntest', delay: 0 }); run(W, u, { c: 'autofire', on: R() < .5 }); const v = warOn(W, u); if (v && W.A[u].warhead && W.A[v]) run(W, u, { c: 'launch', v, h: W.A[v].cap }); if (R() < .0004) run(W, u, { c: 'disarm' }); basics(W, u); },
