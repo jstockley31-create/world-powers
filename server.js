@@ -4473,6 +4473,18 @@ async function adminRoute(p, req, res, me) {
     audit(me.name, 'Cancelled peace offer', `${A_.name} → ${B_.name}`); return send(res, 200, { ok: true });
   }
   // ---------- admin fix-it tools: repair one nation, an alliance, the whole world; compensate players ----------
+  if (p === '/api/admin/land' && req.method === 'POST') { // Dec 8: Players → a nation → Land: the owner can return a nation's provinces to unclaimed land (never its capital). Audited, and the player is told.
+    if (!me.admin) return send(res, 403, { error: 'Only the owner can do that.' }); const b = await readBody(req, 65536) || {}, id = String(b.id || ''), key = 'nations/' + id; if (!Object.prototype.hasOwnProperty.call(S.docs, key) || !S.docs[key]) return send(res, 404, { error: 'Unknown nation.' });
+    const W = mkWorld(), n = W.A[id]; if (!n) return send(res, 404, { error: 'Unknown nation.' });
+    const list = () => core.hexesOf(W, id).map(Number).map(h => ({ h, name: core.pname(h), dev: core.devLvl(n, h), cap: h == n.cap, out: !!(n.outposts && n.outposts[h]), leg: !!core.legacy(n, h) })).sort((x, y) => (y.cap - x.cap) || (x.dev - y.dev) || x.name.localeCompare(y.name));
+    if (b.op === 'list') return send(res, 200, { land: list(), seen: (S.meta[id] || {}).lastSeen || 0 });
+    if (b.op !== 'release') return send(res, 400, { error: 'Unknown action.' });
+    const own = new Set(core.hexesOf(W, id).map(Number)), want = [...new Set((Array.isArray(b.hexes) ? b.hexes : []).map(Number))].filter(h => own.has(h) && h != n.cap).slice(0, 2000); if (!want.length) return send(res, 400, { error: 'Pick at least one province (the capital can\'t be released).' });
+    const gone = []; for (const h of want) { const nm = core.pname(h); if (core.idleDrop(W, id, h)) gone.push(nm); } if (!gone.length) return send(res, 400, { error: 'Nothing was released.' });
+    (n.log = n.log || []).unshift({ t: Date.now(), x: `The administrators returned ${gone.length} of your provinces to unclaimed land.` }); n.log = n.log.slice(0, 60); W.changed.add(id); commit(W);
+    audit(me.name, 'Released land', n.name, `${gone.length} province${gone.length === 1 ? '' : 's'}: ${gone.slice(0, 40).join(', ')}${gone.length > 40 ? '…' : ''}`);
+    if (b.tell !== false && S.users[id]) addNote(id, 'diplo', `🛠 The administrators returned ${gone.length} of your provinces to unclaimed land: ${gone.slice(0, 12).join(', ')}${gone.length > 12 ? ` and ${gone.length - 12} more` : ''}.`);
+    persist(); return send(res, 200, { ok: true, n: gone.length, land: list() }); }
   if (p === '/api/admin/fix' && req.method === 'POST') { // Players → a nation → Fix problems (also works on AI nations)
     const b = (req._body || await readBody(req, 2048)), id = String(b.id || ''), key = 'nations/' + id; if (!Object.prototype.hasOwnProperty.call(S.docs, key) || !S.docs[key]) return send(res, 404, { error: 'Unknown nation.' });
     const n = S.docs[key], ops = Array.isArray(b.ops) ? b.ops.map(String) : [], done = [], t = Date.now();
