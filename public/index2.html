@@ -407,7 +407,9 @@ body.gfullon{overflow:hidden}
 @media(max-width:820px){#chatExp,#chatFull,#chatBack{display:none!important}}
 @media(max-width:820px){.chtab{padding:3px 8px}#onlCount{display:none!important}.dockh{gap:8px;padding:7px 10px}}
 .dockb{display:grid;grid-template-columns:1fr;height:150px}#onl{display:none!important}
-#onlstrip{display:none!important;background:#070a0e;border-bottom:1px solid var(--bd);padding:7px 16px 8px;text-align:center;max-height:96px;overflow-y:auto}
+/* Dec 8: the online list is back above the chat bar on every page (computers; phones use the 👥 button, and the chat page has its own side list) */
+@media(max-width:820px){#onlstrip{display:none!important}}body.chatpage #onlstrip{display:none!important}
+#onlstrip{background:#070a0e;border-bottom:1px solid var(--bd);padding:7px 16px 8px;text-align:center;max-height:96px;overflow-y:auto}
 #onlstrip .oh{color:#fff;font-weight:600;font-size:13.5px;margin-bottom:3px;letter-spacing:.01em}
 #onlstrip .names{line-height:1.65}
 #onlstrip a{display:inline-block;margin:0 8px;font-size:14px;cursor:pointer;text-decoration:none;white-space:nowrap}
@@ -2001,6 +2003,7 @@ table thead th{letter-spacing:.06em}
 .dechelp{margin:0 0 8px;font-size:12.5px;color:#9aa7b4}.dechelp summary{cursor:pointer}
 .gmev.gcflash{box-shadow:0 0 0 2px #e3b341,0 0 22px rgba(227,179,65,.5);transition:box-shadow .3s}
 .clink{color:#6cb6ff;text-decoration:underline;text-underline-offset:2px;word-break:break-all}.clink:hover{color:#a5d3ff}
+#onlstrip{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px;padding:5px 16px 6px;text-align:left;max-height:58px}#onlstrip .oh{margin:0;font-size:12.5px;color:#aab5c0;font-weight:600}#onlstrip .names{line-height:1.5}#onlstrip a{margin:0 6px;font-size:13.5px}#onlstrip .legend{display:none}
 /* official gear */
 .gearg{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.gearc{background:linear-gradient(160deg,#1f1a10,#141a24);border:1px solid #4a3c1c;border-radius:14px;padding:16px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}.geari{font-size:56px}.gearp{font-size:22px;font-weight:800;color:#ffd166}.gearno{color:var(--mu);font-size:12px}.gearrules{margin-top:12px;font-size:13px}.gearrules ul{margin:6px 0 0;padding-left:18px;line-height:1.6}
 /* every team on the chart */
@@ -6142,7 +6145,7 @@ function exPartyBox(x,last,open){const ids=exPartyIds(x);if(ids.length<2)return'
  ${last?'':exChatBox(x)}${last?'':`<div class="xemo">${J.emo.map(e=>`<button data-act="exemo" data-a="${e}" aria-label="Send ${e} to the party">${e}</button>`).join('')}</div>`}${em.length?`<div class="xemlog">${em.map(z=>`<span>${z.e} <small>${esc(z.u===uid?'You':(A[z.u]||{}).name||'')}</small></span>`).join('')}</div>`:''}</div>`}
 let EXCHR=0;try{EXCHR=+localStorage.getItem('wp_exchr')||0}catch(e){}
 function exChatBox(x){const L=(x.trek.ch||[]).slice(-30);if(TREKOPEN&&L.length){const t=L[L.length-1].t;if(t>EXCHR){EXCHR=t;try{localStorage.setItem('wp_exchr',String(t))}catch(e){}}}
- return`<div class="xchat"><div class="xchl" id="xchl">${L.length?L.map(m=>{const n=A[m.u]||{};return`<div class="xcm${m.u===uid?' me':''}"><b style="color:${n.color||'#9cf'}">${esc(m.u===uid?'You':n.name||'?')}</b> ${esc(m.x).replace(/https?:\/\/[^\s<>"']+/g,m_=>chatLink(m_))} <small>${new Date(m.t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}</small></div>`}).join(''):'<div class="mu xcm">💬 Party chat: plan your votes, cheer the finds, blame the leader.</div>'}</div><form class="xchf" onsubmit="exChatSend(event)"><input id="xpcin" maxlength="200" placeholder="Message the party…" autocomplete="off" aria-label="Message the party"><button class="btn sm">Send</button></form></div>`}
+ return`<div class="xchat"><div class="xchl" id="xchl">${L.length?L.map(m=>{const n=A[m.u]||{};return`<div class="xcm${m.u===uid?' me':''}"><b style="color:${n.color||'#9cf'}">${esc(m.u===uid?'You':n.name||'?')}</b> ${linkify(esc(m.x),chatLink)} <small>${new Date(m.t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}</small></div>`}).join(''):'<div class="mu xcm">💬 Party chat: plan your votes, cheer the finds, blame the leader.</div>'}</div><form class="xchf" onsubmit="exChatSend(event)"><input id="xpcin" maxlength="200" placeholder="Message the party…" autocomplete="off" aria-label="Message the party"><button class="btn sm">Send</button></form></div>`}
 async function exChatSend(e){e.preventDefault();const i=$('xpcin');if(!i)return;const v=i.value.trim();if(!v)return;i.value='';const r=await cmd({c:'exped',op:'pchat',x:v},false);if(!r)i.value=v;setTimeout(()=>{trekDraw();const l=$('xchl');if(l)l.scrollTop=l.scrollHeight;const j=$('xpcin');if(j)j.focus()},150)}
 const exUnread=x=>((x&&x.trek&&x.trek.ch)||[]).filter(m=>m.t>EXCHR&&m.u!==uid).length;
 let EXEMS=Date.now(),EXINVS={};try{EXINVS=JSON.parse(sessionStorage.getItem('wp_exinvs')||'{}')}catch(e){}
@@ -8391,9 +8394,13 @@ function imgSrc(u){let x;try{x=new URL(u)}catch(e){return null}if(x.protocol!=='
  if(h==='i.redd.it')return ext.test(p)?x.href:null;return null}
 /* turns picture links in an (already escaped) chat message into pictures; a message that is only a picture link shows just the picture */
 /* Dec 8: any other web link in chat is clickable. It opens in a new tab, shows where it goes, and never passes the game's address along. */
-function chatLink(m){const cut=m.search(/&(quot|#39|lt|gt);/),body=cut>=0?m.slice(0,cut):m,rest=cut>=0?m.slice(cut):'',tr=(body.match(/[.,!?;:)\]]+$/)||[''])[0],core=tr?body.slice(0,-tr.length):body,raw=core.replace(/&amp;/g,'&');let u;try{u=new URL(raw)}catch(e){return m}if(!/^https?:$/.test(u.protocol)||!u.hostname.includes('.')||u.username||u.password)return m;
+function chatLink(m){const cut=m.search(/&(quot|#39|lt|gt);/),body=cut>=0?m.slice(0,cut):m,rest=cut>=0?m.slice(cut):'',tr=(body.match(/[.,!?;:)\]]+$/)||[''])[0],core=tr?body.slice(0,-tr.length):body,raw0=core.replace(/&amp;/g,'&'),raw=/^https?:\/\//i.test(raw0)?raw0:'https://'+raw0;let u;try{u=new URL(raw)}catch(e){return m}if(!/^https?:$/.test(u.protocol)||!u.hostname.includes('.')||u.username||u.password)return m;
  const show=raw.replace(/^https?:\/\/(www\.)?/,''),txt=show.length>48?show.slice(0,46)+'…':show;return`<a class="clink" href="${esc(u.href)}" target="_blank" rel="noopener noreferrer nofollow ugc" title="Opens ${esc(u.hostname)} in a new tab">${esc(txt)} ↗</a>${tr}${rest}`}
-function chatPics(h){const urls=[];const out=h.replace(/https?:\/\/[^\s<>"']+/g,m=>{const raw=m.replace(/&amp;/g,'&').replace(/[.,!?)]+$/,'');const src=imgSrc(raw);if(!src)return chatLink(m);urls.push(src);return chatImg?'':`<a class="cimgl" href="${esc(src)}" target="_blank" rel="noopener noreferrer">🖼 image</a>`});
+/* Dec 8: every web address typed in chat is found, with or without https:// or www. (google.com, www.google.com, https://google.com). Bare names need a well-known ending so
+   ordinary words with a dot ("ok.thanks") aren't turned into links. Text inside tags and existing links is left alone. fn gets each address as typed (still HTML-escaped). */
+const LINKRE=/(^|[^\w@.\/-])((?:https?:\/\/|www\.)[^\s<>"']+|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|io|co|gg|tv|app|dev|ai|us|uk|ca|au|de|fr|es|nl|se|eu|info|biz|xyz|online|site|store|games|live|news|edu|gov|ly|cc|ch|jp|kr|br|mx|nz|ie|pl|ru)(?![\w-])(?::\d{2,5})?(?:[\/?#][^\s<>"']*)?)/gi;
+function linkify(h,fn){return h.replace(/(<a\b[^>]*>[\s\S]*?<\/a>)|(<[^>]+>)|([^<]+)/g,(all,a,tag,txt)=>txt?txt.replace(LINKRE,(m,pre,url)=>pre+fn(url)):all)}
+function chatPics(h){const urls=[];const out=linkify(h,m=>{const raw=m.replace(/&amp;/g,'&').replace(/[.,!?)]+$/,'');const src=imgSrc(/^https?:/i.test(raw)?raw:'https://'+raw);if(!src)return chatLink(m);urls.push(src);return chatImg?'':`<a class="cimgl" href="${esc(src)}" target="_blank" rel="noopener noreferrer">🖼 image</a>`});
  if(!urls.length||!chatImg)return out;return out.trim()+urls.slice(0,3).map(src=>`<a class="cimg" href="${esc(src)}" target="_blank" rel="noopener noreferrer" title="Open full size"><img src="${esc(src)}" alt="Picture shared in chat" loading="lazy" referrerpolicy="no-referrer" decoding="async"></a>`).join('')}
 /* a picture that finishes loading keeps the chat pinned to the newest message; a broken one turns back into a link */
 {const ch=document.getElementById('chat');if(ch){let pin=true;ch.addEventListener('scroll',()=>{pin=ch.scrollHeight-ch.scrollTop-ch.clientHeight<60},{passive:true});
