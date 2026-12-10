@@ -4907,7 +4907,7 @@ function Core(PD, CARDS) {
     if (E.ap) { W._src = 'World Games: athletes\' village'; applyEff(W, u, { boost: { ap: E.ap, h: 24 } }); W._src = ''; out.push(`${E.ap > 0 ? '+' : ''}${E.ap} approval for a day`); }
     if (E.dead) { W._src = 'World Games: a national tragedy'; applyEff(W, u, { boost: { ap: -3, h: 24 } }); W._src = ''; n.prestige = (n.prestige || 0) + 1; }
     touch(W, u); W.gch = true; return out; }
-  function gStoryAns(W, u, id, oi, rng) { const n = W.A[u]; if (!n) fail('Found a nation first.'); const G = W.G; if (!G || !G.v2) fail('The World Games are not on.'); rng = rng || Math.random;
+  function gStoryAns(W, u, id, oi, rng) { const n = W.A[u]; if (!n) fail('Found a nation first.'); const G = W.G; if (!G || !G.v2) fail('The World Games are not on.'); if (G.over || W.now >= G.end) fail('The World Games are over.'); rng = rng || Math.random;
     const L = ((G.cards || {})[u]) || [], card = L.find(c => c.id === String(id)); if (!card) fail('That story has already been decided.'); const S = GSCK[card.k]; if (!S) fail('Unknown story.');
     oi = oi == null ? S.o.findIndex(o => o.def) : Math.floor(Number(oi)); const O = S.o[oi]; if (!O) fail('Pick one of the choices.');
     const sq = gSquad(G, u), a = sq[card.a], b = card.b != null ? sq[card.b] : null; if (!a) fail('That athlete is no longer in the squad.');
@@ -4920,7 +4920,7 @@ function Core(PD, CARDS) {
     if (E.dead) news(W, u, `🕊 ${n.name} mourns ${a.name}, who died during the World Games.`);
     return { msg: `${S.ic} ${txt}${extra.length ? ' (' + extra.join(', ') + ')' : ''}${cost ? ` · ${money(cost)} spent` : ''}`, story: { k: S.k, txt } }; }
   // every loop of the server while the Games run: new stories, expired decisions, and incidents among the AI nations' athletes
-  function gStoryTick(W, G, rng, dtMin) { if (!G || !G.v2 || G.over || W.now < G.start || W.now >= G.end) return; rng = rng || Math.random; const dt = dtMin || .5;
+  function gStoryTick(W, G, rng, dtMin) { if (G && G.v2 && (G.over || W.now >= G.end) && G.cards && Object.keys(G.cards).length) { G.cards = {}; W.gch = true; } /* stories never outlive the Games */ if (!G || !G.v2 || G.over || W.now < G.start || W.now >= G.end) return; rng = rng || Math.random; const dt = dtMin || .5;
     for (const [u, L] of Object.entries(G.cards || {})) for (const c of (L || []).slice()) if (c.exp <= W.now) { c.auto = 1; try { gStoryAns(W, u, c.id, null, rng); } catch (e) { G.cards[u] = (G.cards[u] || []).filter(x => x !== c); } }
     for (const u of Object.keys(W.A)) { const n = W.A[u]; if (!n || n.cap == null || (n.ai && n.ai.boss)) continue;
       if (!n.ai) { if ((((G.cards || {})[u]) || []).length >= GST.maxPend) continue; if (rng() < dt / (GST.everyH * 60)) gStoryDraw(W, G, u, rng); }
@@ -4968,7 +4968,7 @@ function Core(PD, CARDS) {
     note(W, u, 'event', `🎁 Mystery prize for ${why}: ${t}`); log(n, `Mystery prize for ${why}: ${t}`, W); touch(W, u); return t; }
   const GHOST = { pay: 10, prestige: 2, offerH: 4, leadH: 20, seenD: 2 }; // Dec 8: hosting the World Games
   function gamesEnd(W) {
-    if (W.G && W.G.v2) { const G = W.G; G.over = W.now; G.results = {}; for (const ev of gOrd(G)) G.results[ev] = (((G.res || {})[ev] || {}).rows || []).filter(r => !r.dnf).slice(0, 3).map(r => ({ u: r.ind ? null : r.u, name: r.name, a: r.a, disp: r.disp }));
+    if (W.G && W.G.v2) { const G = W.G; G.over = W.now; G.cards = {}; G.results = {}; for (const ev of gOrd(G)) G.results[ev] = (((G.res || {})[ev] || {}).rows || []).filter(r => !r.dnf).slice(0, 3).map(r => ({ u: r.ind ? null : r.u, name: r.name, a: r.a, disp: r.disp }));
       const tb = gTable(G), ch = tb[0], same = x => ch && x.pts === ch.pts && x.g === ch.g && x.s === ch.s && x.b === ch.b, champs = ch ? tb.filter(x => same(x) && W.A[x.u]) : [], co = champs.length > 1;
       if (champs.length) { G.champ = { u: champs[0].u, name: W.A[champs[0].u].name, g: ch.g, s: ch.s, b: ch.b }; if (co) G.champs = champs.map(x => ({ u: x.u, name: W.A[x.u].name }));
         for (const x of champs) { W._src = 'World Games champion'; applyEff(W, x.u, { boost: { gdp: 1.03, h: 48 } }); W._src = ''; note(W, x.u, 'event', `🏆 You ${co ? 'shared first place on' : 'topped'} the medal table at the World Games (${ch.g} gold, ${ch.s} silver, ${ch.b} bronze)! +3% GDP for 48 hours from tourism.`); mysteryPrize(W, x.u, `${co ? 'sharing the top of' : 'topping'} the World Games medal table`); } }

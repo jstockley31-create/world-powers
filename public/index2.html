@@ -7573,7 +7573,7 @@ const ordS=k=>k+(k%100>=11&&k%100<=13?'th':['th','st','nd','rd'][k%10]||'th');
 const gmSeg=s=>{try{return[...new Intl.Segmenter().segment(s)].map(x=>x.segment)}catch(e){return Array.from(s)}};
 const GMK=()=>C.GK||{};
 function gmCondTag(a,full){const c=a&&a.cond;if(!c)return'';const K=GMK()[c.k]||['❔',c.k];return`<span class="gmcond k-${c.k}" title="${esc(K[1])}">${K[0]} ${esc(K[1])}${c.until?` · <span data-until="${c.until}">${fmtT(c.until-Date.now())}</span>`:''}</span>`}
-function gmPendCards(G){return((G&&G.cards||{})[uid])||[]}
+function gmPendCards(G){if(!G||G.over||Date.now()>=G.end)return[];return((G.cards||{})[uid])||[]}
 function gmVillageHtml(G,live){const L=gmPendCards(G),sq=C.gSquad(G,uid),log=((G.log||{})[uid])||[],feed=G.feed||[];
  const card=c=>{const S=(C.GSC||[]).find(x=>x.k===c.k);if(!S)return'';const a=sq[c.a],b=c.b!=null?sq[c.b]:null,ic=gmSeg(S.ic),left=c.exp-Date.now();
   return`<article class="gsc m-${S.mood}"><div class="gscart"><span class="e1">${ic[0]||''}</span><span class="e2">${ic.slice(1).join('')}</span><div class="gscbrk">${S.mood==='good'?'GOOD NEWS':S.mood==='tragic'?'URGENT':'BREAKING'} · ATHLETES' VILLAGE</div></div>
