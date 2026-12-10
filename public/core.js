@@ -2384,12 +2384,12 @@ function Core(PD, CARDS) {
   function autoDec(W, u, c) { const n = W.A[u]; if (!n) fail('Found a nation first.'); n.autoDec = !!c.on; touch(W, u); return { msg: n.autoDec ? 'Your advisor will now answer decisions for you.' : 'You are answering decisions yourself again.' }; }
   /* Dec 9: the same decision does not play out the same way for every nation.
      ODDS: a gamble's chance moves with approval, stability and technology (at most +13 / -8 points, and always between 5% and 95%).
-     GAINS: each government gets a quarter more out of what it is good at: democracies from approval gains, dictatorships and monarchies from stability gains,
+     GAINS: each government gets a quarter more (rounded up, at least +1) out of what it is good at: democracies from approval gains, dictatorships and monarchies from stability gains,
      communist states from goods, food and steel. Losses are never changed. */
   const LEGEND_P = .033, DECFX = { gain: 1.25, dem: ['ap'], dic: ['st'], mon: ['st'], com: ['goods', 'food', 'steel'] };
   const riskAdj = n => !n ? 0 : (n.approval >= 70 ? .05 : n.approval < 35 ? -.05 : 0) + (n.stability >= 70 ? .03 : n.stability < 35 ? -.03 : 0) + Math.min(.05, Math.log10(1 + Math.max(0, n.tech || 0)) * .025);
   function decFx(n, e) { if (!e || typeof e !== 'object' || !n) return e; if (e.risk != null) return { ...e, risk: Math.round(clamp(e.risk + riskAdj(n), .05, .95) * 100) / 100, ok: decFx(n, e.ok), bad: decFx(n, e.bad) };
-    const ks = has(DECFX, n.gov) && Array.isArray(DECFX[n.gov]) ? DECFX[n.gov] : null; if (!ks) return e; let o = null; for (const k of ks) if (typeof e[k] === 'number' && e[k] > 0) { o = o || { ...e }; o[k] = Math.round(e[k] * DECFX.gain * 10) / 10; } return o || e; }
+    const ks = has(DECFX, n.gov) && Array.isArray(DECFX[n.gov]) ? DECFX[n.gov] : null; if (!ks) return e; let o = null; for (const k of ks) if (typeof e[k] === 'number' && e[k] > 0) { o = o || { ...e }; o[k] = Math.max(e[k] + 1, Math.ceil(e[k] * DECFX.gain - 1e-9)); } /* whole numbers, always at least one extra point */ return o || e; }
   function decide(W, u, id, o, rng, auto) {
     const n = W.A[u]; if (!n) fail('Found a nation first.');
     const c = n.cards.find(x => x.id === id); if (!c) fail('That decision is no longer pending.');
