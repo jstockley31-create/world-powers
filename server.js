@@ -1060,7 +1060,8 @@ function gHostAnswer(me, yes) { const H = S.gHost || {}, now = Date.now(); if (!
 function gamesStart(hours, by) {
   if (S.games && !S.games.over) throw Object.assign(new Error('The World Games are already on.'), { status: 400 });
   hours = Math.max(2, Math.min(96, Math.round(+hours || gamesCfg().hours))); const now = Date.now();
-  S.games = { id: rid(), v2: 1, order: core.GM2.order.slice(), start: now, end: now + hours * HOUR, ent: {}, tr: {}, res: {}, spent: {}, by: by || null };
+  let vet_ = {}; try { if (S.games && S.games.v2 && S.games.res) vet_ = core.gVets(S.games); } catch (e) { logErr('games vets: ' + (e.stack || e)); } // medal winners of the Games that just ended come back in form
+  S.games = { id: rid(), v2: 1, order: core.GM2.order.slice(), start: now, end: now + hours * HOUR, ent: {}, tr: {}, res: {}, spent: {}, by: by || null, vet: vet_ };
   { const H = S.gHost || {}, hn = H.host && S.docs['nations/' + H.host.u]; if (hn && hn.cap != null) S.games.host = gHostPub(hn, H.host.u); S.gHost = { tried: [] }; }
   const GO_ = core.gOrd(S.games), first = core.GM2.ev[GO_[0]], ft = Math.round((S.games.end - now) / (GO_.length + 1) / 60e3);
   const t = `🏅 THE WORLD GAMES HAVE BEGUN! ${GO_.length} events over ${hours} hours: ${GO_.map(k => core.GM2.ev[k].ic + ' ' + core.GM2.ev[k].n).join(', ')}.${S.games.host ? ` This time they are held in ${S.games.host.city}, hosted by ${S.games.host.name}.` : ''} Every nation has a squad of six athletes: train them, pick who competes and how hard they go. The first event, the ${first.n}, starts in ${ft >= 60 ? Math.round(ft / 60) + ' hours' : ft + ' minutes'}. Open the Games on your Overview page.`;
