@@ -82,12 +82,12 @@ const BURN_MS = 24 * HOUR; S.burn = S.burn && typeof S.burn === 'object' && !Arr
 function burnList() { const now = Date.now(), out = []; for (const [h, b] of Object.entries(S.burn)) { if (now - b.t < BURN_MS) out.push([+h, b.t, b.n]); else delete S.burn[h]; } return out; }
 S.council = S.council || { props: [], active: {} };
 S.blocs = Object.assign(Object.create(null), S.blocs && typeof S.blocs === 'object' ? S.blocs : {}); // alliances (teams)
-S.crisis = S.crisis || null; S.crisisHist = S.crisisHist || []; S.games = S.games || null; S.gamesHist = S.gamesHist || []; S.dis = Array.isArray(S.dis) ? S.dis : []; S.camps = Array.isArray(S.camps) ? S.camps : []; S.pirates = Array.isArray(S.pirates) ? S.pirates : []; S.ww = S.ww || null; if (!S.nextGames) S.nextGames = Date.now() + 12 * HOUR; if (!S.nextDis) S.nextDis = Date.now() + 3 * HOUR; if (!S.nextCrisis) S.nextCrisis = Date.now() + 36 * HOUR; // world crises
+S.crisis = S.crisis || null; S.crisisHist = S.crisisHist || []; S.games = S.games || null; S.gamesHist = S.gamesHist || []; S.dis = Array.isArray(S.dis) ? S.dis : []; S.camps = Array.isArray(S.camps) ? S.camps : []; S.wild = S.wild && typeof S.wild === 'object' && !Array.isArray(S.wild) ? S.wild : {}; S.pirates = Array.isArray(S.pirates) ? S.pirates : []; S.ww = S.ww || null; if (!S.nextGames) S.nextGames = Date.now() + 12 * HOUR; if (!S.nextDis) S.nextDis = Date.now() + 3 * HOUR; if (!S.nextCrisis) S.nextCrisis = Date.now() + 36 * HOUR; // world crises
 // the Council no longer raises inspection votes on its own (nuclear nations pay a daily inspection fee instead): withdraw any that are still open
 for (const p of S.council.props || []) if (p.status === 'open' && p.auto && p.type === 'inspect') { p.status = 'failed'; p.result = 'withdrawn'; p.end = Date.now(); }
 if (S.mapVersion !== MAP_VERSION) {
   for (const k of Object.keys(S.docs)) if (k.startsWith('nations/') || k.startsWith('online/') || (k.startsWith('chat/') && k !== 'chat/_system')) delete S.docs[k];
-  S.council = { props: [], active: {} }; S.event = null; S.blocs = Object.create(null); S.crisis = null; S.games = null; S.dis = []; S.camps = []; S.mapVersion = MAP_VERSION;
+  S.council = { props: [], active: {} }; S.event = null; S.blocs = Object.create(null); S.crisis = null; S.games = null; S.dis = []; S.camps = []; S.wild = {}; S.mapVersion = MAP_VERSION;
 }
 // every id-keyed map gets no prototype, so ids like "__proto__" or "constructor" can never match anything
 for (const k of ['users', 'sessions', 'docs', 'meta', 'mail', 'notes', 'push', 'stats', 'actlog', 'botsig']) S[k] = Object.assign(Object.create(null), S[k]);
@@ -185,7 +185,7 @@ function map3Move(docs) { const M = map3M(), O2N = M.old2new, N2O = M.new2old, m
 function map3World() { const M = map3M(), main = h => { const L = M.old2new[h]; return L && L.length ? L[0][0] : h; };
   for (const d of S.dis || []) { if (d.h != null) d.h = main(d.h); if (Array.isArray(d.spill)) d.spill = d.spill.map(main); }
   const nb = {}; for (const [h, v] of Object.entries(S.burn || {})) nb[main(+h)] = v; S.burn = nb;
-  for (const c of S.camps || []) if (c && c.h != null) c.h = main(c.h);
+  for (const c of S.camps || []) if (c && c.h != null) c.h = main(c.h); S.wild = {};
   for (const L of [S.nukes, S.strikes, S.ntests]) for (const x of L || []) { if (x && x.h != null) x.h = main(x.h); if (x && typeof x.from === 'number') x.from = main(x.from); }
   try { TL = { v: 1, id: null, start: 0, names: {}, frames: [] }; TL_CUR = {}; fs.writeFileSync(TL_FILE, JSON.stringify(TL)); } catch (e) {} }
 // REPAIR (Dec 5): the first real-border build moved land without legacy pieces and without conserving development, so some nations were suddenly far over their
@@ -774,7 +774,7 @@ function snapshot(uid) {
   const wg_ = wgOf(uid); if (wg_) { cols.nations = {}; for (const u of [wg_.a, wg_.b]) if (wg_.A[u]) cols.nations[u] = u === uid ? wg_.A[u] : publicView(wg_.A[u]); } // in war games you see only the two of you
   const users = {}; for (const [id, u] of Object.entries(S.users)) if (!u.banned) users[id] = id === uid ? u.name : pubName(id); // others: nation name only
   const chaosRecapV = (() => { const l = S.chaosLast; if (!l || !l.recap || l.hide || Date.now() - l.end > 24 * 36e5 || meta(uid).czSeen === l.end) return null; /* each player sees the results once */ const i = (l.rank || []).findIndex(r => r.u === uid); return { end: l.end, mins: l.mins, ...l.recap, rows: (l.recap.rows || []).map(({ u, ...r }) => ({ ...r, me: u === uid })), me: i >= 0 ? { place: i + 1, gain: l.rank[i].gain } : null }; })();
-  return { chaosRecap: chaosRecapV, seasonPend: (meta(uid).seasonPending || []).map(g => ({ lines: (g.lines || []).slice(0, 6), cash: g.cash || 0, xp: g.xp || 0 })).slice(-5), lastSeason: (HOF[HOF.length - 1] || {}).name || '', voteAt: meta(uid).voteT || 0, voteS: meta(uid).voteS || {}, cols, users, config: (({ boss, ...c }) => c)(effCfg()), awaySince: meta(uid).prevSeen || 0, council: councilViewFor(uid), polls: pollFor(uid), nukes: S.nukes.filter(x => Date.now() - x.t < 12 * HOUR), blocs: blocsView(uid), crisis: crisisView(), games: S.games, dis: disView(), real: realView(), camps: wg_ ? [] : S.camps, pirates: wg_ || S.config.pirates === false ? [] : S.pirates, pirNext: S.config.pirates === false ? 0 : S.nextPir || 0, wex: S.wex || null, merch: merchView(uid), ghost: gHostView(uid), ww: S.ww, wg: wg_ ? { id: wg_.id, v: wg_.a === uid ? wg_.b : wg_.a, start: wg_.start, end: wg_.end } : null, wgSum: S.wgSum[uid] && Date.now() - (S.wgSum[uid].t || 0) < 12 * HOUR ? S.wgSum[uid] : null, mkt: mktView(true), duels: duelsView(), event: S.event, notes: (S.notes[uid] || []).slice(0, 60), mailUnread: (S.mail[uid] || []).filter(m => m.box === 'in' && !m.read).length, prefs: prefsOf(uid), muted: meta(uid).muted || [], vapid: PUSH.vapidPublic(S.vapid), pushOn: (S.push[uid] || []).length > 0, fallen: S.docs['nations/' + uid] ? null : (meta(uid).fallen || null), fallenList: fallenPub(), sup: SUPP ? SUPP.badges() : {}, tbCerts: ((S.tb && S.tb.certs && S.tb.certs[uid]) || []).filter(x => !x.seen).slice(0, 3), strikes: S.strikes.filter(x => Date.now() - x.t < 20 * 60e3), ver: gameFile().etag, burn: burnList(), ntests: S.ntests.filter(x => Date.now() - (x.fired || x.t) < 3 * 60e3 && !x.missed), ntestPending: S.ntestPending, finale: FIN && !FIN.preview && Date.now() < FIN.end + 20000 ? { ...FIN, now: Date.now() } : null, finaleReplay: finaleReplayFor(uid), spyOpt: spyOptList(), opVotes: opVotesFor(uid) };
+  return { chaosRecap: chaosRecapV, seasonPend: (meta(uid).seasonPending || []).map(g => ({ lines: (g.lines || []).slice(0, 6), cash: g.cash || 0, xp: g.xp || 0 })).slice(-5), lastSeason: (HOF[HOF.length - 1] || {}).name || '', voteAt: meta(uid).voteT || 0, voteS: meta(uid).voteS || {}, cols, users, config: (({ boss, ...c }) => c)(effCfg()), awaySince: meta(uid).prevSeen || 0, council: councilViewFor(uid), polls: pollFor(uid), nukes: S.nukes.filter(x => Date.now() - x.t < 12 * HOUR), blocs: blocsView(uid), crisis: crisisView(), games: S.games, dis: disView(), real: realView(), camps: wg_ ? [] : S.camps, pirates: wg_ || S.config.pirates === false ? [] : S.pirates, pirNext: S.config.pirates === false ? 0 : S.nextPir || 0, wex: S.wex || null, merch: merchView(uid), ghost: gHostView(uid), cn: (() => { try { return cnLite(); } catch (e) { return null; } })(), gnext: (() => { try { const G = S.games, c = gamesCfg(); if ((G && !G.over) || !c.auto || S.fresh || S.config.chaos) return 0; return S.nextGames || 0; } catch (e) { return 0; } })(), ww: S.ww, wg: wg_ ? { id: wg_.id, v: wg_.a === uid ? wg_.b : wg_.a, start: wg_.start, end: wg_.end } : null, wgSum: S.wgSum[uid] && Date.now() - (S.wgSum[uid].t || 0) < 12 * HOUR ? S.wgSum[uid] : null, mkt: mktView(true), duels: duelsView(), event: S.event, notes: (S.notes[uid] || []).slice(0, 60), mailUnread: (S.mail[uid] || []).filter(m => m.box === 'in' && !m.read).length, prefs: prefsOf(uid), muted: meta(uid).muted || [], vapid: PUSH.vapidPublic(S.vapid), pushOn: (S.push[uid] || []).length > 0, fallen: S.docs['nations/' + uid] ? null : (meta(uid).fallen || null), fallenList: fallenPub(), sup: SUPP ? SUPP.badges() : {}, tbCerts: ((S.tb && S.tb.certs && S.tb.certs[uid]) || []).filter(x => !x.seen).slice(0, 3), strikes: S.strikes.filter(x => Date.now() - x.t < 20 * 60e3), ver: gameFile().etag, burn: burnList(), ntests: S.ntests.filter(x => Date.now() - (x.fired || x.t) < 3 * 60e3 && !x.missed), ntestPending: S.ntestPending, finale: FIN && !FIN.preview && Date.now() < FIN.end + 20000 ? { ...FIN, now: Date.now() } : null, finaleReplay: finaleReplayFor(uid), spyOpt: spyOptList(), opVotes: opVotesFor(uid) };
 }
 // a visible heartbeat every 20 seconds: browsers that hear nothing for a while know their stream has stalled and reconnect
 setInterval(() => { const hb = `event: hb\ndata: ${Date.now()}\n\n`; for (const c of clients) writeRaw(c, hb); }, 20000).unref();
@@ -824,7 +824,7 @@ function effCfg() {
   return c;
 }
 const bossBreatherH = () => { const h = +((S.config.boss || {}).breatherH); return isFinite(h) && h >= 0 ? h : 48; };
-const extW = () => ({ games: S.games, dis: S.dis, mkt: S.mkt, camps: S.camps, real: S.real, pir: S.config.pirates === false ? [] : S.pirates, ww: S.ww, wex: S.wex || null });
+const extW = () => ({ games: S.games, dis: S.dis, mkt: S.mkt, camps: S.camps, wild: S.wild, real: S.real, pir: S.config.pirates === false ? [] : S.pirates, ww: S.ww, wex: S.wex || null });
 // ---------- THE REAL WORLD (Dec 5): refugees, pandemics, climate, currencies (each behind its own admin switch; core.js holds the rules) ----------
 S.real = S.real && typeof S.real === 'object' ? S.real : {}; S.real.ref = Array.isArray(S.real.ref) ? S.real.ref : []; S.real.panHist = Array.isArray(S.real.panHist) ? S.real.panHist : []; if (S.real.pan === undefined) S.real.pan = null; if (S.real.clim === undefined) S.real.clim = null;
 const REAL_FLAGS = ['realRes', 'fxOn', 'seasons', 'refugees', 'pandemic', 'climate'];
@@ -935,6 +935,7 @@ function commit(W) {
   if (W.disch) { W.disch = false; persist(); broadcast('dis', disView()); }
   if (W.realch) { W.realch = false; persist(); try { broadcast('real', realView()); } catch (e) {} }
   if (W.campch) { W.campch = false; persist(); broadcast('camps', S.camps); }
+  if (W.wildch) { W.wildch = false; persist(); }
   if (W.pirch) { W.pirch = false; persist(); broadcast('pirates', S.config.pirates === false ? [] : S.pirates); }
   if (W.wexch) { W.wexch = false; persist(); broadcast('wex', S.wex || null); }
   if (W.mkch) { const full_ = W.mkch === 2; W.mkch = 0; persist(); broadcast('mkt', mktView(full_)); }
@@ -2086,7 +2087,7 @@ setInterval(() => { const now = Date.now();
   for (const t of Object.values(S.poker.tables)) { let ch = false;
     try { if (pkHouse(t, now)) ch = true; } catch (e) { logErr('poker house: ' + e.message); }
     try { if (PK.tick(t, now)) ch = true; } catch (e) { logErr('poker tick: ' + e.message); }
-    if (t.hand && t.hand.done && !t.hand.counted) { pkStats(t.hand); ch = true; }
+    if (t.hand && t.hand.done && !t.hand.counted) { cnPokerHand(t.hand, t); pkStats(t.hand); ch = true; }
     if (!t.hand || t.hand.done) for (let i = 0; i < t.seats.length; i++) { const s = t.seats[i]; if (!s) continue;
       if (s.leaving) { pkCashOut(t, i, null); t.seats[i] = null; ch = true; continue; }
       if (s.bot) continue;
@@ -2096,6 +2097,71 @@ setInterval(() => { const now = Date.now();
     if (ch) { pkPush(t); persist(); } }
   for (const [u, w] of PK_WATCH) if (now - w.at > 120e3) PK_WATCH.delete(u);
 }, 500).unref();
+// ---------- Dec 10: CASINO NIGHTS. A scheduled casino event with one global start time, so everyone sits down together. Blackjack Night and Poker Night alternate, one a day.
+// Everyone pays the same entry fee and the whole pot goes to the top three (60/30/10). Money cannot buy a better result:
+//   Blackjack Night: every entrant gets the same tournament chips and the same number of hands; the biggest stack after CN_.kinds.bj.min minutes wins.
+//   Poker Night: play at any poker table during the event; the score is what you win measured in big blinds, so the stakes you can afford make no difference.
+// Fewer than two entrants: everyone is refunded. Admin switch: config.casinoNights (false = off). State: S.cnight = { n, next, cur, hist }.
+const CN_ = { fee: 25e6, hourUTC: 2 /* 7 pm Denver */, leadH: 6, split: [.6, .3, .1], warnMin: [60, 15], kinds: { bj: { n: 'Blackjack Night', ic: '🃏', min: 20, chips: 10000, hands: 30, minBet: 100 }, poker: { n: 'Poker Night', ic: '♠️', min: 30, minHands: 5 } }, order: ['bj', 'poker'] };
+S.cnight = S.cnight && typeof S.cnight === 'object' && !Array.isArray(S.cnight) ? S.cnight : { n: 0, next: null, cur: null, hist: [] }; S.cnight.hist = Array.isArray(S.cnight.hist) ? S.cnight.hist : [];
+const cnOn = () => !S.fresh && S.config.casinoNights !== false && S.config.casino !== false && !S.config.chaos;
+const cnName = u => (S.docs['nations/' + u] || {}).name || 'A nation';
+function cnMoney(u, d, why) { const n = S.docs['nations/' + u]; if (!n || !d) return false; core.finSync(null, n); n.cash = (n.cash || 0) + d; core.finSync(null, n, 'casino'); n.casino = n.casino || { played: 0, net: 0, best: 0, hist: [], wagered: 0 }; n.casino.net = (n.casino.net || 0) + d; setDoc('nations', u, n); try { sendNation(u); } catch (e) {} return true; }
+function cnSchedule(now) { const C = S.cnight, hr = S.config.cnHourUTC != null ? Math.max(0, Math.min(23, +S.config.cnHourUTC || 0)) : CN_.hourUTC; const d = new Date(now); let t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), hr, 0, 0); while (t < now + CN_.leadH * HOUR) t += 864e5;
+  const kind = CN_.order[(C.n || 0) % CN_.order.length]; C.next = { id: 'cn' + t.toString(36), kind, start: t, fee: CN_.fee, ent: {}, warned: [] }; persist(); cnPush(); }
+const cnScore = (K, e) => K === 'bj' ? Math.round(e.chips + (e.h && !e.h.done ? e.h.bet : 0)) : Math.round((e.bb || 0) * 10) / 10;
+function cnBoard(c) { const K = c.kind, min = K === 'poker' ? CN_.kinds.poker.minHands : 1; return Object.entries(c.ent).map(([u, e]) => ({ u, name: cnName(u), score: cnScore(K, e), hands: e.hands || 0, ok: (e.hands || 0) >= min, at: e.at || 0 })).sort((a, b) => (b.ok - a.ok) || (b.score - a.score) || (a.hands - b.hands) || (a.at - b.at)); }
+const cnLite = () => { const C = S.cnight; if (!cnOn()) return null; const c = C.cur, x = C.next; return { cur: c ? { kind: c.kind, start: c.start, end: c.end, count: Object.keys(c.ent).length } : null, next: x ? { kind: x.kind, start: x.start, count: Object.keys(x.ent).length } : null }; };
+function cnPush() { try { broadcast('cnight', cnLite()); } catch (e) {} }
+function cnView(uid) { const C = S.cnight, c = C.cur, x = C.next, on = cnOn(), K = CN_.kinds; const out = { on, fee: CN_.fee, split: CN_.split, kinds: K, now: Date.now(), hist: C.hist.slice(0, 6) };
+  if (x) out.next = { id: x.id, kind: x.kind, start: x.start, fee: x.fee, count: Object.keys(x.ent).length, pot: Object.keys(x.ent).length * x.fee, in: !!x.ent[uid], names: Object.keys(x.ent).slice(0, 30).map(cnName) };
+  if (c) { const b = cnBoard(c), e = c.ent[uid]; out.cur = { id: c.id, kind: c.kind, start: c.start, end: c.end, fee: c.fee, pot: c.pot, count: b.length, in: !!e, board: b.slice(0, 20).map(r => ({ name: r.name, score: r.score, hands: r.hands, ok: r.ok, me: r.u === uid })) };
+    if (e && c.kind === 'bj') { const h = e.h; out.cur.me = { chips: e.chips, hands: e.hands || 0, max: K.bj.hands, minBet: K.bj.minBet, hand: h ? { p: h.p, d: h.done ? h.d : [h.d[0]], bet: h.bet, pv: cnVal(h.p), dv: h.done ? cnVal(h.d) : null, done: !!h.done, res: h.res || null, win: h.win || 0, canDbl: !h.done && h.p.length === 2 && e.chips >= h.bet } : null };
+    } else if (e) out.cur.me = { bb: Math.round((e.bb || 0) * 10) / 10, hands: e.hands || 0, need: K.poker.minHands }; }
+  return out; }
+// tournament blackjack (tournament chips only: nothing here touches a treasury)
+const cnCard = () => ({ v: 1 + crypto.randomInt(13), s: ['♠', '♥', '♦', '♣'][crypto.randomInt(4)] });
+const cnVal = cs => { let t = 0, a = 0; for (const c of cs) { if (c.v === 1) { t += 11; a++; } else t += Math.min(10, c.v); } while (t > 21 && a > 0) { t -= 10; a--; } return t; };
+function cnBjEnd(e) { const h = e.h, pv = cnVal(h.p), nat = h.p.length === 2 && pv === 21 && !h.dbl; let res, pay = 0; const dNat = cnVal(h.d) === 21;
+  if (pv > 21) res = 'bust'; else if (nat) { if (dNat) { res = 'push'; pay = h.bet; } else { res = 'blackjack'; pay = Math.floor(h.bet * 2.5); } }
+  else { while (cnVal(h.d) < 17) h.d.push(cnCard()); const dv = cnVal(h.d); if (dNat && h.d.length === 2) res = 'lose'; else if (dv > 21 || pv > dv) { res = 'win'; pay = h.bet * 2; } else if (pv === dv) { res = 'push'; pay = h.bet; } else res = 'lose'; }
+  e.chips += pay; h.done = 1; h.res = res; h.win = pay - h.bet; e.hands = (e.hands || 0) + 1; e.at = Date.now(); }
+function cnBj(uid, op, bet) { const c = S.cnight.cur, K = CN_.kinds.bj, now = Date.now(); if (!c || c.kind !== 'bj' || now >= c.end) return 'Blackjack Night is not running.'; const e = c.ent[uid]; if (!e) return 'You are not entered in this event.';
+  if (op === 'deal') { if (e.h && !e.h.done) return 'Finish your hand first.'; if ((e.hands || 0) >= K.hands) return `You have played all ${K.hands} hands. Your stack is locked in.`; bet = Math.floor(+bet); if (!(bet >= K.minBet) || bet > e.chips) return e.chips < K.minBet ? 'You are out of chips.' : `Bet between ${K.minBet} and ${e.chips} chips.`;
+    e.chips -= bet; e.h = { p: [cnCard(), cnCard()], d: [cnCard(), cnCard()], bet }; if (cnVal(e.h.p) === 21) cnBjEnd(e); return null; }
+  const h = e.h; if (!h || h.done) return 'Deal a hand first.';
+  if (op === 'hit') { h.p.push(cnCard()); if (cnVal(h.p) >= 21) cnBjEnd(e); return null; }
+  if (op === 'stand') { cnBjEnd(e); return null; }
+  if (op === 'dbl') { if (h.p.length !== 2) return 'You can only double on your first two cards.'; if (e.chips < h.bet) return 'Not enough chips to double.'; e.chips -= h.bet; h.bet *= 2; h.dbl = 1; h.p.push(cnCard()); cnBjEnd(e); return null; }
+  return 'Unknown move.'; }
+// Poker Night: every finished hand at any table counts, in big blinds
+function cnPokerHand(H, t) { try { const c = S.cnight.cur; if (!c || c.kind !== 'poker' || !H || !H.done || !t || !(t.bb > 0)) return; const now = Date.now(); if (now < c.start || now >= c.end) return; for (const [u, net] of Object.entries(H.done.net || {})) { const e = c.ent[u]; if (!e) continue; e.bb = (e.bb || 0) + net / t.bb; e.hands = (e.hands || 0) + 1; e.at = now; } } catch (e) { logErr('cnPokerHand: ' + (e.stack || e)); } }
+function cnFinish(now) { const C = S.cnight, c = C.cur; if (!c) return; const K = CN_.kinds[c.kind]; for (const e of Object.values(c.ent)) if (e.h && !e.h.done) { e.chips += e.h.bet; e.h = null; } /* an unfinished hand is returned */
+  const b = cnBoard(c), ranked = b.filter(r => r.ok), n = ranked.length, sp = n >= 3 ? CN_.split : n === 2 ? [.7, .3] : [1], top = [];
+  if (!n) { for (const u of Object.keys(c.ent)) cnMoney(u, c.fee); systemMessage(`${K.ic} ${K.n} ended with no qualifying players. Entry fees were refunded.`); }
+  else { let paid = 0; ranked.slice(0, sp.length).forEach((r, i) => { const prize = i === sp.length - 1 ? c.pot - paid : Math.floor(c.pot * sp[i]); paid += prize; cnMoney(r.u, prize); top.push({ name: r.name, score: r.score, prize }); addNote(r.u, 'event', `${K.ic} ${K.n}: you finished ${['1st', '2nd', '3rd'][i]} and won ${WP.moneyS(prize)}!`);
+      if (i === 0) { const nn = S.docs['nations/' + r.u]; if (nn) { nn.badges = [...(nn.badges || []).filter(x => !(x.k === 'cnight' && x.t === `${K.n} champion`)), { k: 'cnight', ic: K.ic, t: `${K.n} champion` }].slice(-60); setDoc('nations', r.u, nn); } } });
+    const unit = c.kind === 'bj' ? ' chips' : ' big blinds'; systemMessage(`${K.ic} ${K.n.toUpperCase()} RESULTS: ${top.map((x, i) => `${['🥇', '🥈', '🥉'][i]} ${x.name} (${WP.num ? WP.num(x.score) : x.score}${unit}, ${WP.moneyS(x.prize)})`).join(' · ')}. ${b.length} played for a pot of ${WP.moneyS(c.pot)}.`); }
+  C.hist.unshift({ id: c.id, kind: c.kind, t: c.start, count: b.length, pot: c.pot, top }); C.hist = C.hist.slice(0, 20); C.cur = null; C.n = (C.n || 0) + 1; try { audit('System', 'Casino Night finished', `${K.n}: ${top.map(x => x.name).join(', ') || 'no result'}`); } catch (e) {} cnSchedule(now); }
+function cnLoop() { try { const C = S.cnight, now = Date.now(); if (!cnOn()) { if (C.next && Object.keys(C.next.ent).length) { for (const u of Object.keys(C.next.ent)) cnMoney(u, C.next.fee); C.next.ent = {}; persist(); } return; }
+  if (C.cur) { if (now >= C.cur.end) { cnFinish(now); persist(); cnPush(); } return; } if (!C.next) return cnSchedule(now);
+  const x = C.next, K = CN_.kinds[x.kind], left = x.start - now; if (left < -6 * HOUR) { for (const u of Object.keys(x.ent)) cnMoney(u, x.fee); return cnSchedule(now); } /* the server was down across the start: refund and move on */
+  for (const m of CN_.warnMin) if (left <= m * 60e3 && left > 0 && !x.warned.includes(m)) { x.warned.push(m); const tx = `${K.ic} ${K.n} starts in ${m} minutes at the World Casino. Entry ${WP.moneyS(x.fee)}, same for everyone; the pot goes to the top three.`; if (m === CN_.warnMin[0]) systemMessage(tx + ' Sign up on the casino page.'); for (const u of Object.keys(x.ent)) addNote(u, 'event', `${K.ic} ${K.n} starts in ${m} minutes. Be at the casino!`); persist(); }
+  if (left > 0) return; const us = Object.keys(x.ent).filter(u => S.docs['nations/' + u]);
+  if (us.length < 2) { for (const u of Object.keys(x.ent)) { cnMoney(u, x.fee); addNote(u, 'event', `${K.ic} ${K.n} was called off: it needs at least two players. Your entry fee was refunded.`); } C.n = (C.n || 0) + 1; cnSchedule(now); return; }
+  const ent = {}; for (const u of us) ent[u] = x.kind === 'bj' ? { chips: K.chips, hands: 0, h: null, at: now } : { bb: 0, hands: 0, at: now };
+  C.cur = { id: x.id, kind: x.kind, start: now, end: now + K.min * 60e3, fee: x.fee, pot: us.length * x.fee, ent }; C.next = null; persist(); cnPush();
+  const t = `${K.ic} ${K.n.toUpperCase()} HAS BEGUN! ${us.length} players, ${K.min} minutes, a pot of ${WP.moneyS(C.cur.pot)}.`; systemMessage(t); broadcast('announce', { text: `${K.n} has begun!` }); for (const u of us) addNote(u, 'event', `${K.ic} ${K.n} has begun! Head to the casino now: you have ${K.min} minutes.`);
+  } catch (e) { logErr('cnLoop: ' + (e.stack || e)); } }
+setInterval(cnLoop, 5e3).unref(); setTimeout(cnLoop, 20e3).unref();
+async function cnRoute(req, res, me) { if (req.method === 'GET') return send(res, 200, cnView(me.id)); if (limited('cn:' + me.id, 60, 10e3)) return send(res, 429, { error: 'Slow down a little.' });
+  const b = await readBody(req, 512), op = String(b.op || ''), C = S.cnight, n = S.docs['nations/' + me.id], fail_ = m => send(res, 400, { error: m }), now = Date.now();
+  if (!cnOn()) return fail_('Casino Nights are switched off.'); if (!n) return fail_('Found a nation first.'); if (S.users[me.id] && S.users[me.id].banned) return fail_('Your account is suspended.');
+  if (op === 'join') { const x = C.next; if (!x) return fail_(C.cur ? 'This event has already started. Sign up for the next one when it is announced.' : 'No event is scheduled yet.'); if (x.ent[me.id]) return fail_('You are already signed up.'); if (now >= x.start) return fail_('Sign-up has closed.');
+    if ((n.cash || 0) < x.fee) return fail_(`The entry fee is ${WP.moneyS(x.fee)}.`); x.ent[me.id] = { t: now }; cnMoney(me.id, -x.fee); persist(); cnPush(); return send(res, 200, { ...cnView(me.id), msg: `You are in! Be at the casino when ${CN_.kinds[x.kind].n} starts.` }); }
+  if (op === 'leave') { const x = C.next; if (!x || !x.ent[me.id]) return fail_('You are not signed up.'); if (now >= x.start - 60e3) return fail_('It is too late to withdraw.'); delete x.ent[me.id]; cnMoney(me.id, x.fee); persist(); cnPush(); return send(res, 200, { ...cnView(me.id), msg: 'You withdrew. Your entry fee was refunded.' }); }
+  if (['deal', 'hit', 'stand', 'dbl'].includes(op)) { const err = cnBj(me.id, op, b.bet); if (err) return fail_(err); persist(); return send(res, 200, cnView(me.id)); }
+  return fail_('Unknown request.'); }
 async function pokerRoute(p, req, res, me) {
   const url = new URL(req.url, 'http://x'), now = Date.now();
   if (req.method === 'GET') { const tid = url.searchParams.get('t'), t = tid && Object.prototype.hasOwnProperty.call(S.poker.tables, tid) ? S.poker.tables[tid] : null; if (t) PK_WATCH.set(me.id, { t: t.id, at: now }); else PK_WATCH.delete(me.id); return send(res, 200, { lobby: pkLobby(me.id), table: t ? pkView(t, me.id) : null }); }
@@ -2437,7 +2503,7 @@ function freshSave(se) { wgFinishAll('The world changed.');
 function freshClear() {
   const now = Date.now();
   for (const k of Object.keys(S.docs)) if (k.startsWith('nations/')) delete S.docs[k];
-  S.council = { props: [], active: {} }; S.blocs = Object.create(null); S.crisis = null; S.crisisHist = []; S.games = null; S.gamesHist = []; S.dis = []; S.camps = []; S.nextCamp = 0; S.pirates = []; S.nextPir = 0; S.ww = null;
+  S.council = { props: [], active: {} }; S.blocs = Object.create(null); S.crisis = null; S.crisisHist = []; S.games = null; S.gamesHist = []; S.wild = {}; S.dis = []; S.camps = []; S.nextCamp = 0; S.pirates = []; S.nextPir = 0; S.ww = null;
   S.nextGames = now + 12 * HOUR; S.nextDis = now + 3 * HOUR; S.nextCrisis = now + 36 * HOUR; S.event = null; S.nextEvent = now + 6 * HOUR; S.lastEventKey = null;
   S.scoreHist = {}; /* a season ranks only what is done in the season: the real world's score history is saved with it and comes back at the end */ S.fallen = []; S.nukes = []; S.strikes = []; S.strikeLog = []; S.ntests = []; S.ntestPending = []; S.burn = {}; S.bm = { list: [] }; S.freedQ = 0; S.freedLast = []; S.freedAt = 0; S.bossFell = 0; S.overPause = 0; S.overPauseSet = 1;
   for (const m of Object.values(S.meta)) if (m) { m.fallen = null; m.rem = {}; }
@@ -2810,7 +2876,7 @@ function worldLoop() {
     for (const u of Object.keys(W.A)) if (BOTS.isBot(u)) { try { BOTS.turn(W, u, W.cfg); } catch (e) { logErr('AI nation error: ' + (e.stack || e)); } }
     try { bossWatch(W); } catch (e) { logErr('bossWatch: ' + e.message); }
     try { const mk_ = core.mktTick(W); if (mk_) W.mkch = Math.max(W.mkch || 0, mk_); } catch (e) { logErr('World market update failed: ' + (e.stack || e)); }
-    pactCheck(W); councilWatch(W); botVotes(W); councilResolve(W); core.blocTick(W); crisisLoop(W); gamesLoop(W); disLoop(W); try { wexLoop(W); } catch (e) { logErr('wex: ' + (e.stack || e)); } try { realLoop(W); } catch (e) { logErr('real world: ' + (e.stack || e)); } campLoop(W); try { pirLoop(W); wwLoop(W); } catch (e) { logErr('pirates/world war: ' + (e.stack || e)); } wgLoop(); try { core.whRestock(W); } catch (e) { logErr("Warhead restock: " + (e.stack || e)); } try { sxGather(W); } catch (e) { logErr('Exchange: ' + (e.stack || e)); } try { sxDiv(W); } catch (e) { logErr('Dividends: ' + (e.stack || e)); } try { tbRun(W); } catch (e) { logErr('Bonds: ' + (e.stack || e)); } councilDaily(W); nukeAccLoop(W);
+    pactCheck(W); councilWatch(W); botVotes(W); councilResolve(W); core.blocTick(W); crisisLoop(W); gamesLoop(W); disLoop(W); try { wexLoop(W); } catch (e) { logErr('wex: ' + (e.stack || e)); } try { realLoop(W); } catch (e) { logErr('real world: ' + (e.stack || e)); } campLoop(W); try { if (!S.fresh && !S.config.chaos) core.wildStep(W, rng); } catch (e) { logErr('wild land: ' + (e.stack || e)); } try { pirLoop(W); wwLoop(W); } catch (e) { logErr('pirates/world war: ' + (e.stack || e)); } wgLoop(); try { core.whRestock(W); } catch (e) { logErr("Warhead restock: " + (e.stack || e)); } try { sxGather(W); } catch (e) { logErr('Exchange: ' + (e.stack || e)); } try { sxDiv(W); } catch (e) { logErr('Dividends: ' + (e.stack || e)); } try { tbRun(W); } catch (e) { logErr('Bonds: ' + (e.stack || e)); } councilDaily(W); nukeAccLoop(W);
     if (!RH.length || now - RH[RH.length - 1].t >= HOUR) rankPoint(W);
     if (!chaosOn()) try { seasonTick(W); } catch (e) { logErr('Season update failed: ' + (e.stack || e)); }
     W.welcome = null; commit(W);
@@ -4941,6 +5007,8 @@ async function handle(req, res) {
     if (p === '/api/finale/seen' && req.method === 'POST') { const b = await readBody(req, 512); if (S.finaleLast && 'replay-' + S.finaleLast.id === String(b.id || '')) { S.finaleLast.seen[me.id] = 1; persist(); } return send(res, 200, { ok: true }); }
     if (p === '/api/poker' && req.method === 'POST' && finaleLock()) return send(res, 423, FINALE_LOCK_MSG);
     if (p === '/api/poker') return pokerRoute(p, req, res, me);
+    if (p === '/api/cnight' && req.method === 'POST' && finaleLock()) return send(res, 423, FINALE_LOCK_MSG);
+    if (p === '/api/cnight') return cnRoute(req, res, me);
     if (p === '/api/casino/totals' && req.method === 'GET') return send(res, 200, { tot: casinoTotals() });
     if (p === '/api/casino/live' && req.method === 'GET') return send(res, 200, czLive(me.id));
     if (p === '/api/tb' && req.method === 'GET') return send(res, 200, tbView(me.id));
