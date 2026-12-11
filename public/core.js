@@ -1603,12 +1603,13 @@ function Core(PD, CARDS) {
   const landPts = (W, u) => { const c = landCount(W, u); return NOADM && c > FAIR.seasLand ? FAIR.seasLand + soft(c - FAIR.seasLand, FAIR.seasLand) : c; };
   // how much the season rule (Nov 29) changes a nation's land + development points, compared with the rule before it (used once to update the 12-hour history)
   const seasRuleDelta = (W, u) => { const c = landCount(W, u), d = devTotal(W, u); return Math.round(landPts(W, u) * FAIR.prov + d * FAIR.dev * (1 + TALL.score * tallLvl(W, u)) - c * FAIR.prov - d * FAIR.dev * (1 + TALL.score * (W.cfg && W.cfg.tall ? tallLvl(W, u) : 0))); };
-  const fairScore = (W, u) => { const n = W.A[u], t = n.tally || {}; return Math.round(landPts(W, u) * FAIR.prov + devTotal(W, u) * FAIR.dev * (1 + TALL.score * tallLvl(W, u)) + soft((n.gdp || 0) / 5e5, FAIR.gdpS) + soft((n.troops || 0) * .4, FAIR.armyS)
-    + soft((n.ships || 0) * 8 + (n.air || 0) * 6, FAIR.fleetS) + soft(n.tech, 10) * 60 + (n.xp || 0) * .1 + soft((n.pop || 0) / 2000, FAIR.popS) + (n.prestige || 0) * 50 + Object.keys(n.uwon || {}).length * UW.score
+  const sdH = (n, k) => (n[k] || 0) + ((n.sd && n.sd[k]) || 0) * .5; // stood-down units count half toward the score
+  const fairScore = (W, u) => { const n = W.A[u], t = n.tally || {}; return Math.round(landPts(W, u) * FAIR.prov + devTotal(W, u) * FAIR.dev * (1 + TALL.score * tallLvl(W, u)) + soft((n.gdp || 0) / 5e5, FAIR.gdpS) + soft(sdH(n, 'troops') * .4, FAIR.armyS)
+    + soft(sdH(n, 'ships') * 8 + sdH(n, 'air') * 6, FAIR.fleetS) + soft(n.tech, 10) * 60 + (n.xp || 0) * .1 + soft((n.pop || 0) / 2000, FAIR.popS) + (n.prestige || 0) * 50 + Object.keys(n.uwon || {}).length * UW.score
     + soft((t.pwins || 0) * FAIR.win, FAIR.winS) + soft((t.aidV || 0) / 1e5, FAIR.aidS) + Math.min(FAIR.allyMax, keptAllies(W, u)) * FAIR.ally); };
   const liveScore = (W, u) => fairOn(W) ? fairScore(W, u) : oldScore(W, u);
   const score = (W, u) => { const n = W.A[u]; if (!n) return 0; return fairOn(W) && n.rs != null ? n.rs : liveScore(W, u); };
-  const oldScore = (W, u) => { const n = W.A[u]; return Math.round(hexesOf(W, u).length * 100 + (n.troops || 0) * .4 + (n.ships || 0) * 8 + (n.air || 0) * 6 + soft(n.tech, 10) * 60 + (n.xp || 0) * .1 + n.pop / 2000 + (n.gdp || 0) / 5e5 + devTotal(W, u) * DEV.score + (n.prestige || 0) * 50 + Object.keys(n.uwon || {}).length * UW.score); };
+  const oldScore = (W, u) => { const n = W.A[u]; return Math.round(hexesOf(W, u).length * 100 + sdH(n, 'troops') * .4 + sdH(n, 'ships') * 8 + sdH(n, 'air') * 6 + soft(n.tech, 10) * 60 + (n.xp || 0) * .1 + n.pop / 2000 + (n.gdp || 0) / 5e5 + devTotal(W, u) * DEV.score + (n.prestige || 0) * 50 + Object.keys(n.uwon || {}).length * UW.score); };
   const isCoastal = h => !!(P[h] && P[h].co);
   const hasCoast = (W, u) => hexesOf(W, u).some(isCoastal);
 
@@ -3693,6 +3694,8 @@ function Core(PD, CARDS) {
   function tickOnce(W, u, rng) { if (tpOn(W)) { try { tpSync(W, u, null, true); } catch (e) {} }
     const n = W.A[u], hs = hexesOf(W, u), p = production(W, u), c = consumption(n), g = GOV[n.gov], w = wars(W, u).filter(v => !(W.A[v] && W.A[v].ai && W.A[v].ai.boss)).length, b = budget(n);
     const pre = { ...n.res }; for (const r in p) n.res[r] += p[r] - c[r]; storeStep(W, u, p, c, pre);
+    { const net = (p.food || 0) - (c.food || 0), hl = net < 0 ? (n.res.food || 0) / -net / 6 : Infinity; // warn before the food runs out (people starve 1.5% every 10 minutes after that)
+      if (!n.ai && hl > 0 && hl <= 2 && !((n.foodW || 0) > W.now - 6 * HOUR)) { n.foodW = W.now; note(W, u, 'economy', `🌾 Food runs out in about ${hl < 1 ? Math.max(10, Math.round(hl * 6) * 10) + ' minutes' : Math.round(hl * 10) / 10 + ' hours'}: your people eat ${num(Math.round(-net))} more food every 10 minutes than you produce. Buy food on the market or build up farmland. With no food, your population falls 1.5% every 10 minutes.`); } }
     n.cash += hs.filter(h => ['P', 'D'].includes(P[h].t) && h != n.cap).length * 2000 * W.cfg.income; finSync(W, n, 'prov');
     // government budget
     const spend = spendPerTick(n), domeK = domeUpkeep(W, n); n.cash -= spend + domeK; { const zk = sizeCostH(W, u) / 6; if (zk > 0) { n.cash -= zk; finAdd(W, n, 'size', -zk); } } { const sk = storeUpkeep(n) / 6; if (sk > 0) { n.cash -= sk; finAdd(W, n, 'develop', -sk); } } { const bs = (b.mil || 0) + (b.health || 0) + (b.edu || 0) + (b.infra || 0) || 1; for (const k of ['mil', 'health', 'edu', 'infra']) finAdd(W, n, 'bud_' + k, -spend * (b[k] || 0) / bs); finAdd(W, n, 'dome', -domeK); finSync(W, n, 'bud_other'); } n.spent = (n.spent || 0) * .993 + spend + domeK; n.rev = (n.rev || 0) * .993;
@@ -3733,6 +3736,7 @@ function Core(PD, CARDS) {
     // WAR DAMAGE LASTS: a sudden loss of 3% or more of the people (a nuke, fallout, a missile or bombing strike, a lost battle, a disaster) halves population regrowth for the next 24 hours
     if (n.popPk && n.pop < n.popPk * (1 - POPSLOW.drop)) { const was = (n.popSlow || 0) > W.now; n.popSlow = W.now + tq(W, POPSLOW.h * HOUR); if (!was && !n.ai) note(W, u, 'war', `🩹 Your population took heavy losses. It will regrow at half speed for the next ${POPSLOW.h} hours.`); }
     const popF = (n.popSlow || 0) > W.now ? POPSLOW.f : 1;
+    if (foodShort && !n.ai && !((n.foodS || 0) > W.now - 2 * HOUR)) { n.foodS = W.now; note(W, u, 'war', `🌾 Your people are starving: your population falls 1.5% every 10 minutes until you have food. Buy food on the market now.`); }
     if (foodShort) n.pop *= .985; else if (n.approval > 35) n.pop = Math.min(Math.max(n.pop, popCap(W, u)), n.pop * (1 + .012 * (.5 + n.health / 100) * popF));
     n.popPk = n.pop;
     if (n.cash < 0) n.morale = clamp(n.morale - 3, 0, 100);
