@@ -3804,7 +3804,7 @@ function nightlyBackup() {
 // ---------- validation ----------
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 const NAME_RE = /^[A-Za-z0-9_ .-]{2,20}$/;
-function cleanChat(d) { const m = Array.isArray(d.m) ? d.m : []; return { m: m.slice(0, 40).filter(x => x && typeof x.x === 'string' && Number.isFinite(x.t)).map(x => ({ t: Math.min(Math.max(0, x.t), Date.now() + 5000), x: MOD.clean(x.x.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').replace(/\n{3,}/g, '\n\n').slice(0, 1000)) })).filter(x => x.x.trim()) }; }
+function cleanChat(d) { const m = Array.isArray(d.m) ? d.m : []; return { m: m.slice(0, 40).filter(x => x && typeof x.x === 'string' && Number.isFinite(x.t)).map(x => ({ t: Math.min(Math.max(0, x.t), Date.now() + 5000), x: MOD.cleanChat(x.x.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').replace(/\n{3,}/g, '\n\n').slice(0, 1000)) })).filter(x => x.x.trim()) }; }
 
 // ---------- mail ----------
 function mailSend(me, b) {
@@ -5161,7 +5161,7 @@ async function handle(req, res) {
       if (limited('cmd:' + me.id, 30, 10e3)) { flag(me.id, 'Sending game actions faster than a person can click (possible bot/script)'); return send(res, 429, { error: 'Slow down.' }); }
       const b = await readBody(req, 8 * 1024);
       touch(me.id, req); health.cmds++; stat('cmds');
-      if (b && b.c === 'exped' && b.op === 'pchat') { if (isMuted(me.id)) return send(res, 403, { error: 'You are muted by the administrators and cannot post right now.' }); b.x = MOD.clean(String(b.x || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 200)); } // Dec 7: party chat on joint expeditions goes through the same filter as world chat
+      if (b && b.c === 'exped' && b.op === 'pchat') { if (isMuted(me.id)) return send(res, 403, { error: 'You are muted by the administrators and cannot post right now.' }); b.x = MOD.cleanChat(String(b.x || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 200)); } // Dec 7: party chat on joint expeditions goes through the same filter as world chat
       { const jl = hcJail(me.id); if (jl) return send(res, 423, jl); }
       if (b && b.c && b.c !== 'oplock') { const g = hcGate(me.id, b.c === 'act'); if (g) return send(res, g.jail ? 423 : 428, g); } // now and then, a quick human check before an operation (any kind)
       { const g = wgOf(me.id); if (g) return wgCmd(g, me, b || {}, res); }
