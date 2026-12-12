@@ -2132,10 +2132,10 @@ setInterval(() => { const now = Date.now();
 }, 500).unref();
 // ---------- Dec 10: CASINO NIGHTS. A scheduled casino event with one global start time, so everyone sits down together. Blackjack Night and Poker Night alternate, one a day.
 // Everyone pays the same entry fee and the whole pot goes to the top three (60/30/10). Money cannot buy a better result:
-//   Blackjack Night: every entrant gets the same tournament chips and the same number of hands; the biggest stack after CN_.kinds.bj.min minutes wins.
+//   Blackjack Night (Dec 11): everyone sits at a shared table with one dealer and one multi-deck shoe, starts with the same tournament chips and bets what they like; the biggest stack after CN_.kinds.bj.min minutes wins.
 //   Poker Night: play at any poker table during the event; the score is what you win measured in big blinds, so the stakes you can afford make no difference.
 // Fewer than two entrants: everyone is refunded. Admin switch: config.casinoNights (false = off). State: S.cnight = { n, next, cur, hist }.
-const CN_ = { fee: 25e6, hourUTC: 2 /* 7 pm Denver */, leadH: 6, split: [.6, .3, .1], warnMin: [60, 15], kinds: { bj: { n: 'Blackjack Night', ic: '🃏', min: 20, chips: 10000, hands: 30, minBet: 100 }, poker: { n: 'Poker Night', ic: '♠️', min: 30, minHands: 5 } }, order: ['bj', 'poker'] };
+const CN_ = { fee: 25e6, hourUTC: 2 /* 7 pm Denver */, leadH: 6, split: [.6, .3, .1], warnMin: [60, 15], kinds: { bj: { n: 'Blackjack Night', ic: '🃏', min: 20, chips: 100000, minBet: 100, minHands: 8, seats: 7, decks: 6, cut: .75, betS: 14, actS: 14, showS: 6 }, poker: { n: 'Poker Night', ic: '♠️', min: 30, minHands: 5 } }, order: ['bj', 'poker'] };
 // Dec 10 (owner): the World Council voted The Republic of Pyrusia the world's peacekeeping nation. One-time grant: the honor, its colour and a note.
 if (!S.migPeace1) { const pid = 'Iaw6kDmp1O4W', pn = S.docs['nations/' + pid]; if (pn) { pn.honor = 'peace'; if (pn.color !== WP.HONORS.peace.color) pn.honorC = pn.color; pn.color = WP.HONORS.peace.color; S.docs['nations/' + pid] = pn; S.migPeace1 = Date.now(); setTimeout(() => { try { addNote(pid, 'event', '🕊 The World Council has named your nation the World Peacekeeper. You now have a peacekeeper frame on your profile, a dove on the map, and Peacekeeper blue, a colour only you can use.'); systemMessage(`🕊 By resolution of the World Council, ${pn.name} is now the World Peacekeeper. Pyrusia will work to mediate disputes and keep the peace.`); } catch (e) {} }, 15e3); } }
 // Dec 10: taking the honor gave Pyrusia the next free colour (purple) instead of its own dark red. One-time repair.
@@ -2146,58 +2146,101 @@ const cnName = u => (S.docs['nations/' + u] || {}).name || 'A nation';
 function cnMoney(u, d, why) { const n = S.docs['nations/' + u]; if (!n || !d) return false; core.finSync(null, n); n.cash = (n.cash || 0) + d; core.finSync(null, n, 'casino'); n.casino = n.casino || { played: 0, net: 0, best: 0, hist: [], wagered: 0 }; n.casino.net = (n.casino.net || 0) + d; setDoc('nations', u, n); try { sendNation(u); } catch (e) {} return true; }
 function cnSchedule(now) { const C = S.cnight, hr = S.config.cnHourUTC != null ? Math.max(0, Math.min(23, +S.config.cnHourUTC || 0)) : CN_.hourUTC; const d = new Date(now); let t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), hr, 0, 0); while (t < now + CN_.leadH * HOUR) t += 864e5;
   const kind = CN_.order[(C.n || 0) % CN_.order.length]; C.next = { id: 'cn' + t.toString(36), kind, start: t, fee: CN_.fee, ent: {}, warned: [] }; persist(); cnPush(); }
-const cnScore = (K, e) => K === 'bj' ? Math.round(e.chips + (e.h && !e.h.done ? e.h.bet : 0)) : Math.round((e.bb || 0) * 10) / 10;
-function cnBoard(c) { const K = c.kind, min = K === 'poker' ? CN_.kinds.poker.minHands : 1; return Object.entries(c.ent).map(([u, e]) => ({ u, name: cnName(u), score: cnScore(K, e), hands: e.hands || 0, ok: (e.hands || 0) >= min, at: e.at || 0 })).sort((a, b) => (b.ok - a.ok) || (b.score - a.score) || (a.hands - b.hands) || (a.at - b.at)); }
+const cnScore = (K, e) => K === 'bj' ? Math.round(e.chips + (e.open || 0)) : Math.round((e.bb || 0) * 10) / 10;
+function cnBoard(c) { const K = c.kind, min = K === 'poker' ? CN_.kinds.poker.minHands : (CN_.kinds.bj.minHands || 1); return Object.entries(c.ent).map(([u, e]) => ({ u, name: cnName(u), score: cnScore(K, e), hands: e.hands || 0, ok: (e.hands || 0) >= min, at: e.at || 0 })).sort((a, b) => (b.ok - a.ok) || (b.score - a.score) || (a.hands - b.hands) || (a.at - b.at)); }
 const cnLite = () => { const C = S.cnight; if (!cnOn()) return null; const c = C.cur, x = C.next; return { cur: c ? { kind: c.kind, start: c.start, end: c.end, count: Object.keys(c.ent).length } : null, next: x ? { kind: x.kind, start: x.start, count: Object.keys(x.ent).length } : null }; };
 function cnPush() { try { broadcast('cnight', cnLite()); } catch (e) {} }
 function cnView(uid) { const C = S.cnight, c = C.cur, x = C.next, on = cnOn(), K = CN_.kinds; const out = { on, fee: CN_.fee, split: CN_.split, kinds: K, now: Date.now(), hist: C.hist.slice(0, 6) };
   if (x) out.next = { id: x.id, kind: x.kind, start: x.start, fee: x.fee, count: Object.keys(x.ent).length, pot: Object.keys(x.ent).length * x.fee, in: !!x.ent[uid], names: Object.keys(x.ent).slice(0, 30).map(cnName) };
   if (c) { const b = cnBoard(c), e = c.ent[uid]; out.cur = { id: c.id, kind: c.kind, start: c.start, end: c.end, fee: c.fee, pot: c.pot, count: b.length, in: !!e, board: b.slice(0, 20).map(r => ({ name: r.name, score: r.score, hands: r.hands, ok: r.ok, me: r.u === uid })) };
-    if (e && c.kind === 'bj') { const h = e.h; out.cur.me = { chips: e.chips, hands: e.hands || 0, max: K.bj.hands, minBet: K.bj.minBet, hand: h ? { p: h.p, d: h.done ? h.d : [h.d[0]], bet: h.bet, pv: cnVal(h.p), dv: h.done ? cnVal(h.d) : null, done: !!h.done, res: h.res || null, win: h.win || 0, canDbl: !h.done && h.p.length === 2 && e.chips >= h.bet } : null };
+    if (c.kind === 'bj') { if (e) out.cur.me = { chips: e.chips, hands: e.hands || 0, minBet: K.bj.minBet, need: K.bj.minHands }; out.cur.table = cnBjView(c, uid);
     } else if (e) out.cur.me = { bb: Math.round((e.bb || 0) * 10) / 10, hands: e.hands || 0, need: K.poker.minHands }; }
   return out; }
-// tournament blackjack (tournament chips only: nothing here touches a treasury)
-const cnCard = () => ({ v: 1 + crypto.randomInt(13), s: ['♠', '♥', '♦', '♣'][crypto.randomInt(4)] });
-const cnVal = cs => { let t = 0, a = 0; for (const c of cs) { if (c.v === 1) { t += 11; a++; } else t += Math.min(10, c.v); } while (t > 21 && a > 0) { t -= 10; a--; } return t; };
-function cnBjEnd(e) { const h = e.h, pv = cnVal(h.p), nat = h.p.length === 2 && pv === 21 && !h.dbl; let res, pay = 0; const dNat = cnVal(h.d) === 21;
-  if (pv > 21) res = 'bust'; else if (nat) { if (dNat) { res = 'push'; pay = h.bet; } else { res = 'blackjack'; pay = Math.floor(h.bet * 2.5); } }
-  else { while (cnVal(h.d) < 17) h.d.push(cnCard()); const dv = cnVal(h.d); if (dNat && h.d.length === 2) res = 'lose'; else if (dv > 21 || pv > dv) { res = 'win'; pay = h.bet * 2; } else if (pv === dv) { res = 'push'; pay = h.bet; } else res = 'lose'; }
-  e.chips += pay; h.done = 1; h.res = res; h.win = pay - h.bet; e.hands = (e.hands || 0) + 1; e.at = Date.now(); }
-function cnBj(uid, op, bet) { const c = S.cnight.cur, K = CN_.kinds.bj, now = Date.now(); if (!c || c.kind !== 'bj' || now >= c.end) return 'Blackjack Night is not running.'; const e = c.ent[uid]; if (!e) return 'You are not entered in this event.';
-  if (op === 'deal') { if (e.h && !e.h.done) return 'Finish your hand first.'; if ((e.hands || 0) >= K.hands) return `You have played all ${K.hands} hands. Your stack is locked in.`; bet = Math.floor(+bet); if (!(bet >= K.minBet) || bet > e.chips) return e.chips < K.minBet ? 'You are out of chips.' : `Bet between ${K.minBet} and ${e.chips} chips.`;
-    e.chips -= bet; e.h = { p: [cnCard(), cnCard()], d: [cnCard(), cnCard()], bet }; if (cnVal(e.h.p) === 21) cnBjEnd(e); return null; }
-  const h = e.h; if (!h || h.done) return 'Deal a hand first.';
-  if (op === 'hit') { h.p.push(cnCard()); if (cnVal(h.p) >= 21) cnBjEnd(e); return null; }
-  if (op === 'stand') { cnBjEnd(e); return null; }
-  if (op === 'dbl') { if (h.p.length !== 2) return 'You can only double on your first two cards.'; if (e.chips < h.bet) return 'Not enough chips to double.'; e.chips -= h.bet; h.bet *= 2; h.dbl = 1; h.p.push(cnCard()); cnBjEnd(e); return null; }
-  return 'Unknown move.'; }
+// ---------- Dec 11 (owner): BLACKJACK NIGHT AT A SHARED TABLE. Up to CN_.kinds.bj.seats players sit round one table with one dealer and one shoe of
+// CN_.kinds.bj.decks decks (more players: more tables, each with its own dealer and shoe). Each round: everyone bets, the dealer deals to every player in
+// seat order, players act one at a time, then the dealer draws to 17 and pays. Tournament chips only: nothing here touches a treasury.
+// Fairness: the shoe is shuffled with the operating system's secure random source. Before a card is dealt the table shows a SHA-256 fingerprint of the
+// whole shoe order (with a secret salt); when the shoe is finished the order and salt are published, so anyone can check the fingerprint and every card.
+const CNR = 'A23456789TJQK', CNSU = 'shdc';
+const cnVal = cs => { let t = 0, a = 0; for (const c of cs) { const i = CNR.indexOf(c[0]); if (i === 0) { t += 11; a++; } else t += Math.min(10, i + 1); } while (t > 21 && a > 0) { t -= 10; a--; } return t; };
+function cnShoe(K) { const cs = []; for (let d = 0; d < K.decks; d++) for (const su of CNSU) for (const r of CNR) cs.push(r + su); for (let i = cs.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); const t = cs[i]; cs[i] = cs[j]; cs[j] = t; }
+  const c = cs.join(''), salt = crypto.randomBytes(16).toString('hex'); return { c, pos: 0, n: cs.length, cut: Math.floor(cs.length * K.cut), salt, commit: crypto.createHash('sha256').update(salt + ':' + c).digest('hex') }; }
+function cnNewShoe(T) { const o = T.shoe; if (o) T.prev = { commit: o.commit, salt: o.salt, c: o.c, used: o.pos, n: T.shoeN || 1 }; T.shoe = cnShoe(CN_.kinds.bj); T.shoeN = (T.shoeN || 0) + 1; }
+const cnDraw = T => { if (T.shoe.pos >= T.shoe.n) cnNewShoe(T); const c = T.shoe.c.substr(T.shoe.pos * 2, 2); T.shoe.pos++; return c; };
+function cnBjSeat(c) { const K = CN_.kinds.bj, us = Object.keys(c.ent); for (let i = us.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); const t = us[i]; us[i] = us[j]; us[j] = t; }
+  const nT = Math.max(1, Math.ceil(us.length / K.seats)), now = Date.now(); c.tables = Array.from({ length: nT }, (_, i) => { const T = { id: i, seats: [], ph: 'bet', until: now + (K.betS + 6) * 1000, round: 1, hands: {}, d: [], turn: null, v: 1 }; cnNewShoe(T); return T; });
+  us.forEach((u, i) => c.tables[i % nT].seats.push(u)); c.chat = c.chat || []; for (const e of Object.values(c.ent)) e.open = e.open || 0; }
+const cnBjTable = (c, uid) => (c.tables || []).find(T => T.seats.includes(uid)) || null;
+function cnBjSettle(c, T, now) { const K = CN_.kinds.bj, dv = cnVal(T.d), dNat = T.d.length === 2 && dv === 21;
+  for (const u of T.seats) { const h = T.hands[u], e = c.ent[u]; if (!h || !e || h.res) continue; const pv = cnVal(h.c), nat = h.c.length === 2 && pv === 21 && !h.dbl; let res, pay = 0;
+    if (pv > 21) res = 'bust'; else if (nat) { if (dNat) { res = 'push'; pay = h.bet; } else { res = 'blackjack'; pay = Math.floor(h.bet * 2.5); } } else if (dNat) res = 'lose'; else if (dv > 21 || pv > dv) { res = 'win'; pay = h.bet * 2; } else if (pv === dv) { res = 'push'; pay = h.bet; } else res = 'lose';
+    e.chips += pay; e.open = 0; e.hands = (e.hands || 0) + 1; e.at = now; h.res = res; h.win = pay - h.bet; }
+  T.ph = 'done'; T.turn = null; T.until = now + K.showS * 1000; }
+function cnBjDealer(c, T, now) { const live = T.seats.some(u => T.hands[u] && T.hands[u].st === 'stand'); if (live) while (cnVal(T.d) < 17) T.d.push(cnDraw(T)); cnBjSettle(c, T, now); }
+function cnBjNext(c, T, now) { const u = T.seats.find(x => T.hands[x] && T.hands[x].st === 'play'); if (!u) return cnBjDealer(c, T, now); T.turn = u; T.until = now + CN_.kinds.bj.actS * 1000; }
+function cnBjDeal(c, T, now) { const ord = T.seats.filter(u => T.hands[u]); T.d = []; for (const u of ord) T.hands[u].c = [cnDraw(T)]; T.d.push(cnDraw(T)); for (const u of ord) T.hands[u].c.push(cnDraw(T)); T.d.push(cnDraw(T));
+  for (const u of ord) T.hands[u].st = cnVal(T.hands[u].c) === 21 ? 'bj' : 'play'; T.ph = 'act'; T.dealt = now; if (cnVal(T.d) === 21) return cnBjSettle(c, T, now); /* the dealer checks for blackjack before anyone plays */ cnBjNext(c, T, now); }
+function cnBjStep(c, T, now) { const K = CN_.kinds.bj; if (T.ph === 'over') return false;
+  if (T.ph === 'bet') { const n = Object.keys(T.hands).length, can = T.seats.filter(u => c.ent[u] && (c.ent[u].chips >= K.minBet || T.hands[u]));
+    if (now >= c.end || !can.length) { for (const u of Object.keys(T.hands)) { const e = c.ent[u]; if (e) { e.chips += T.hands[u].bet; e.open = 0; } } T.hands = {}; T.ph = 'over'; T.turn = null; return true; }
+    if (n && now >= T.until) { cnBjDeal(c, T, now); return true; } if (!n && now >= T.until) { T.until = now + K.betS * 1000; return true; } return false; }
+  if (T.ph === 'act') { if (now >= T.until && T.turn) { const h = T.hands[T.turn]; if (h) h.st = 'stand'; cnBjNext(c, T, now); return true; } return false; }
+  if (T.ph === 'done' && now >= T.until) { if (T.shoe.pos >= T.shoe.cut) cnNewShoe(T); T.hands = {}; T.d = []; T.turn = null; T.round = (T.round || 1) + 1; T.ph = now >= c.end ? 'over' : 'bet'; T.until = now + K.betS * 1000; return true; }
+  return false; }
+function cnBjView(c, uid, ti) { const K = CN_.kinds.bj; if (!c.tables) return null; const T = cnBjTable(c, uid) || c.tables[Math.max(0, Math.min(c.tables.length - 1, ti | 0))]; if (!T) return null; const show = T.ph === 'done' || T.ph === 'over';
+  return { t: T.id, nT: c.tables.length, seated: T.seats.includes(uid), ph: T.ph, until: T.until, now: Date.now(), round: T.round, turn: T.turn, v: T.v, minBet: K.minBet, betS: K.betS, actS: K.actS,
+    seats: T.seats.map(u => { const e = c.ent[u] || {}, h = T.hands[u], n = S.docs['nations/' + u] || {}; return { u, name: n.name || 'A nation', col: n.color || '#888', chips: e.chips || 0, me: u === uid, hand: h ? { c: h.c, bet: h.bet, st: h.st, v: h.c.length ? cnVal(h.c) : 0, res: h.res || null, win: h.win || 0, dbl: !!h.dbl } : null }; }),
+    d: T.d.length ? (show ? T.d : [T.d[0], '??']) : [], dv: T.d.length ? (show ? cnVal(T.d) : cnVal([T.d[0]])) : 0,
+    shoe: { left: T.shoe.n - T.shoe.pos, total: T.shoe.n, decks: K.decks, cutIn: Math.max(0, T.shoe.cut - T.shoe.pos), commit: T.shoe.commit, n: T.shoeN || 1 }, prev: T.prev ? { n: T.prev.n, commit: T.prev.commit } : null, chat: (c.chat || []).slice(-40) }; }
+function cnBjPush(c, T) { T.v = (T.v || 0) + 1; for (const u of T.seats) sendTo(u, 'cnbj', cnBjView(c, u)); }
+function cnBjTick() { try { const c = S.cnight.cur; if (!c || c.kind !== 'bj') return; if (!c.tables) { cnBjSeat(c); persist(); } const now = Date.now(); let any = false; for (const T of c.tables) if (cnBjStep(c, T, now)) { any = true; cnBjPush(c, T); } if (any) persist(); } catch (e) { logErr('cnBjTick: ' + (e.stack || e)); } }
+setInterval(cnBjTick, 400).unref();
+const cnBjIdle = c => !c.tables || c.tables.every(T => T.ph === 'over');
+function cnBj(uid, op, b) { const c = S.cnight.cur, K = CN_.kinds.bj, now = Date.now(); if (!c || c.kind !== 'bj') return 'Blackjack Night is not running.'; if (!c.tables) cnBjSeat(c);
+  if (op === 'fair') return { fair: (c.tables[Math.max(0, Math.min(c.tables.length - 1, b.t | 0))] || {}).prev || null };
+  const e = c.ent[uid]; if (!e) return 'You are not entered in this event.';
+  if (op === 'chat') { if (isMuted(uid)) return 'You are muted by the administrators and cannot post right now.'; if (limited('cnchat:' + uid, 4, 8e3)) return 'Slow down a little.'; const x = MOD.cleanChat(String(b.x || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160)); if (!x) return 'Write a message.';
+    c.chat = c.chat || []; c.chat.push({ u: uid, n: cnName(uid), x, t: now }); if (c.chat.length > 80) c.chat.splice(0, c.chat.length - 80); for (const T of c.tables) cnBjPush(c, T); return null; }
+  const T = cnBjTable(c, uid); if (!T) return 'You do not have a seat.';
+  if (op === 'bet' || op === 'unbet') { if (T.ph !== 'bet' || now >= c.end) return 'Betting is closed for this hand.'; const old = T.hands[uid]; if (old) { e.chips += old.bet; e.open = 0; delete T.hands[uid]; }
+    if (op === 'bet') { const bet = Math.floor(+b.bet); if (!(bet >= K.minBet) || bet > e.chips) { if (old) { e.chips -= old.bet; e.open = old.bet; T.hands[uid] = old; } return e.chips < K.minBet ? 'You are out of chips.' : `Bet between ${K.minBet} and ${e.chips} chips.`; } e.chips -= bet; e.open = bet; T.hands[uid] = { c: [], bet, st: 'wait' };
+      const can = T.seats.filter(u => c.ent[u] && (c.ent[u].chips >= K.minBet || T.hands[u])); if (can.every(u => T.hands[u])) T.until = Math.min(T.until, now + 1500); }
+    cnBjPush(c, T); return null; }
+  if (T.ph !== 'act' || T.turn !== uid) return 'It is not your turn.'; const h = T.hands[uid];
+  if (op === 'hit') { h.c.push(cnDraw(T)); const v = cnVal(h.c); if (v > 21) h.st = 'bust'; else if (v === 21) h.st = 'stand'; if (h.st !== 'play') cnBjNext(c, T, now); else T.until = now + K.actS * 1000; }
+  else if (op === 'stand') { h.st = 'stand'; cnBjNext(c, T, now); }
+  else if (op === 'dbl') { if (h.c.length !== 2) return 'You can only double on your first two cards.'; if (e.chips < h.bet) return 'Not enough chips to double.'; e.chips -= h.bet; h.bet *= 2; e.open = h.bet; h.dbl = 1; h.c.push(cnDraw(T)); h.st = cnVal(h.c) > 21 ? 'bust' : 'stand'; cnBjNext(c, T, now); }
+  else return 'Unknown move.';
+  cnBjPush(c, T); return null; }
 // Poker Night: every finished hand at any table counts, in big blinds
 function cnPokerHand(H, t) { try { const c = S.cnight.cur; if (!c || c.kind !== 'poker' || !H || !H.done || !t || !(t.bb > 0)) return; const now = Date.now(); if (now < c.start || now >= c.end) return; for (const [u, net] of Object.entries(H.done.net || {})) { const e = c.ent[u]; if (!e) continue; e.bb = (e.bb || 0) + net / t.bb; e.hands = (e.hands || 0) + 1; e.at = now; } } catch (e) { logErr('cnPokerHand: ' + (e.stack || e)); } }
-function cnFinish(now) { const C = S.cnight, c = C.cur; if (!c) return; const K = CN_.kinds[c.kind]; for (const e of Object.values(c.ent)) if (e.h && !e.h.done) { e.chips += e.h.bet; e.h = null; } /* an unfinished hand is returned */
+function cnFinish(now) { const C = S.cnight, c = C.cur; if (!c) return; const K = CN_.kinds[c.kind]; if (c.kind === 'bj') for (const T of c.tables || []) for (const [u, h] of Object.entries(T.hands || {})) if (!h.res && c.ent[u]) { c.ent[u].chips += h.bet; c.ent[u].open = 0; } /* an unfinished hand is returned */
   const b = cnBoard(c), ranked = b.filter(r => r.ok), n = ranked.length, sp = n >= 3 ? CN_.split : n === 2 ? [.7, .3] : [1], top = [];
   if (!n) { for (const u of Object.keys(c.ent)) cnMoney(u, c.fee); systemMessage(`${K.ic} ${K.n} ended with no qualifying players. Entry fees were refunded.`); }
   else { let paid = 0; ranked.slice(0, sp.length).forEach((r, i) => { const prize = i === sp.length - 1 ? c.pot - paid : Math.floor(c.pot * sp[i]); paid += prize; cnMoney(r.u, prize); top.push({ name: r.name, score: r.score, prize }); addNote(r.u, 'event', `${K.ic} ${K.n}: you finished ${['1st', '2nd', '3rd'][i]} and won ${WP.moneyS(prize)}!`);
       if (i === 0) { const nn = S.docs['nations/' + r.u]; if (nn) { nn.badges = [...(nn.badges || []).filter(x => !(x.k === 'cnight' && x.t === `${K.n} champion`)), { k: 'cnight', ic: K.ic, t: `${K.n} champion` }].slice(-60); setDoc('nations', r.u, nn); } } });
     const unit = c.kind === 'bj' ? ' chips' : ' big blinds'; systemMessage(`${K.ic} ${K.n.toUpperCase()} RESULTS: ${top.map((x, i) => `${['🥇', '🥈', '🥉'][i]} ${x.name} (${WP.num ? WP.num(x.score) : x.score}${unit}, ${WP.moneyS(x.prize)})`).join(' · ')}. ${b.length} played for a pot of ${WP.moneyS(c.pot)}.`); }
+  if (c.kind === 'bj' && c.tables) C.fair = c.tables.map(T => ({ n: T.shoeN || 1, commit: T.shoe.commit, salt: T.shoe.salt, c: T.shoe.c, used: T.shoe.pos })); /* the last shoe of every table is published when the event ends */
   C.hist.unshift({ id: c.id, kind: c.kind, t: c.start, count: b.length, pot: c.pot, top }); C.hist = C.hist.slice(0, 20); C.cur = null; C.n = (C.n || 0) + 1; try { audit('System', 'Casino Night finished', `${K.n}: ${top.map(x => x.name).join(', ') || 'no result'}`); } catch (e) {} cnSchedule(now); }
 function cnLoop() { try { const C = S.cnight, now = Date.now(); if (!cnOn()) { if (C.next && Object.keys(C.next.ent).length) { for (const u of Object.keys(C.next.ent)) cnMoney(u, C.next.fee); C.next.ent = {}; persist(); } return; }
-  if (C.cur) { if (now >= C.cur.end) { cnFinish(now); persist(); cnPush(); } return; } if (!C.next) return cnSchedule(now);
+  if (C.cur) { if (now >= C.cur.end && (C.cur.kind !== 'bj' || cnBjIdle(C.cur) || now > C.cur.end + 120e3)) { cnFinish(now); persist(); cnPush(); for (const c2 of clients) write(c2, 'cnbj', null); } return; } if (!C.next) return cnSchedule(now);
   const x = C.next, K = CN_.kinds[x.kind], left = x.start - now; if (left < -6 * HOUR) { for (const u of Object.keys(x.ent)) cnMoney(u, x.fee); return cnSchedule(now); } /* the server was down across the start: refund and move on */
   for (const m of CN_.warnMin) if (left <= m * 60e3 && left > 0 && !x.warned.includes(m)) { x.warned.push(m); const tx = `${K.ic} ${K.n} starts in ${m} minutes at the World Casino. Entry ${WP.moneyS(x.fee)}, same for everyone; the pot goes to the top three.`; if (m === CN_.warnMin[0]) systemMessage(tx + ' Sign up on the casino page.'); for (const u of Object.keys(x.ent)) addNote(u, 'event', `${K.ic} ${K.n} starts in ${m} minutes. Be at the casino!`); persist(); }
   if (left > 0) return; const us = Object.keys(x.ent).filter(u => S.docs['nations/' + u]);
   if (us.length < 2) { for (const u of Object.keys(x.ent)) { cnMoney(u, x.fee); addNote(u, 'event', `${K.ic} ${K.n} was called off: it needs at least two players. Your entry fee was refunded.`); } C.n = (C.n || 0) + 1; cnSchedule(now); return; }
-  const ent = {}; for (const u of us) ent[u] = x.kind === 'bj' ? { chips: K.chips, hands: 0, h: null, at: now } : { bb: 0, hands: 0, at: now };
-  C.cur = { id: x.id, kind: x.kind, start: now, end: now + K.min * 60e3, fee: x.fee, pot: us.length * x.fee, ent }; C.next = null; persist(); cnPush();
+  const ent = {}; for (const u of us) ent[u] = x.kind === 'bj' ? { chips: K.chips, hands: 0, open: 0, at: now } : { bb: 0, hands: 0, at: now };
+  C.cur = { id: x.id, kind: x.kind, start: now, end: now + K.min * 60e3, fee: x.fee, pot: us.length * x.fee, ent }; if (x.kind === 'bj') cnBjSeat(C.cur); C.next = null; persist(); cnPush();
   const t = `${K.ic} ${K.n.toUpperCase()} HAS BEGUN! ${us.length} players, ${K.min} minutes, a pot of ${WP.moneyS(C.cur.pot)}.`; systemMessage(t); broadcast('announce', { text: `${K.n} has begun!` }); for (const u of us) addNote(u, 'event', `${K.ic} ${K.n} has begun! Head to the casino now: you have ${K.min} minutes.`);
   } catch (e) { logErr('cnLoop: ' + (e.stack || e)); } }
 setInterval(cnLoop, 5e3).unref(); setTimeout(cnLoop, 20e3).unref();
-async function cnRoute(req, res, me) { if (req.method === 'GET') return send(res, 200, cnView(me.id)); if (limited('cn:' + me.id, 60, 10e3)) return send(res, 429, { error: 'Slow down a little.' });
+async function cnRoute(req, res, me) { if (req.method === 'GET') { const v = cnView(me.id), ti = +(new URL(req.url, 'http://x').searchParams.get('t') || 0); if (ti && v.cur && v.cur.kind === 'bj' && v.cur.table && !v.cur.table.seated) v.cur.table = cnBjView(S.cnight.cur, me.id, ti); return send(res, 200, v); } if (limited('cn:' + me.id, 60, 10e3)) return send(res, 429, { error: 'Slow down a little.' });
   const b = await readBody(req, 512), op = String(b.op || ''), C = S.cnight, n = S.docs['nations/' + me.id], fail_ = m => send(res, 400, { error: m }), now = Date.now();
   if (!cnOn()) return fail_('Casino Nights are switched off.'); if (!n) return fail_('Found a nation first.'); if (S.users[me.id] && S.users[me.id].banned) return fail_('Your account is suspended.');
   if (op === 'join') { const x = C.next; if (!x) return fail_(C.cur ? 'This event has already started. Sign up for the next one when it is announced.' : 'No event is scheduled yet.'); if (x.ent[me.id]) return fail_('You are already signed up.'); if (now >= x.start) return fail_('Sign-up has closed.');
     if ((n.cash || 0) < x.fee) return fail_(`The entry fee is ${WP.moneyS(x.fee)}.`); x.ent[me.id] = { t: now }; cnMoney(me.id, -x.fee); persist(); cnPush(); return send(res, 200, { ...cnView(me.id), msg: `You are in! Be at the casino when ${CN_.kinds[x.kind].n} starts.` }); }
   if (op === 'leave') { const x = C.next; if (!x || !x.ent[me.id]) return fail_('You are not signed up.'); if (now >= x.start - 60e3) return fail_('It is too late to withdraw.'); delete x.ent[me.id]; cnMoney(me.id, x.fee); persist(); cnPush(); return send(res, 200, { ...cnView(me.id), msg: 'You withdrew. Your entry fee was refunded.' }); }
-  if (['deal', 'hit', 'stand', 'dbl'].includes(op)) { const err = cnBj(me.id, op, b.bet); if (err) return fail_(err); persist(); return send(res, 200, cnView(me.id)); }
+  if (op === 'fair' && !(C.cur && C.cur.kind === 'bj')) return send(res, 200, { fair: (C.fair || [])[Math.max(0, b.t | 0)] || null });
+  if (['bet', 'unbet', 'hit', 'stand', 'dbl', 'chat', 'fair'].includes(op)) { const err = cnBj(me.id, op, b); if (err && typeof err === 'object') return send(res, 200, err); if (err) return fail_(err); if (op !== 'chat') persist(); return send(res, 200, cnView(me.id)); }
   return fail_('Unknown request.'); }
 async function pokerRoute(p, req, res, me) {
   const url = new URL(req.url, 'http://x'), now = Date.now();
@@ -4428,9 +4471,20 @@ async function adminRoute(p, req, res, me) {
     else return send(res, 400, { error: 'That change is not allowed.' });
     if (c.st === 'shipped') addNote(c.u, 'economy', `📦 Your official ${MERCH[c.item].n} is on its way!`);
     audit(me.name, 'Official gear: ' + b.op, c.name, `${MERCH[c.item].n} #${c.no}`); persist(); broadcast('merch', merchView(null).items); return send(res, 200, { ok: 1, st: c.st }); }
+  if (p === '/api/admin/cnight' && req.method === 'POST') { // Dec 11 (owner only): start a Casino Night when you want, cancel the next one, or switch the events off
+    if (!me.admin || res._co) return send(res, 403, { error: 'Only the owner can do that.' }); const b = await readBody(req, 512), op = String(b.op || ''), C = S.cnight, now = Date.now();
+    if (op === 'toggle') { S.config.casinoNights = !!b.on; audit(me.name, 'Casino Nights', null, b.on ? 'switched on' : 'switched off'); persist(); broadcast('config', effCfg()); cnLoop(); cnPush(); return send(res, 200, { ok: true, msg: b.on ? 'Casino Nights are on.' : 'Casino Nights are off. Anyone signed up was refunded.' }); }
+    if (!cnOn()) return send(res, 400, { error: 'Casino Nights are switched off (or a season or Chaos world is running).' });
+    if (op === 'start') { const kind = String(b.kind || 'bj'), K = CN_.kinds[kind], mins = Math.max(1, Math.min(180, Math.round(+b.mins || 10))); if (!K) return send(res, 400, { error: 'Unknown event.' }); if (C.cur) return send(res, 400, { error: `${CN_.kinds[C.cur.kind].n} is running right now. Wait until it ends.` });
+      const old = C.next, keep = old && old.kind === kind ? old.ent : {}; if (old && old.kind !== kind) for (const u of Object.keys(old.ent)) { cnMoney(u, old.fee); addNote(u, 'event', `${CN_.kinds[old.kind].n} was rescheduled, so your entry fee was refunded.`); }
+      const t = now + mins * 60e3; C.next = { id: 'cn' + t.toString(36), kind, start: t, fee: CN_.fee, ent: keep, warned: CN_.warnMin.filter(m => m >= mins), manual: 1 }; persist(); cnPush();
+      systemMessage(`${K.ic} ${K.n} starts in ${mins} minute${mins === 1 ? '' : 's'}! Sign up now at the World Casino. Entry ${WP.moneyS(CN_.fee)}, same for everyone; the pot goes to the top three.`); broadcast('announce', { text: `${K.n} starts in ${mins} minute${mins === 1 ? '' : 's'}. Sign up at the casino!` }); audit(me.name, 'Casino Night', K.n, `starts in ${mins} min`);
+      return send(res, 200, { ok: true, msg: `${K.n} starts in ${mins} minutes. Everyone was told. It needs at least two players signed up.` }); }
+    if (op === 'cancel') { const x = C.next; if (!x) return send(res, 400, { error: 'Nothing is scheduled.' }); for (const u of Object.keys(x.ent)) { cnMoney(u, x.fee); addNote(u, 'event', `${CN_.kinds[x.kind].n} was called off. Your entry fee was refunded.`); } C.next = null; audit(me.name, 'Casino Night', CN_.kinds[x.kind].n, 'cancelled'); cnSchedule(now); return send(res, 200, { ok: true, msg: 'Cancelled and refunded. The next one is back on the usual daily schedule.' }); }
+    return send(res, 400, { error: 'Unknown request.' }); }
   if (p === '/api/admin/casino' && req.method === 'GET') { // Admin page → Casino
     const W = mkWorld(), players = Object.entries(W.A).filter(([u, n]) => n.casino && n.casino.played).map(([u, n]) => ({ name: n.name, leader: (S.users[u] || {}).name || '', ai: !!n.ai, played: n.casino.played, wagered: n.casino.wagered, net: n.casino.net, best: n.casino.best || 0, cash: Math.round(n.cash || 0) }));
-    return send(res, 200, { ...S.casino, players, limits: { min: WP.CASINO ? WP.CASINO.min : 1e4, max: WP.CASINO ? WP.CASINO.maxAbs : 1e9 } });
+    return send(res, 200, { ...S.casino, cn: { on: S.config.casinoNights !== false, can: cnOn(), kinds: CN_.kinds, fee: CN_.fee, next: S.cnight.next ? { kind: S.cnight.next.kind, start: S.cnight.next.start, count: Object.keys(S.cnight.next.ent).length, manual: !!S.cnight.next.manual } : null, cur: S.cnight.cur ? { kind: S.cnight.cur.kind, end: S.cnight.cur.end, count: Object.keys(S.cnight.cur.ent).length } : null }, players, limits: { min: WP.CASINO ? WP.CASINO.min : 1e4, max: WP.CASINO ? WP.CASINO.maxAbs : 1e9 } });
   }
   if (p === '/api/admin/season' && req.method === 'POST' && chaosOn()) return send(res, 423, CHAOS_LOCK);
   if (p === '/api/admin/season' && req.method === 'POST') { // Admin page → Seasons. The Hall of Fame itself has no edit or delete operation.
