@@ -1110,7 +1110,7 @@ function gamesLoop(W) {
       try { W.G = G; core.gStoryTick(W, G, rng, .5); } catch (e) { logErr('athlete stories: ' + (e.stack || e)); }
       for (const ev of core.gOrd(G)) { if ((G.res || {})[ev] || now < core.gEvT(G, ev)) continue; W.G = G; G.ent = G.ent || {}; G.ent[ev] = G.ent[ev] || {};
         for (const u of Object.keys(W.A)) { const n = W.A[u]; if (!n || !(n.ai || BOTS.isBot(u)) || n.cap == null || (n.ai && n.ai.boss) || G.ent[ev][u] || rng() > .7) continue; const sq = core.gSquad(G, u); let best = null, bv = -1; for (const a of sq) { if (core.gUses(G, u, a.i).length >= core.GM2.twoEv || !core.gAvail(G, u, a.i, now)) continue; const v = core.gBase(a, ev); if (v > bv) { bv = v; best = a.i; } } if (best != null) G.ent[ev][u] = { a: best, tac: rng() < .2 ? 'allout' : rng() < .3 ? 'safe' : 'steady', t: now, bot: 1 }; }
-        const r = core.gamesRun(W, ev, rng); if (r) { const E = core.GM2.ev[ev], top = r.rows.filter(x => !x.dnf).slice(0, 3); systemMessage(`${E.ic} WORLD GAMES · ${E.n}: ${top.length ? top.map((x, i) => `${['🥇', '🥈', '🥉'][i]} ${x.a} (${x.ind ? 'independent' : x.name}, ${x.disp})`).join('  ') : 'no finishers'}. Watch the replay on the Games page.`); broadcast('games', S.games); persist(); } }
+        const r = core.gamesRun(W, ev, rng); if (r) { const E = core.GM2.ev[ev], top = r.rows.filter(x => !x.dnf).slice(0, 3); void top; systemMessage(`${E.ic} WORLD GAMES · The ${E.n} final is over. Watch it on the World Games page to see who took the medals.`); /* Dec 12 (owner): no spoilers in chat */ broadcast('games', S.games); persist(); } }
       if (now >= G.end) return gamesFinish(W);
       return; }
     const tot = Object.values(G.spent || {}).reduce((a, b) => a + b, 0);
@@ -2271,7 +2271,8 @@ function ncDealers(seed) { const h = crypto.createHash('sha256').update(String(s
 function ncNew(u, name, theme, h) { const now = Date.now(); return { u, id: 'nc' + now.toString(36), name, slogan: '', theme, col: NC.themes[theme][1], h, t: now, vault: 0, open: true,
   g: { bj: { on: 1, pay: '3:2', s17: 1, dbl: 'any', sur: 0, min: 1e5, max: 5e9 }, rl: { on: 1, zero: 'single', part: 0, min: 1e5, max: 5e9 }, sl: { on: 1, rtp: .95, min: 1e5, max: 5e9 }, dc: { on: 1, edge: .02, min: 1e5, max: 5e9 } },
   pr: { hh: null, hhAt: 0, cb: 0, fbi: 0, fbiCap: 1e8, jp: 0, drinks: 0 }, st: { pit: 0, sec: 0, host: 0 }, dealers: ncDealers(u + now), decor: [], s: { wag: 0, net: 0, plays: 0, days: {}, big: [] }, vis: {}, log: [], up: now }; }
-function ncLog(c, k, x) { c.log.unshift({ t: Date.now(), k, x }); c.log = c.log.slice(0, 60); if (k === 'win' || k === 'jp' || (k === 'promo' && !/^Sent /.test(x))) ncSay(c, x, k); }
+function ncChatScrub() { if (S.migNcChatWins1 || !S.ncas) return; S.migNcChatWins1 = 1; try { for (const c of Object.values(S.ncas.c || {})) { const x = c && c.x; if (x && Array.isArray(x.chat)) x.chat = x.chat.filter(m => !(m && (m.sys === 'win' || m.sys === 'jp'))); } } catch (e) {} }
+function ncLog(c, k, x) { c.log.unshift({ t: Date.now(), k, x }); c.log = c.log.slice(0, 60); if (k === 'promo' && !/^Sent /.test(x)) ncSay(c, x, k); } // Dec 12 (owner): wins and jackpots are no longer posted in the casino chat (they stay in the owner's log)
 // Dec 12 (owner): every casino has its own chat room. Big wins, jackpots, tournaments and happy hours are announced there (not in World Chat).
 const NCVIEW = {}; // casino -> { player: last time they had the floor open }, kept in memory only
 const ncSeen = (c, u) => { (NCVIEW[c.u] = NCVIEW[c.u] || {})[u] = Date.now(); };
@@ -2566,7 +2567,7 @@ setInterval(ncLoop, 60e3).unref();
 const ncQuiet = () => {}; // Dec 11 (owner): only casino openings and closings go to World Chat; wins, jackpots and happy hours stay inside the casino
 S.ncas.at = S.ncas.at || {};
 // Dec 12: one-time repair. Until today a nation-casino bet added the money paid back to the player's casino total instead of the result (paid back minus the stake), so each player's total was too high by the stakes they placed there. Take those stakes back out.
-if (!S.migNcNet1) { for (const c of Object.values(S.ncas.c || {})) for (const [u, v] of Object.entries(c.vis || {})) { const n = S.docs['nations/' + u]; if (n && n.casino && v.w > 0) n.casino.net = (n.casino.net || 0) - v.w; } S.migNcNet1 = 1; try { persist(); } catch (e) {} }
+ncChatScrub(); if (!S.migNcNet1) { for (const c of Object.values(S.ncas.c || {})) for (const [u, v] of Object.entries(c.vis || {})) { const n = S.docs['nations/' + u]; if (n && n.casino && v.w > 0) n.casino.net = (n.casino.net || 0) - v.w; } S.migNcNet1 = 1; try { persist(); } catch (e) {} }
 const wcOff = () => !S.config.wcOn; // the World Casino's own tables are closed unless the owner switches them back on
 const NCW = { g: { slots: ['🎰', 'Slot machines'], bac: ['🂡', 'Baccarat'], craps: ['🎲', 'Craps'], vp: ['🃏', 'Video Poker'], crash: ['📈', 'Crash'] }, mult: { bac: 9, craps: 8, vp: 250, crash: 100 } };
 const ncWg = c => (c.wg = c.wg && typeof c.wg === 'object' ? c.wg : { slots: 1, bac: 1, craps: 1, vp: 1, crash: 1, off: {} });

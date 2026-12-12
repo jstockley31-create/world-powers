@@ -5059,9 +5059,9 @@ function Core(PD, CARDS) {
     G.res = G.res || {}; G.res[ev] = { t: W.now, rows: out.slice(0, 24), n: out.length }; W.gch = true;
     out.filter(r => !r.dnf).slice(0, 3).forEach((r, i) => { const n = r.ind ? null : W.A[r.u]; if (!n) return; n.medals = n.medals || { g: 0, s: 0, b: 0 }; n.medals['gsb'[i]]++; n.prestige = (n.prestige || 0) + GM2.med.prestige[i];
       W._src = `World Games: ${E.n} ${['gold', 'silver', 'bronze'][i]}`; applyEff(W, r.u, { boost: { ap: GM2.med.ap[i], h: 24 } }); W._src = ''; gainXP(W, r.u, GM2.med.xp[i]);
-      note(W, r.u, 'event', `${['🥇', '🥈', '🥉'][i]} ${r.a} won ${['GOLD', 'silver', 'bronze'][i]} in the ${E.n} (${r.disp})! +${GM2.med.prestige[i]} prestige, +${GM2.med.ap[i]} approval for 24 hours, ${GM2.med.xp[i]} XP.`); touch(W, r.u);
-      if (i === 0) { G.golds = G.golds || {}; if (!G.golds[r.u]) { G.golds[r.u] = 1; mysteryPrize(W, r.u, `your first gold of these Games (${E.n})`); } } });
-    for (const r of out) if (!r.ind && (r.dnf || r.pos > 3)) { const n = W.A[r.u]; if (n && !n.ai) note(W, r.u, 'event', `${E.ic} ${E.n}: ${r.a} ${r.dnf ? 'crashed out going all out' : `finished ${ord(r.pos)} of ${out.length} (${r.disp})`}.`); }
+      touch(W, r.u); /* Dec 12 (owner): no result in the note, so the final is worth watching */
+      if (i === 0) { G.golds = G.golds || {}; if (!G.golds[r.u]) { G.golds[r.u] = 1; mysteryPrize(W, r.u, 'your athletes at the World Games'); } } });
+    for (const r of out) if (!r.ind) { const n = W.A[r.u]; if (n && !n.ai) note(W, r.u, 'event', `${E.ic} The ${E.n} final is over and ${r.a} ${r.dns ? 'was entered' : 'competed'} for you. Watch it on the World Games page to see the result and the medals.`); }
     return G.res[ev]; }
   const ord = k => k + (k % 100 >= 11 && k % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][k % 10] || 'th');
   function gDisp(ev, r) { if (r.dns) return 'did not start (' + GK[r.dns][1].toLowerCase() + ')'; if (r.dnf) return ev === 'lift' ? 'no lift' : ev === 'robo' ? 'robot failed' : ev === 'arts' ? 'stage fright' : ev === 'shoot' ? 'rifle jammed' : ev === 'arch' ? 'bowstring snapped' : ev === 'gym' ? 'fell on the landing' : ev === 'jav' ? 'three fouls' : ev === 'cycle' ? 'crashed' : ev === 'row' ? 'caught a crab' : 'did not finish'; const s = r.sc;
