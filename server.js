@@ -2295,7 +2295,7 @@ const ncMult = { bj: 4, rl: 36, sl: () => 1, dc: 50 };
 const ncOpenNow = c => c.open && c.vault >= NC.minVault && !!S.docs['nations/' + c.u];
 function ncUpkeepD(c) { return NC.baseUp + NC.pit[c.st.pit] + NC.sec[c.st.sec] + NC.host[c.st.host] + (c.pr.drinks ? NC.drinks : 0) + c.decor.length * NC.decorUp + ncX(c).lvl * NCX.lvlUp; }
 function ncPlayerMoney(u, n, d, bet, gname, detail, cas) { core.finSync(null, n); n.cash = (n.cash || 0) + d; core.finSync(null, n, 'casino'); const cs = n.casino = n.casino || { played: 0, wagered: 0, net: 0, best: 0, hist: [] };
-  if (bet != null) { cs.played = (cs.played || 0) + 1; cs.wagered = (cs.wagered || 0) + bet; const net = d; cs.net = (cs.net || 0) + net; if (net > (cs.best || 0)) cs.best = net; cs.hist = [{ t: Date.now(), g: '🏛 ' + gname, bet, net, d: `${cas} · ${detail}` }, ...(cs.hist || [])].slice(0, 12); }
+  if (bet != null) { cs.played = (cs.played || 0) + 1; cs.wagered = (cs.wagered || 0) + bet; const net = d - bet; /* Dec 12 fix: this used to record the money paid back, not the result, so every losing bet looked like a win */ cs.net = (cs.net || 0) + net; if (net > (cs.best || 0)) cs.best = net; cs.hist = [{ t: Date.now(), g: '🏛 ' + gname, bet, net, d: `${cas} · ${detail}` }, ...(cs.hist || [])].slice(0, 12); }
   setDoc('nations', u, n); try { sendNation(u); } catch (e) {} }
 function ncOwnerMoney(u, d) { const n = S.docs['nations/' + u]; if (!n) return false; core.finSync(null, n); n.cash = (n.cash || 0) + d; core.finSync(null, n, 'casino'); setDoc('nations', u, n); try { sendNation(u); } catch (e) {} return true; }
 // one finished bet: the stake already left the player's treasury; pay is what comes back. Updates the vault, cashback, insurance, stats and the big-win feed.
@@ -2304,6 +2304,7 @@ function ncSettle(c, u, n, g, bet, pay, detail, comp) { const now = Date.now(), 
     const dk0 = new Date(now).toISOString().slice(0, 10), D0 = c.s.days[dk0] = c.s.days[dk0] || { w: 0, net: 0, p: 0, v: [] }; D0.net += bet - back; D0.p++; if (!D0.v.includes(u)) D0.v.push(u); if (back > 0) { D0.paid = (D0.paid || 0) + back; } return { net: back, back, extra: back > 0 ? ' Your free bet won: you keep the winnings.' : ' Your free bet did not win.' }; }
   if (pay < bet) { if (c.pr.fbi && !v.ins && v.n === 0) { const ref = Math.min(bet - pay, c.pr.fbiCap || 0); if (ref > 0) { back += ref; v.ins = 1; extra = ` First-bet insurance returned ${WP.moneyS(ref)}.`; } }
     else { const cb = Math.floor((bet - pay) * ncCb(c, u)); if (cb > 0) { back += cb; extra = ` Cashback ${WP.moneyS(cb)}.`; } } }
+  if (back - bet > c.vault) { extra += ` ${c.name} could only pay what its vault held.`; back = Math.max(0, Math.floor(c.vault + bet)); } /* a casino can never pay more than its vault holds */
   const wasOpen_ = ncOpenNow(c); c.vault += bet - back; const net = back - bet; ncPlayerMoney(u, n, back, bet, NC.games[g], detail, c.name); ncShutCheck(c, wasOpen_);
   v.n++; v.w += bet; v.net += net; v.t = now; c.s.wag += bet; c.s.net -= net; c.s.plays++; const dk = new Date(now).toISOString().slice(0, 10), D = c.s.days[dk] = c.s.days[dk] || { w: 0, net: 0, p: 0, v: [] }; D.w += bet; D.net -= net; D.p++; if (!D.v.includes(u)) D.v.push(u); ncDayStat(c, u, n.name, g, net, now);
   const ks = Object.keys(c.s.days).sort(); for (const k of ks.slice(0, Math.max(0, ks.length - 21))) delete c.s.days[k];
@@ -2332,33 +2333,94 @@ function ncBlocked(c, u) { if (!u) return 'Sign in to play.'; if (u === c.u) ret
 const ncCard = () => ({ v: 1 + ncRnd(13), s: '♠♥♦♣'[ncRnd(4)] });
 const ncVal = cs => { let t = 0, a = 0; for (const x of cs) { if (x.v === 1) { t += 11; a++; } else t += Math.min(10, x.v); } while (t > 21 && a) { t -= 10; a--; } return t; };
 const ncSoft = cs => { let t = 0, a = 0; for (const x of cs) { if (x.v === 1) { t += 11; a++; } else t += Math.min(10, x.v); } while (t > 21 && a) { t -= 10; a--; } return a > 0; };
-function ncHandView(h, done) { return { bet: h.bet, p: h.p, d: done || h.done ? h.d : [h.d[0]], pv: ncVal(h.p), dv: done || h.done ? ncVal(h.d) : ncVal([h.d[0]]), done: !!h.done, res: h.res || null, win: h.win || 0, dbl: !!h.dbl, canDbl: !h.done && !h.comp && h.p.length === 2 && (h.rules.dbl === 'any' || [9, 10, 11].includes(ncVal(h.p))), canSur: !h.done && h.p.length === 2 && !!h.rules.sur, dealer: h.dealer, comp: !!h.comp, hr: !!h.hr }; }
-function ncBjEnd(c, u, n, h, sur) { const r = h.rules, pv = ncVal(h.p), nat = h.p.length === 2 && pv === 21 && !h.dbl, dNat = h.d.length === 2 && ncVal(h.d) === 21; let pay = 0, res;
-  if (sur) { res = 'surrender'; pay = Math.floor(h.bet / 2); } else if (pv > 21) res = 'bust'; else if (nat) { if (dNat) { res = 'push'; pay = h.bet; } else { res = 'blackjack'; pay = h.bet + Math.floor(h.bet * (r.pay === '6:5' ? 1.2 : 1.5)); } } else if (dNat) res = 'lose';
-  else { while (ncVal(h.d) < 17 || (!r.s17 && ncVal(h.d) === 17 && ncSoft(h.d))) h.d.push(ncCard()); const dv = ncVal(h.d); if (dv > 21 || pv > dv) { res = 'win'; pay = h.bet * 2; } else if (pv === dv) { res = 'push'; pay = h.bet; } else res = 'lose'; }
-  const R = ncSettle(c, u, n, 'bj', h.bet, pay, `${pv} vs ${ncVal(h.d)}`, h.comp); h.done = 1; h.res = res; h.win = R.net; h.extra = R.extra; delete S.ncas.hands[u]; return h; }
+// Dec 12 (owner: "100% realistic"): house blackjack with splitting (up to four hands, aces get one card each), insurance and even money when the dealer shows an ace,
+// the dealer peeking for blackjack, late surrender, and doubling after a split. Cards come from a continuous shuffler (every card is drawn from a full six-deck set).
+const ncV10 = x => Math.min(10, x.v);
+const ncBjN = h => { if (!h.hands) { h.hands = [{ p: h.p || [], bet: h.bet, dbl: h.dbl ? 1 : 0 }]; h.cur = 0; } return h; }; // hands dealt before this update
+const ncBjStaked = h => ncBjN(h).hands.reduce((t, x) => t + (x.bet || 0), 0) + (h.insAmt || 0);
+const ncBjCover = (c, u, h, extra) => (ncBjStaked(h) + extra) * 2 <= c.vault * ncCover(c, u);
+function ncHandView(h, done) { ncBjN(h); const fin = done || h.done, cur = !fin && h.hands[h.cur], r = h.rules || {}, two = cur && cur.p.length === 2;
+  return { bet: ncBjStaked(h), d: fin ? h.d : [h.d[0]], dv: fin ? ncVal(h.d) : ncVal([h.d[0]]), done: !!fin, res: h.res || null, win: h.win || 0, dealer: h.dealer, comp: !!h.comp, hr: !!h.hr,
+    hands: h.hands.map((x, i) => ({ p: x.p, pv: ncVal(x.p), soft: ncSoft(x.p) && ncVal(x.p) < 21, bet: x.bet, dbl: !!x.dbl, done: !!x.done, res: x.res || null, cur: !fin && i === h.cur })), cur: h.cur,
+    ins: !fin && h.ins === 'offer' ? (h.em ? 'em' : 'ins') : null, insAmt: h.insAmt || 0, insRes: h.insRes || null, rules: { pay: r.pay, s17: r.s17, dbl: r.dbl, sur: r.sur },
+    canDbl: !!(cur && two && !h.ins && !h.comp && !cur.aces && (r.dbl === 'any' || [9, 10, 11].includes(ncVal(cur.p)))),
+    canSplit: !!(cur && two && !h.ins && !h.comp && h.hands.length < 4 && !cur.aces && ncV10(cur.p[0]) === ncV10(cur.p[1])),
+    canSur: !!(cur && two && !h.ins && h.hands.length === 1 && !!r.sur), p: (h.hands[0] || {}).p, pv: ncVal((h.hands[0] || {}).p || []) }; }
+// settle every hand at once: the dealer draws only if some hand is still live
+function ncBjSettle(c, u, n, h, extraPay) { ncBjN(h); const r = h.rules, live = h.hands.some(x => !x.res || x.res === 'stand'); let pay = extraPay || 0;
+  if (live && !h.dealerDone) while (ncVal(h.d) < 17 || (!r.s17 && ncVal(h.d) === 17 && ncSoft(h.d))) h.d.push(ncCard()); h.dealerDone = 1; const dv = ncVal(h.d);
+  for (const x of h.hands) { const pv = ncVal(x.p); if (x.res === 'bust' || x.res === 'lose') continue; if (x.res === 'surrender') { pay += Math.floor(x.bet / 2); continue; } if (x.res === 'blackjack' || x.res === 'evenmoney' || x.res === 'push') { pay += x.pay; continue; }
+    if (dv > 21 || pv > dv) { x.res = 'win'; pay += x.bet * 2; } else if (pv === dv) { x.res = 'push'; pay += x.bet; } else x.res = 'lose'; }
+  const tot = ncBjStaked(h), R = ncSettle(c, u, n, 'bj', tot, pay, `${h.hands.map(x => ncVal(x.p)).join(' / ')} vs ${dv}`, h.comp);
+  h.done = 1; h.win = R.net; h.extra = (h.insRes === 'won' ? ` Insurance paid ${WP.moneyS(h.insAmt * 2)}.` : h.insRes === 'lost' ? '' : '') + R.extra; h.res = R.net > 0 ? 'win' : R.net < 0 ? 'lose' : 'push'; delete S.ncas.hands[u]; return h; }
+// after the dealer's up card is known: peek for blackjack (ace or ten showing)
+function ncBjPeek(c, u, n, h) { const up = h.d[0], dBJ = ncVal(h.d) === 21, H = h.hands[0], nat = ncVal(H.p) === 21; let ins = 0;
+  if (h.insAmt) { if (dBJ) { ins = h.insAmt * 3; h.insRes = 'won'; } else h.insRes = 'lost'; }
+  if ((up.v === 1 || up.v >= 10) && dBJ) { if (nat) { H.res = 'push'; H.pay = H.bet; } else H.res = 'lose'; h.dealerDone = 1; return ncBjSettle(c, u, n, h, ins); }
+  if (nat) { H.res = 'blackjack'; H.pay = H.bet + Math.floor(H.bet * (h.rules.pay === '6:5' ? 1.2 : 1.5)); h.dealerDone = 1; return ncBjSettle(c, u, n, h, ins); }
+  if (ins) return ncBjSettle(c, u, n, h, ins); h.peeked = 1; return null; }
+// move on to the next hand that still needs play; deal the second card to a split hand
+function ncBjNext(c, u, n, h) { for (;;) { const x = h.hands[h.cur]; if (!x) break;
+    if (x.p.length === 1) { x.p.push(ncCard()); if (x.aces) { x.done = 1; x.res = 'stand'; } }
+    if (!x.done && ncVal(x.p) >= 21) { x.done = 1; x.res = ncVal(x.p) > 21 ? 'bust' : 'stand'; }
+    if (!x.done) return null; h.cur++; }
+  return ncBjSettle(c, u, n, h, 0); }
+function ncBjAuto(c, u, n, h) { ncBjN(h); if (h.ins === 'offer') { h.ins = null; if (ncBjPeek(c, u, n, h)) return h; } for (const x of h.hands) if (!x.done) { if (x.p.length === 1) x.p.push(ncCard()); x.done = 1; x.res = ncVal(x.p) > 21 ? 'bust' : 'stand'; } return h.done ? h : ncBjSettle(c, u, n, h, 0); }
+const ncBjEnd = (c, u, n, h) => ncBjAuto(c, u, n, h);
+// roulette: every bet on a real table. Keys: inside bets are 'i:' + the numbers covered (00 is 37), outside bets by name.
+const NCRL = (() => { const RED = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36], mk = dbl => { const m = {}, R = Array.from({ length: 36 }, (_, i) => i + 1);
+    const ins = (ns, ret, nm) => { const s = [...ns].sort((a, b) => a - b); m['i:' + s.join(',')] = { n: s, ret, nm }; };
+    for (let k = 0; k <= 36; k++) ins([k], 36, 'Straight'); if (dbl) ins([37], 36, 'Straight');
+    for (let k = 1; k <= 33; k++) ins([k, k + 3], 18, 'Split'); for (let k = 1; k <= 35; k++) if (k % 3) ins([k, k + 1], 18, 'Split');
+    for (let k = 1; k <= 34; k += 3) ins([k, k + 1, k + 2], 12, 'Street'); for (let k = 1; k <= 32; k++) if (k % 3) ins([k, k + 1, k + 3, k + 4], 9, 'Corner'); for (let k = 1; k <= 31; k += 3) ins([k, k + 1, k + 2, k + 3, k + 4, k + 5], 6, 'Six line');
+    if (dbl) { ins([0, 1], 18, 'Split'); ins([0, 2], 18, 'Split'); ins([37, 2], 18, 'Split'); ins([37, 3], 18, 'Split'); ins([0, 37], 18, 'Split'); ins([0, 1, 2], 12, 'Trio'); ins([0, 37, 2], 12, 'Trio'); ins([37, 2, 3], 12, 'Trio'); ins([0, 37, 1, 2, 3], 7, 'Top line'); }
+    else { ins([0, 1], 18, 'Split'); ins([0, 2], 18, 'Split'); ins([0, 3], 18, 'Split'); ins([0, 1, 2], 12, 'Trio'); ins([0, 2, 3], 12, 'Trio'); ins([0, 1, 2, 3], 9, 'First four'); }
+    const out = (k, ns, ret, nm) => { m[k] = { n: ns, ret, nm, even: ret === 2 }; };
+    out('red', RED, 2, 'Red'); out('black', R.filter(x => !RED.includes(x)), 2, 'Black'); out('odd', R.filter(x => x % 2), 2, 'Odd'); out('even', R.filter(x => !(x % 2)), 2, 'Even'); out('low', R.slice(0, 18), 2, '1 to 18'); out('high', R.slice(18), 2, '19 to 36');
+    out('d1', R.slice(0, 12), 3, '1st dozen'); out('d2', R.slice(12, 24), 3, '2nd dozen'); out('d3', R.slice(24), 3, '3rd dozen'); out('c1', R.filter(x => x % 3 === 1), 3, 'Column 1'); out('c2', R.filter(x => x % 3 === 2), 3, 'Column 2'); out('c3', R.filter(x => x % 3 === 0), 3, 'Column 3');
+    for (const v of Object.values(m)) v.set = new Set(v.n); return m; }; return { RED, s: mk(false), d: mk(true) }; })();
+// what a layout pays on one result (la partage: half back on even-money bets when a zero comes up)
+function ncRlPay(L, bets, k, part) { let p = 0; const zero = k === 0 || k === 37; for (const [key, a] of bets) { const D = L[key]; if (D.set.has(k)) p += a * D.ret; else if (zero && part && D.even) p += Math.floor(a / 2); } return p; }
 function ncPlay(me, c, b) { const n = S.docs['nations/' + me.id]; if (!n) return { err: 'Found a nation first.' }; const H0 = S.ncas.hands[me.id], mid = String(b.g) === 'bj' && String(b.op2) !== 'deal' && H0 && H0.c === c.u; /* a hand already dealt can always be finished */ const why = mid ? null : ncBlocked(c, me.id); if (why) return { err: why };
   const g = String(b.g || ''), op = String(b.op2 || ''), now = Date.now(); if (!NC.games[g] || !c.g[g].on) return { err: 'That game is not open here.' }; const x = ncX(c), hi = !b.comp && ncHr(c, Math.floor(+b.bet || 0)), r = ncRules(c, g, hi), cash = n.cash || 0;
   const stake = (mult, bet) => { if (b.comp) { const cp = x.comps[me.id]; if (!cp) return { err: 'You have no free bet waiting at this casino.' }; const mx0 = ncMaxBet(c, g, null, mult, me.id); if (cp.amt > mx0) return { err: `Your ${WP.moneyS(cp.amt)} free bet is too big for that bet right now. Try a bet with a smaller top prize.` }; delete x.comps[me.id]; return { bet: cp.amt, comp: 1 }; }
     bet = Math.floor(+bet); if (!(bet >= r.min)) return { err: `The minimum bet here is ${WP.moneyS(r.min)}.` }; const mx = ncMaxBet(c, g, n, mult, me.id); if (bet > mx) return { err: mx < r.min ? 'This casino cannot cover a bet that size right now.' : `The most this casino can take on that bet is ${WP.moneyS(mx)}.` }; if (bet > cash) return { err: 'You do not have that much in your treasury.' };
     core.finSync(null, n); n.cash -= bet; core.finSync(null, n, 'casino'); return { bet }; };
-  if (g === 'bj') { const H = S.ncas.hands[me.id];
+  if (g === 'bj') { const H = S.ncas.hands[me.id] && ncBjN(S.ncas.hands[me.id]), out = h => ({ hand: ncHandView(h, !!h.done), msg: h.done ? h.extra : '' }), more = (amt, why) => { if (!ncBjCover(c, me.id, H, amt)) return `The house cannot cover ${why} right now: its vault is too low for that much on one hand.`; if ((n.cash || 0) < amt) return `Not enough in your treasury to ${why}.`; core.finSync(null, n); n.cash -= amt; core.finSync(null, n, 'casino'); return null; };
     if (op === 'deal') { if (H) return { err: H.c === c.u ? 'Finish your hand first.' : 'You have a hand open at another casino.' }; const s = stake(4, b.bet); if (s.err) return s;
-      const h = { c: c.u, bet: s.bet, comp: s.comp ? 1 : 0, hr: hi ? 1 : 0, p: [ncCard(), ncCard()], d: [ncCard(), ncCard()], rules: r, t: now, dealer: c.dealers[ncRnd(c.dealers.length)] }; S.ncas.hands[me.id] = h;
-      if (ncVal(h.p) === 21 || ncVal(h.d) === 21) return { hand: ncHandView(ncBjEnd(c, me.id, n, h), true), msg: h.extra }; return { hand: ncHandView(h) }; }
+      const h = { c: c.u, bet: s.bet, comp: s.comp ? 1 : 0, hr: hi ? 1 : 0, hands: [{ p: [ncCard(), ncCard()], bet: s.bet }], cur: 0, d: [ncCard(), ncCard()], rules: r, t: now, dealer: c.dealers[ncRnd(c.dealers.length)] }; S.ncas.hands[me.id] = h;
+      if (h.d[0].v === 1 && !h.comp) { h.ins = 'offer'; h.em = ncVal(h.hands[0].p) === 21; return out(h); } /* dealer shows an ace: insurance (or even money) is offered before the peek */
+      ncBjPeek(c, me.id, n, h); return out(h); }
     if (!H || H.c !== c.u) return { err: 'Deal a hand first.' };
-    if (op === 'hit') { H.p.push(ncCard()); if (ncVal(H.p) >= 21) return { hand: ncHandView(ncBjEnd(c, me.id, n, H), true), msg: H.extra }; return { hand: ncHandView(H) }; }
-    if (op === 'stand') return { hand: ncHandView(ncBjEnd(c, me.id, n, H), true), msg: H.extra };
-    if (op === 'dbl') { if (H.comp) return { err: 'A free bet cannot be doubled.' }; const v = ncHandView(H); if (!v.canDbl) return { err: H.rules.dbl === '911' ? 'This casino only lets you double on 9, 10 or 11.' : 'You can only double on your first two cards.' }; if ((n.cash || 0) < H.bet) return { err: 'Not enough in your treasury to double.' }; core.finSync(null, n); n.cash -= H.bet; core.finSync(null, n, 'casino'); H.bet *= 2; H.dbl = 1; H.p.push(ncCard()); return { hand: ncHandView(ncBjEnd(c, me.id, n, H), true), msg: H.extra }; }
-    if (op === 'sur') { if (!ncHandView(H).canSur) return { err: 'Surrender is not allowed here.' }; return { hand: ncHandView(ncBjEnd(c, me.id, n, H, true), true), msg: H.extra }; }
+    if (op === 'ins') { if (H.ins !== 'offer') return { err: 'Insurance is not on offer now.' }; const yes = !!b.v; H.ins = null; const X = H.hands[0];
+      if (H.em) { if (yes) { X.res = 'evenmoney'; X.pay = X.bet * 2; X.done = 1; H.dealerDone = 1; return out(ncBjSettle(c, me.id, n, H, 0)); } ncBjPeek(c, me.id, n, H); return out(H); }
+      if (yes) { const amt = Math.floor(X.bet / 2), e = more(amt, 'take insurance'); if (e) { H.ins = 'offer'; return { err: e }; } H.insAmt = amt; }
+      ncBjPeek(c, me.id, n, H); return out(H); }
+    if (H.ins === 'offer') return { err: H.em ? 'Take even money or decline it first.' : 'Take insurance or decline it first.' };
+    const V = ncHandView(H), X = H.hands[H.cur]; if (!X) return { err: 'That hand is finished.' };
+    if (op === 'hit') { X.p.push(ncCard()); if (ncVal(X.p) >= 21) { X.done = 1; X.res = ncVal(X.p) > 21 ? 'bust' : 'stand'; H.cur++; ncBjNext(c, me.id, n, H); } return out(H); }
+    if (op === 'stand') { X.done = 1; X.res = 'stand'; H.cur++; ncBjNext(c, me.id, n, H); return out(H); }
+    if (op === 'dbl') { if (!V.canDbl) return { err: H.comp ? 'A free bet cannot be doubled.' : H.rules.dbl === '911' ? 'This casino only lets you double on 9, 10 or 11.' : 'You can only double on your first two cards.' }; const e = more(X.bet, 'double'); if (e) return { err: e };
+      X.bet *= 2; X.dbl = 1; X.p.push(ncCard()); X.done = 1; X.res = ncVal(X.p) > 21 ? 'bust' : 'stand'; H.cur++; ncBjNext(c, me.id, n, H); return out(H); }
+    if (op === 'split') { if (!V.canSplit) return { err: H.comp ? 'A free bet cannot be split.' : H.hands.length >= 4 ? 'You can split into four hands at most.' : 'You can only split two cards of the same value.' }; const e = more(X.bet, 'split'); if (e) return { err: e };
+      const aces = X.p[0].v === 1, Y = { p: [X.p.pop()], bet: X.bet, aces: aces ? 1 : 0 }; X.aces = aces ? 1 : 0; H.hands.splice(H.cur + 1, 0, Y); H.split = 1;
+      if (aces) { for (const Z of [X, Y]) { Z.p.push(ncCard()); Z.done = 1; Z.res = 'stand'; } H.cur += 2; } ncBjNext(c, me.id, n, H); return out(H); }
+    if (op === 'sur') { if (!V.canSur) return { err: 'Surrender is not allowed here.' }; X.res = 'surrender'; X.done = 1; H.dealerDone = 1; return out(ncBjSettle(c, me.id, n, H, 0)); }
     return { err: 'Unknown move.' }; }
-  if (g === 'rl') { const bt = String(b.bet2 || ''), m = /^n:(\d{1,2})$/.exec(bt), num = m ? +m[1] : null; const kinds = { red: 2, black: 2, odd: 2, even: 2, low: 2, high: 2, d1: 3, d2: 3, d3: 3 };
-    if (!(kinds[bt] || (num != null && num >= 0 && num <= 36))) return { err: 'Choose a bet on the table.' }; const mult = kinds[bt] || 36, s = stake(mult, b.bet); if (s.err) return s;
-    const slots = r.zero === 'double' ? 38 : 37, k = ncRnd(slots), z = k >= 37 ? '00' : String(k), x = k >= 37 ? 0 : k, zero = k === 0 || k >= 37, RED = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36], red = RED.includes(x);
-    let win = false; if (num != null) win = !zero && x === num || (num === 0 && k === 0); else if (!zero) win = bt === 'red' ? red : bt === 'black' ? !red : bt === 'odd' ? x % 2 === 1 : bt === 'even' ? x % 2 === 0 : bt === 'low' ? x <= 18 : bt === 'high' ? x >= 19 : bt === 'd1' ? x <= 12 : bt === 'd2' ? x >= 13 && x <= 24 : x >= 25;
-    let pay = win ? s.bet * mult : 0; if (!win && zero && r.part && kinds[bt] === 2) pay = Math.floor(s.bet / 2);
-    { const x = ncX(c); x.rlh = [{ n: z, c: zero ? 'g' : red ? 'r' : 'b', t: now }, ...(x.rlh || [])].slice(0, 30); } // Dec 12: the wheel's history, shared by everyone at this casino's table
-    const R = ncSettle(c, me.id, n, 'rl', s.bet, pay, `${z} ${zero ? 'green' : red ? 'red' : 'black'}`, s.comp); return { hr: hi, spin: { n: z, col: zero ? 'g' : red ? 'r' : 'b', bet: bt, pay, net: R.net, part: !win && pay > 0 }, msg: R.extra }; }
+  if (g === 'rl') { const dbl = r.zero === 'double', L = dbl ? NCRL.d : NCRL.s; let B = b.bets && typeof b.bets === 'object' && !Array.isArray(b.bets) ? b.bets : null;
+    if (!B) { const bt = String(b.bet2 || ''), m = /^n:(\d{1,2})$/.exec(bt); B = { [m ? 'i:' + (+m[1]) : bt]: b.bet }; } /* the old one-bet form */
+    const ks = Object.keys(B); if (!ks.length) return { err: 'Place a bet on the table first.' }; if (ks.length > 80) return { err: 'That is too many bets for one spin.' }; if (b.comp && ks.length !== 1) return { err: 'A free bet goes on one spot. Clear the table and place one chip.' };
+    for (const k of ks) if (!L[k]) return { err: 'One of those bets is not on this table.' };
+    let bets, tot; if (b.comp) { const cp = x.comps[me.id]; if (!cp) return { err: 'You have no free bet waiting at this casino.' }; bets = [[ks[0], cp.amt]]; tot = cp.amt; }
+    else { bets = []; tot = 0; for (const k of ks) { const a = Math.floor(+B[k]); if (!(a >= r.min)) return { err: `Each bet must be at least ${WP.moneyS(r.min)}.` }; if (a > r.max) return { err: `The most on any one bet here is ${WP.moneyS(r.max)}.` }; bets.push([k, a]); tot += a; } }
+    const hi2 = !b.comp && ncHr(c, tot), r2 = ncRules(c, 'rl', hi2), outs = dbl ? 38 : 37; let worst = 0; for (let k = 0; k < outs; k++) worst = Math.max(worst, ncRlPay(L, bets, k === 37 ? 37 : k, r2.part));
+    const cap = Math.floor(c.vault * ncCover(c, me.id)); if (worst > cap) return { err: `The house cannot cover that layout. The most it could have to pay is ${WP.moneyS(worst)}, and ${c.name} can pay at most ${WP.moneyS(cap)} on one spin.` };
+    if (!b.comp && tot > cash) return { err: 'You do not have that much in your treasury.' };
+    if (b.comp) delete x.comps[me.id]; else { core.finSync(null, n); n.cash -= tot; core.finSync(null, n, 'casino'); }
+    const k = ncRnd(outs), z = k === 37 ? '00' : String(k), zero = k === 0 || k === 37, red = NCRL.RED.includes(k), col = zero ? 'g' : red ? 'r' : 'b', pay = ncRlPay(L, bets, k, r2.part), wins = bets.filter(([key]) => L[key].set.has(k)).map(([key]) => key), part = zero && r2.part && bets.some(([key]) => L[key].even);
+    { const xx = ncX(c); xx.rlh = [{ n: z, c: col, t: now }, ...(xx.rlh || [])].slice(0, 30); }
+    const R = ncSettle(c, me.id, n, 'rl', tot, pay, `${z} ${zero ? 'green' : red ? 'red' : 'black'} · ${bets.length} bet${bets.length > 1 ? 's' : ''}`, b.comp ? 1 : 0);
+    return { hr: hi2, spin: { n: z, col, pay, net: R.net, part, wins, bet: tot }, msg: R.extra }; }
   if (g === 'sl') { const K = ncSlotK(c, hi), top = 60 * K, s = stake(top, b.bet); if (s.err) return s; const T = NCS.w.reduce((a, b2) => a + b2, 0), spin = () => { let x = ncRnd(T); for (let i = 0; i < 6; i++) { if (x < NCS.w[i]) return i; x -= NCS.w[i]; } return 0; };
     const R3 = [spin(), spin(), spin()], three = R3[0] === R3[1] && R3[1] === R3[2], two = !three && R3[0] === R3[1], mult = three ? NCS.p3[R3[0]] * K : two ? NCS.p2[R3[0]] * K : 0; let pay = Math.floor(s.bet * mult), jp = 0;
     const cut = Math.floor(s.bet * NC.jpCut); c.pr.jp = (c.pr.jp || 0) + cut; c.vault -= cut; if (three && R3[0] === 5 && c.pr.jp > 0) { jp = c.pr.jp; c.pr.jp = 0; pay += jp; c.vault += jp; }
@@ -2454,13 +2516,13 @@ function ncSet(me, c, b) { const n = S.docs['nations/' + me.id], k = String(b.k 
     if (k === 'shoffer') { const o = v || {}, nsh = Math.floor(+o.n), price = num(o.price, NCX.sh.price[0], NCX.sh.price[1]); if (!(nsh >= 0) || ncIssued(c) + nsh > NCX.sh.max) return bad(`You can sell up to ${NCX.sh.max} of the casino's 100 shares in total. ${ncIssued(c)} are already held by investors.`); if (price == null) return bad(`Price per share: ${WP.moneyS(NCX.sh.price[0])} to ${WP.moneyS(NCX.sh.price[1])}.`); x.sh.offer = nsh; x.sh.price = Math.floor(price); ncLog(c, 'own', nsh ? `Offered ${nsh} share${nsh > 1 ? 's' : ''} at ${WP.moneyS(price)} each.` : 'Share offer withdrawn.'); return { msg: nsh ? `${nsh} share${nsh > 1 ? 's are' : ' is'} on offer at ${WP.moneyS(price)} each.` : 'No shares are on offer.' }; } }
   if (k === 'dealers') { c.dealers = ncDealers(c.u + Date.now()); return { msg: 'A new shift of dealers is on the floor.' }; }
   return bad('Unknown setting.'); }
-function ncClose(c, why) { for (const [u, cu] of Object.entries(S.ncas.at)) if (cu === c.u) delete S.ncas.at[u]; for (const [u, h] of Object.entries(S.ncas.hands)) if (h.c === c.u) { const n = S.docs['nations/' + u]; if (n) ncPlayerMoney(u, n, h.bet, null); delete S.ncas.hands[u]; } /* hands in play are returned */
+function ncClose(c, why) { for (const [u, cu] of Object.entries(S.ncas.at)) if (cu === c.u) delete S.ncas.at[u]; for (const [u, h] of Object.entries(S.ncas.hands)) if (h.c === c.u) { const n = S.docs['nations/' + u]; if (n && !h.comp) ncPlayerMoney(u, n, ncBjStaked(ncBjN(h)), null); delete S.ncas.hands[u]; } /* hands in play are returned */
   { const x = ncX(c); if (x.tour) { c.vault += x.tour.pot; x.tour = null; } for (const cp of Object.values(x.comps)) c.vault += cp.amt; x.comps = {}; /* investors get back what they paid before the owner gets the rest */ let pool = Math.max(0, c.vault + (c.pr.jp || 0)); for (const [u, h] of Object.entries(x.sh.held)) { const amt = Math.min(pool, Math.floor(h.paid || 0)); if (amt > 0 && ncPay(u, amt)) { pool -= amt; addNote(u, 'economy', `💼 ${c.name} has closed. Your ${h.n} share${h.n > 1 ? 's were' : ' was'} bought back for ${WP.moneyS(amt)}.`); } } x.sh.held = {}; c.vault = pool; c.pr.jp = 0; }
   const back = Math.max(0, Math.floor(c.vault + (c.pr.jp || 0))); if (back) ncOwnerMoney(c.u, back); delete S.ncas.c[c.u]; ncPush(); return back; }
 function ncPush() { try { broadcast('ncas', Object.values(S.ncas.c).map(c => ({ u: c.u, h: c.h, name: c.name, col: c.col, open: ncOpenNow(c) }))); } catch (e) {} }
 // every few minutes: upkeep and salaries out of the vault, security incidents, stale hands, owners whose nation is gone
 let ncLast = Date.now(); function ncLoop() { try { const now = Date.now(), dt = now - ncLast; if (dt < 5 * 60e3) return; ncLast = now; let any = false;
-  for (const [u, h] of Object.entries(S.ncas.hands)) if (now - h.t > 15 * 60e3) { const c = S.ncas.c[h.c], n = S.docs['nations/' + u]; if (c && n) { ncBjEnd(c, u, n, h); any = true; } else { if (n) ncPlayerMoney(u, n, h.bet, null); delete S.ncas.hands[u]; } }
+  for (const [u, h] of Object.entries(S.ncas.hands)) if (now - h.t > 15 * 60e3) { const c = S.ncas.c[h.c], n = S.docs['nations/' + u]; if (c && n) { ncBjEnd(c, u, n, h); any = true; } else { if (n && !h.comp) ncPlayerMoney(u, n, ncBjStaked(ncBjN(h)), null); delete S.ncas.hands[u]; } }
   for (const c of Object.values(S.ncas.c)) { const hrs = (now - (c.up || now)) / HOUR; if (hrs <= 0) continue; c.up = now; const cost = Math.floor(ncUpkeepD(c) * hrs / 24); const wasOpen = ncOpenNow(c); c.vault = Math.max(0, c.vault - cost); any = true;
     if (wasOpen && !ncOpenNow(c) && c.vault < NC.minVault) { ncLog(c, 'warn', 'The vault fell below the minimum. The tables are closed until you deposit more.'); addNote(c.u, 'economy', `🏛 ${c.name}: the vault fell below ${WP.moneyS(NC.minVault)}, so the tables have closed. Deposit more to reopen them.`); }
     if (c.vault >= NC.minVault && ncOpenNow(c) && ncF() < .01 * hrs) { const loss = Math.floor(c.vault * (.003 + ncF() * .009)), caught = ncF() < NC.catchP[c.st.sec || 0], who = ['a card counter', 'a team with a hidden camera', 'a dealer on the take', 'a slot-machine cheat', 'a ring of past-posters at roulette'][ncRnd(5)];
@@ -2472,6 +2534,8 @@ setInterval(ncLoop, 60e3).unref();
 // is who is the house: stakes go into the casino's vault and wins come out of it. No shared jackpots, tournament or free spins at a nation casino.
 const ncQuiet = () => {}; // Dec 11 (owner): only casino openings and closings go to World Chat; wins, jackpots and happy hours stay inside the casino
 S.ncas.at = S.ncas.at || {};
+// Dec 12: one-time repair. Until today a nation-casino bet added the money paid back to the player's casino total instead of the result (paid back minus the stake), so each player's total was too high by the stakes they placed there. Take those stakes back out.
+if (!S.migNcNet1) { for (const c of Object.values(S.ncas.c || {})) for (const [u, v] of Object.entries(c.vis || {})) { const n = S.docs['nations/' + u]; if (n && n.casino && v.w > 0) n.casino.net = (n.casino.net || 0) - v.w; } S.migNcNet1 = 1; try { persist(); } catch (e) {} }
 const wcOff = () => !S.config.wcOn; // the World Casino's own tables are closed unless the owner switches them back on
 const NCW = { g: { slots: ['🎰', 'Slot machines'], bac: ['🂡', 'Baccarat'], craps: ['🎲', 'Craps'], vp: ['🃏', 'Video Poker'], crash: ['📈', 'Crash'] }, mult: { bac: 9, craps: 8, vp: 250, crash: 100 } };
 const ncWg = c => (c.wg = c.wg && typeof c.wg === 'object' ? c.wg : { slots: 1, bac: 1, craps: 1, vp: 1, crash: 1, off: {} });
