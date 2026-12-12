@@ -1828,7 +1828,7 @@ function Core(PD, CARDS) {
   // and an empty market sells nothing. Foreign suppliers deliver part of the world's shortfall every 10 minutes (only while the
   // stock is below its normal level; a commodity the world makes enough of gets a small trickle instead), computer nations sell their surplus into it, and each nation can import only so much in 24 hours.
   // Food has an emergency import at a steep price, for a nation that is about to run out, so a shortage hurts but never kills.
-  const MKT = { glutAt: 2, glutH: .02, refH: 24, cap: 4, sup: .4, trickle: .25, elast: .75, pmin: .55, pmax: 4, limPad: .1, emerX: 3, emerH: 24, emerLow: 12, histH: 168,
+  const MKT = { glutAt: 2, glutH: .05, glutR: { oil: { at: 1, h: .06 } } /* Dec 11 (owner): oil is meant to be scarce, so foreign buyers take any oil above its normal level */, refH: 24, cap: 4, sup: .4, trickle: .25, elast: .75, pmin: .55, pmax: 4, limPad: .1, emerX: 3, emerH: 24, emerLow: 12, histH: 168,
     floor: { food: 2e5, oil: 1e5, steel: 1e5, goods: 6e4, mun: 4000 }, perHex: { food: 500, oil: 400, steel: 400, goods: 150, mun: 8 }, limMin: { food: 40000, oil: 8000, steel: 8000, goods: 8000, mun: 150 } };
   const mkOn = W => !!(W && W.MK && W.MK.on && W.MK.stock);
   function mktDemand(W) { if (W._mkd && W._mkd.t === W.now) return W._mkd; const c = {}, p = {}; let munCap = 0; for (const r in RES) { c[r] = 0; p[r] = 0; }
@@ -1860,8 +1860,8 @@ function Core(PD, CARDS) {
     const sup = mkSup(W); M.del = M.del || {}; M.ref = { ...d.ref };
     for (const r in RES) { const short = Math.max(0, d.c[r] - d.p[r]); let s = M.stock[r] || 0; const s0 = s;
       for (let i = 0; i < k; i++) if (s < d.ref[r]) s = Math.min(d.ref[r], s + (short > 0 ? sup * short : MKT.trickle * d.ref[r] / 144));
-      /* foreign buyers: when a stock is more than twice its normal level, they take 2% of the excess every hour, so a glut clears and the price recovers */
-      const s1 = s; for (let i = 0; i < k; i++) { const over = s - d.ref[r] * MKT.glutAt; if (over > 0) s -= over * MKT.glutH / 6; else break; }
+      /* foreign buyers: when a stock is more than twice its normal level, they take 5% of the excess every hour (oil: anything above its normal level, 6% an hour), so a glut clears and the price recovers */
+      const s1 = s, gR = MKT.glutR[r] || {}, gAt = gR.at != null ? gR.at : MKT.glutAt, gH = gR.h != null ? gR.h : MKT.glutH; for (let i = 0; i < k; i++) { const over = s - d.ref[r] * gAt; if (over > 0) s -= over * gH / 6; else break; }
       M.stock[r] = Math.round(s); M.del[r] = Math.round((M.del[r] || 0) + s1 - s0); M.out = M.out || {}; M.out[r] = Math.round((M.out[r] || 0) + s1 - s); }
     return mkHist(W) ? 2 : 1; }
   function prices(W) { const p = {}; for (const k in RES) { const m_ = mkOn(W) ? mkMul(W, k, mkStock(W, k)) : mktMult(W, mktNets(W, k, null).other); p[k] = Math.round(RES[k].p * m_ * (W.m.price[k] || 1)); } return p; }

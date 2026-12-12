@@ -2949,7 +2949,7 @@ const fairView = f => ({ hash: sha256(f.seed), client: f.client, nonce: f.nonce,
 
 // Dec 11 (owner): nations whose leader has not been seen for core.IDLE_D days are marked idle (n.idle = when they were last seen). Attacking them adds
 // no aggression, and World Chat says so. The mark goes the moment the leader comes back (touch), and the chat is told that too.
-function idleMark(W, now) { const gone = [], days = core.IDLE_D; for (const [u, n] of Object.entries(W.A)) { if (!n || n.ai || BOTS.isBot(u) || !S.users[u]) continue; const ls = (S.meta[u] || {}).lastSeen || 0;
+function idleMark(W, now) { const gone = [], days = core.IDLE_D; for (const [u, n] of Object.entries(W.A)) { if (!n || n.ai || BOTS.isBot(u) || !S.users[u]) continue; if (n.vac > now) { if (n.idle) { delete n.idle; const d0 = S.docs['nations/' + u]; if (d0) delete d0.idle; } continue; } /* on vacation: protected, never announced */ const ls = (S.meta[u] || {}).lastSeen || 0;
     if (ls && now - ls >= days * 864e5) { if (!n.idle) { n.idle = ls; const d = S.docs['nations/' + u]; if (d && d !== n) d.idle = ls; gone.push(n.name); } } }
   if (!gone.length) return; persist(); publicCache = null; SW = null;
   const list = gone.length > 8 ? gone.slice(0, 8).join(', ') + ` and ${gone.length - 8} more` : gone.length > 1 ? gone.slice(0, -1).join(', ') + ' and ' + gone[gone.length - 1] : gone[0];
