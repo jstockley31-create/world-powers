@@ -2242,6 +2242,199 @@ async function cnRoute(req, res, me) { if (req.method === 'GET') { const v = cnV
   if (op === 'fair' && !(C.cur && C.cur.kind === 'bj')) return send(res, 200, { fair: (C.fair || [])[Math.max(0, b.t | 0)] || null });
   if (['bet', 'unbet', 'hit', 'stand', 'dbl', 'chat', 'fair'].includes(op)) { const err = cnBj(me.id, op, b); if (err && typeof err === 'object') return send(res, 200, err); if (err) return fail_(err); if (op !== 'chat') persist(); return send(res, 200, cnView(me.id)); }
   return fail_('Unknown request.'); }
+// ===================== Dec 11 (owner): NATION CASINOS =====================
+// Any nation can buy a licence and run its own casino on one of its provinces. The owner stocks a VAULT from its treasury: players bet from their own
+// treasuries, losses go into the vault and wins are paid out of it, so a casino is a real business with real risk. The owner sets the games and house
+// rules (within fair limits, always shown to players as return-to-player), the name, theme and décor, promotions (happy hours, cashback, first-bet
+// insurance, a progressive jackpot) and staff (pit boss: bigger bets; security: stops cheats; VIP host: rewards regulars). Casinos are neutral ground:
+// they cannot be robbed or seized. Owners cannot play at their own casino, nor can anyone on the same connection. All results use the secure random source.
+// State: S.ncas = { c: { owner: casino }, hands: { player: blackjack hand } }. Admin switch: config.ncas (false = off); licence price: config.ncLic.
+S.ncas = S.ncas && typeof S.ncas === 'object' ? S.ncas : {}; S.ncas.c = S.ncas.c || {}; S.ncas.hands = S.ncas.hands || {};
+const NC = { licence: 25e9, minVault: 10e9, startVault: 10e9, baseUp: 1e8, drinks: 2e7, decorUp: 1e7, maxCas: 1, nameMax: 32, sloganMax: 90,
+  share: [.02, .035, .05, .075], pit: [0, 5e7, 1.5e8, 4e8], sec: [0, 4e7, 1.2e8, 3e8], host: [0, 3e7, 9e7, 2.5e8], catchP: [.1, .5, .75, .95],
+  rtp: [.88, .98], dEdge: [.01, .06], cbMax: .02, vipCb: .005, vipN: 25, fbiMax: 1e9, hhH: [1, 3], hhGap: 6, jpCut: .01, bigChat: 5e9,
+  themes: { vegas: ['Vegas Strip', '#ffcf5a', '#3a0f2a', ['🍒', '🍋', '🔔', '⭐', '7️⃣', '💎']], monte: ['Monte Carlo', '#e8d9a8', '#0f2233', ['♠️', '♥️', '🥂', '🎩', '👑', '💎']], desert: ['Desert Palace', '#f2b25c', '#3b200c', ['🐪', '🌴', '🏺', '🌙', '🦂', '💎']],
+    tokyo: ['Neon Tokyo', '#ff5fd2', '#12062a', ['🍣', '🎎', '🏮', '⛩️', '🐉', '💎']], river: ['Riverboat', '#d9a35b', '#1b140c', ['⚓', '🎲', '🃏', '🎺', '🛶', '💎']], alpine: ['Alpine Lodge', '#bfe3ff', '#0d1f2e', ['🏔️', '🧀', '⛷️', '🔔', '🦌', '💎']],
+    pirate: ['Pirate Cove', '#ffd36e', '#06212a', ['🦜', '💰', '🗺️', '⚓', '☠️', '💎']], deco: ['Art Deco', '#e5c07b', '#101418', ['🍸', '🎷', '💃', '🎩', '🌃', '💎']] },
+  decor: { chand: ['Crystal chandeliers', 2e8, '💡'], fount: ['Lobby fountain', 3e8, '⛲'], band: ['Live jazz band', 1.5e8, '🎷'], neon: ['Giant neon sign', 1e8, '🌟'], carpet: ['Gold carpet', 2.5e8, '🟨'], aqua: ['Shark aquarium', 4e8, '🦈'], pool: ['Rooftop pool', 6e8, '🏊'], art: ['Art gallery', 3.5e8, '🖼'] },
+  games: { bj: 'Blackjack', rl: 'Roulette', sl: 'Slots', dc: 'Dice' },
+  first: ['Rosa', 'Marco', 'Ines', 'Theo', 'Ama', 'Kenji', 'Lena', 'Omar', 'Priya', 'Sven', 'Yara', 'Diego', 'Mei', 'Felix', 'Noor', 'Arlo', 'Zuri', 'Hugo', 'Sasha', 'Luca'],
+  last: ['Vance', 'Moreau', 'Okafor', 'Silva', 'Tanaka', 'Novak', 'Haddad', 'Reyes', 'Lindqvist', 'Costa', 'Adeyemi', 'Brennan', 'Kaur', 'Duval', 'Ivanova', 'Marsh'] };
+// slots: three reels of six symbols (weights below); three of a kind pays P3, the first two matching pays P2. The owner's return-to-player scales every pay.
+const NCS = { w: [30, 25, 20, 14, 8, 3], p3: [5, 8, 12, 20, 40, 60], p2: [1, 1.5, 2, 2.5, 4, 6] };
+NCS.base = (() => { const W = NCS.w, T = W.reduce((a, b) => a + b, 0); let e = 0; for (let a = 0; a < 6; a++) for (let b = 0; b < 6; b++) for (let c = 0; c < 6; c++) { const p = W[a] * W[b] * W[c] / T ** 3; e += p * (a === b && b === c ? NCS.p3[a] : a === b ? NCS.p2[a] : 0); } return e; })();
+const ncOn = () => S.config.ncas !== false && !S.fresh && !S.config.chaos && S.config.casino !== false;
+const ncLic = () => S.config.ncLic != null ? Math.max(0, +S.config.ncLic || 0) : NC.licence;
+const ncRnd = n => crypto.randomInt(n), ncF = () => crypto.randomInt(1e9) / 1e9;
+const ncTxt = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+function ncDealers(seed) { const h = crypto.createHash('sha256').update(String(seed)).digest(), out = []; for (let i = 0; i < 4; i++) out.push(NC.first[h[i] % NC.first.length] + ' ' + NC.last[h[i + 8] % NC.last.length]); return out; }
+function ncNew(u, name, theme, h) { const now = Date.now(); return { u, id: 'nc' + now.toString(36), name, slogan: '', theme, col: NC.themes[theme][1], h, t: now, vault: 0, open: true,
+  g: { bj: { on: 1, pay: '3:2', s17: 1, dbl: 'any', sur: 0, min: 1e5, max: 5e9 }, rl: { on: 1, zero: 'single', part: 0, min: 1e5, max: 5e9 }, sl: { on: 1, rtp: .95, min: 1e5, max: 5e9 }, dc: { on: 1, edge: .02, min: 1e5, max: 5e9 } },
+  pr: { hh: null, hhAt: 0, cb: 0, fbi: 0, fbiCap: 1e8, jp: 0, drinks: 0 }, st: { pit: 0, sec: 0, host: 0 }, dealers: ncDealers(u + now), decor: [], s: { wag: 0, net: 0, plays: 0, days: {}, big: [] }, vis: {}, log: [], up: now }; }
+function ncLog(c, k, x) { c.log.unshift({ t: Date.now(), k, x }); c.log = c.log.slice(0, 60); }
+const ncHH = (c, g) => !!(c.pr.hh && c.pr.hh.g === g && c.pr.hh.until > Date.now());
+// the rules a game plays by right now (happy hour improves them for players)
+function ncRules(c, g) { const r = { ...c.g[g] }; if (!ncHH(c, g)) return r;
+  if (g === 'sl') r.rtp = Math.min(.99, r.rtp + .02); else if (g === 'dc') r.edge = Math.max(.005, r.edge - .01); else if (g === 'rl') { r.zero = 'single'; r.part = 1; } else if (g === 'bj') { r.pay = '3:2'; r.s17 = 1; r.sur = 1; r.dbl = 'any'; } return r; }
+// house edge (shown to players as return to player)
+function ncEdge(c, g) { const r = ncRules(c, g); if (g === 'sl') return 1 - r.rtp; if (g === 'dc') return r.edge; if (g === 'rl') return r.zero === 'double' ? (r.part ? .0263 : .0526) : (r.part ? .0135 : .027);
+  let e = .005; if (r.pay === '6:5') e += .0139; if (!r.s17) e += .002; if (r.dbl === '911') e += .0011; if (r.sur) e -= .0008; return e; }
+const ncCb = (c, u) => { const v = c.vis[u]; return Math.min(.035, (c.pr.cb || 0) + (v && v.n >= NC.vipN ? NC.vipCb * (c.st.host || 0) : 0)); };
+function ncRating(c) { const now = Date.now(), on = Object.keys(NC.games).filter(g => c.g[g].on), av = on.length ? on.reduce((t, g) => t + ncEdge(c, g), 0) / on.length : .05;
+  let r = 1 + (av <= .02 ? 1.5 : av <= .035 ? 1 : av <= .05 ? .5 : 0) + c.st.host * .35 + c.decor.length * .15 + (c.pr.hh && c.pr.hh.until > now ? .3 : 0) + (c.pr.cb > 0 ? .2 : 0) + (c.pr.fbi ? .2 : 0) + (c.pr.jp >= 1e9 ? .3 : 0) + (c.pr.drinks ? .15 : 0);
+  const v7 = Object.values(c.vis).filter(v => now - v.t < 7 * 864e5).length; r += v7 >= 10 ? .5 : v7 >= 3 ? .25 : 0; return Math.max(1, Math.min(5, Math.round(r * 2) / 2)); }
+const ncShare = c => NC.share[c.st.pit || 0];
+const ncSlotK = c => ncRules(c, 'sl').rtp / NCS.base;
+function ncMaxBet(c, g, n, mult) { const r = c.g[g]; return Math.max(0, Math.floor(Math.min(r.max, c.vault * ncShare(c) / Math.max(1, mult), n ? core.casinoMax(n) : Infinity))); }
+const ncMult = { bj: 4, rl: 36, sl: () => 1, dc: 50 };
+const ncOpenNow = c => c.open && c.vault >= NC.minVault && !!S.docs['nations/' + c.u];
+function ncUpkeepD(c) { return NC.baseUp + NC.pit[c.st.pit] + NC.sec[c.st.sec] + NC.host[c.st.host] + (c.pr.drinks ? NC.drinks : 0) + c.decor.length * NC.decorUp; }
+function ncPlayerMoney(u, n, d, bet, gname, detail, cas) { core.finSync(null, n); n.cash = (n.cash || 0) + d; core.finSync(null, n, 'casino'); const cs = n.casino = n.casino || { played: 0, wagered: 0, net: 0, best: 0, hist: [] };
+  if (bet != null) { cs.played = (cs.played || 0) + 1; cs.wagered = (cs.wagered || 0) + bet; const net = d; cs.net = (cs.net || 0) + net; if (net > (cs.best || 0)) cs.best = net; cs.hist = [{ t: Date.now(), g: '🏛 ' + gname, bet, net, d: `${cas} · ${detail}` }, ...(cs.hist || [])].slice(0, 12); }
+  setDoc('nations', u, n); try { sendNation(u); } catch (e) {} }
+function ncOwnerMoney(u, d) { const n = S.docs['nations/' + u]; if (!n) return false; core.finSync(null, n); n.cash = (n.cash || 0) + d; core.finSync(null, n, 'casino'); setDoc('nations', u, n); try { sendNation(u); } catch (e) {} return true; }
+// one finished bet: the stake already left the player's treasury; pay is what comes back. Updates the vault, cashback, insurance, stats and the big-win feed.
+function ncSettle(c, u, n, g, bet, pay, detail) { const now = Date.now(), v = c.vis[u] = c.vis[u] || { n: 0, w: 0, net: 0, t: now, first: now }; let back = pay, extra = '';
+  if (pay < bet) { if (c.pr.fbi && !v.ins && v.n === 0) { const ref = Math.min(bet - pay, c.pr.fbiCap || 0); if (ref > 0) { back += ref; v.ins = 1; extra = ` First-bet insurance returned ${WP.moneyS(ref)}.`; } }
+    else { const cb = Math.floor((bet - pay) * ncCb(c, u)); if (cb > 0) { back += cb; extra = ` Cashback ${WP.moneyS(cb)}.`; } } }
+  c.vault += bet - back; const net = back - bet; ncPlayerMoney(u, n, back, bet, NC.games[g], detail, c.name);
+  v.n++; v.w += bet; v.net += net; v.t = now; c.s.wag += bet; c.s.net -= net; c.s.plays++; const dk = new Date(now).toISOString().slice(0, 10), D = c.s.days[dk] = c.s.days[dk] || { w: 0, net: 0, p: 0, v: [] }; D.w += bet; D.net -= net; D.p++; if (!D.v.includes(u)) D.v.push(u);
+  const ks = Object.keys(c.s.days).sort(); for (const k of ks.slice(0, Math.max(0, ks.length - 21))) delete c.s.days[k];
+  if (net >= 1e9 || (bet >= 1e7 && back >= bet * 20)) { c.s.big.unshift({ t: now, u, name: n.name, g, bet, win: net }); c.s.big = c.s.big.slice(0, 15); ncLog(c, 'win', `${n.name} won ${WP.moneyS(net)} at ${NC.games[g]}.`); if (net >= NC.bigChat) systemMessage(`🏛 BIG WIN at ${c.name}: ${n.name} won ${WP.moneyS(net)} at ${NC.games[g]}!`); }
+  return { net, back, extra }; }
+function ncLight(c, viewer) { const n = S.docs['nations/' + c.u] || {}, now = Date.now(), vn = viewer ? S.docs['nations/' + viewer] : null;
+  return { u: c.u, name: c.name, slogan: c.slogan, theme: c.theme, col: c.col, h: c.h, pn: (core.P[c.h] || {}).n || '', owner: n.name || 'A nation', ownerCol: n.color || '#888', open: ncOpenNow(c), rating: ncRating(c), t: c.t,
+    games: Object.fromEntries(Object.keys(NC.games).map(g => [g, c.g[g].on ? { rtp: Math.round((1 - ncEdge(c, g)) * 1000) / 10, max: ncMaxBet(c, g, vn, g === 'sl' ? 60 * ncSlotK(c) : g === 'rl' ? 2 : g === 'dc' ? 2 : 4), min: c.g[g].min } : null])),
+    hh: c.pr.hh && c.pr.hh.until > now ? c.pr.hh : null, cb: Math.round(ncCb(c, viewer) * 1000) / 10, fbi: c.pr.fbi ? c.pr.fbiCap : 0, jp: c.pr.jp || 0, drinks: !!c.pr.drinks, decor: c.decor, vaultTier: c.vault >= 1e11 ? 4 : c.vault >= 2e10 ? 3 : c.vault >= 5e9 ? 2 : 1,
+    v7: Object.values(c.vis).filter(v => now - v.t < 7 * 864e5).length, plays: c.s.plays, mine: c.u === viewer,
+    wg: (() => { const w = ncWg(c); return { games: Object.keys(NCW.g).filter(g => w[g]), nm: Object.keys(core.CASINO.machines).filter(m => !w.off[m]).length, off: w.off, max: Object.fromEntries(Object.keys(NCW.mult).map(g => [g, ncWMax(c, g)])), slotMax: ncWMax(c, 'slots') }; })() }; }
+function ncDetail(c, viewer) { const L = ncLight(c, viewer), v = c.vis[viewer], h = S.ncas.hands[viewer];
+  return { ...L, dealers: c.dealers, symbols: NC.themes[c.theme][3], themeN: NC.themes[c.theme][0], bg: NC.themes[c.theme][2], rules: Object.fromEntries(Object.keys(NC.games).map(g => [g, ncRules(c, g)])), slotK: ncSlotK(c), p3: NCS.p3, p2: NCS.p2,
+    big: c.s.big.slice(0, 8).map(b => ({ t: b.t, name: b.name, g: b.g, gn: b.gn, win: b.win })), me: v ? { n: v.n, w: v.w, net: v.net, vip: v.n >= NC.vipN } : null, hand: h && h.c === c.u ? ncHandView(h, false) : null, share: ncShare(c), vault: viewer === c.u ? c.vault : undefined, blocked: ncBlocked(c, viewer) }; }
+function ncFull(c) { const now = Date.now(); return { ...ncDetail(c, c.u), vault: c.vault, g: c.g, pr: c.pr, st: c.st, open0: c.open, s: { wag: c.s.wag, net: c.s.net, plays: c.s.plays, days: c.s.days }, log: c.log.slice(0, 40), upkeep: ncUpkeepD(c), minVault: NC.minVault,
+  visitors: Object.entries(c.vis).sort((a, b) => b[1].t - a[1].t).slice(0, 20).map(([u, v]) => ({ name: (S.docs['nations/' + u] || {}).name || 'A nation', n: v.n, w: v.w, net: v.net, t: v.t, vip: v.n >= NC.vipN })), hhReady: !c.pr.hhAt || now - c.pr.hhAt >= NC.hhGap * HOUR ? 0 : c.pr.hhAt + NC.hhGap * HOUR }; }
+function ncBlocked(c, u) { if (!u) return 'Sign in to play.'; if (u === c.u) return 'You cannot play at your own casino.'; if (sharesNetwork(u, c.u)) return 'You share a connection with the owner, so you cannot play here.'; if (!ncOpenNow(c)) return c.open ? 'The tables are closed: the vault is too low to cover the bets.' : 'The owner has closed the doors for now.'; return null; }
+// blackjack: an infinite six-deck shoe (every card drawn from a full set), dealer peeks for blackjack
+const ncCard = () => ({ v: 1 + ncRnd(13), s: '♠♥♦♣'[ncRnd(4)] });
+const ncVal = cs => { let t = 0, a = 0; for (const x of cs) { if (x.v === 1) { t += 11; a++; } else t += Math.min(10, x.v); } while (t > 21 && a) { t -= 10; a--; } return t; };
+const ncSoft = cs => { let t = 0, a = 0; for (const x of cs) { if (x.v === 1) { t += 11; a++; } else t += Math.min(10, x.v); } while (t > 21 && a) { t -= 10; a--; } return a > 0; };
+function ncHandView(h, done) { return { bet: h.bet, p: h.p, d: done || h.done ? h.d : [h.d[0]], pv: ncVal(h.p), dv: done || h.done ? ncVal(h.d) : ncVal([h.d[0]]), done: !!h.done, res: h.res || null, win: h.win || 0, dbl: !!h.dbl, canDbl: !h.done && h.p.length === 2 && (h.rules.dbl === 'any' || [9, 10, 11].includes(ncVal(h.p))), canSur: !h.done && h.p.length === 2 && !!h.rules.sur, dealer: h.dealer }; }
+function ncBjEnd(c, u, n, h, sur) { const r = h.rules, pv = ncVal(h.p), nat = h.p.length === 2 && pv === 21 && !h.dbl, dNat = h.d.length === 2 && ncVal(h.d) === 21; let pay = 0, res;
+  if (sur) { res = 'surrender'; pay = Math.floor(h.bet / 2); } else if (pv > 21) res = 'bust'; else if (nat) { if (dNat) { res = 'push'; pay = h.bet; } else { res = 'blackjack'; pay = h.bet + Math.floor(h.bet * (r.pay === '6:5' ? 1.2 : 1.5)); } } else if (dNat) res = 'lose';
+  else { while (ncVal(h.d) < 17 || (!r.s17 && ncVal(h.d) === 17 && ncSoft(h.d))) h.d.push(ncCard()); const dv = ncVal(h.d); if (dv > 21 || pv > dv) { res = 'win'; pay = h.bet * 2; } else if (pv === dv) { res = 'push'; pay = h.bet; } else res = 'lose'; }
+  const R = ncSettle(c, u, n, 'bj', h.bet, pay, `${pv} vs ${ncVal(h.d)}`); h.done = 1; h.res = res; h.win = R.net; h.extra = R.extra; delete S.ncas.hands[u]; return h; }
+function ncPlay(me, c, b) { const n = S.docs['nations/' + me.id]; if (!n) return { err: 'Found a nation first.' }; const H0 = S.ncas.hands[me.id], mid = String(b.g) === 'bj' && String(b.op2) !== 'deal' && H0 && H0.c === c.u; /* a hand already dealt can always be finished */ const why = mid ? null : ncBlocked(c, me.id); if (why) return { err: why };
+  const g = String(b.g || ''), op = String(b.op2 || ''), now = Date.now(); if (!NC.games[g] || !c.g[g].on) return { err: 'That game is not open here.' }; const r = ncRules(c, g), cash = n.cash || 0;
+  const stake = (mult, bet) => { bet = Math.floor(+bet); if (!(bet >= r.min)) return { err: `The minimum bet here is ${WP.moneyS(r.min)}.` }; const mx = ncMaxBet(c, g, n, mult); if (bet > mx) return { err: mx < r.min ? 'This casino cannot cover a bet that size right now.' : `The most this casino can take on that bet is ${WP.moneyS(mx)}.` }; if (bet > cash) return { err: 'You do not have that much in your treasury.' };
+    core.finSync(null, n); n.cash -= bet; core.finSync(null, n, 'casino'); return { bet }; };
+  if (g === 'bj') { const H = S.ncas.hands[me.id];
+    if (op === 'deal') { if (H) return { err: H.c === c.u ? 'Finish your hand first.' : 'You have a hand open at another casino.' }; const s = stake(4, b.bet); if (s.err) return s;
+      const h = { c: c.u, bet: s.bet, p: [ncCard(), ncCard()], d: [ncCard(), ncCard()], rules: r, t: now, dealer: c.dealers[ncRnd(c.dealers.length)] }; S.ncas.hands[me.id] = h;
+      if (ncVal(h.p) === 21 || ncVal(h.d) === 21) return { hand: ncHandView(ncBjEnd(c, me.id, n, h), true), msg: h.extra }; return { hand: ncHandView(h) }; }
+    if (!H || H.c !== c.u) return { err: 'Deal a hand first.' };
+    if (op === 'hit') { H.p.push(ncCard()); if (ncVal(H.p) >= 21) return { hand: ncHandView(ncBjEnd(c, me.id, n, H), true), msg: H.extra }; return { hand: ncHandView(H) }; }
+    if (op === 'stand') return { hand: ncHandView(ncBjEnd(c, me.id, n, H), true), msg: H.extra };
+    if (op === 'dbl') { const v = ncHandView(H); if (!v.canDbl) return { err: H.rules.dbl === '911' ? 'This casino only lets you double on 9, 10 or 11.' : 'You can only double on your first two cards.' }; if ((n.cash || 0) < H.bet) return { err: 'Not enough in your treasury to double.' }; core.finSync(null, n); n.cash -= H.bet; core.finSync(null, n, 'casino'); H.bet *= 2; H.dbl = 1; H.p.push(ncCard()); return { hand: ncHandView(ncBjEnd(c, me.id, n, H), true), msg: H.extra }; }
+    if (op === 'sur') { if (!ncHandView(H).canSur) return { err: 'Surrender is not allowed here.' }; return { hand: ncHandView(ncBjEnd(c, me.id, n, H, true), true), msg: H.extra }; }
+    return { err: 'Unknown move.' }; }
+  if (g === 'rl') { const bt = String(b.bet2 || ''), m = /^n:(\d{1,2})$/.exec(bt), num = m ? +m[1] : null; const kinds = { red: 2, black: 2, odd: 2, even: 2, low: 2, high: 2, d1: 3, d2: 3, d3: 3 };
+    if (!(kinds[bt] || (num != null && num >= 0 && num <= 36))) return { err: 'Choose a bet on the table.' }; const mult = kinds[bt] || 36, s = stake(mult, b.bet); if (s.err) return s;
+    const slots = r.zero === 'double' ? 38 : 37, k = ncRnd(slots), z = k >= 37 ? '00' : String(k), x = k >= 37 ? 0 : k, zero = k === 0 || k >= 37, RED = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36], red = RED.includes(x);
+    let win = false; if (num != null) win = !zero && x === num || (num === 0 && k === 0); else if (!zero) win = bt === 'red' ? red : bt === 'black' ? !red : bt === 'odd' ? x % 2 === 1 : bt === 'even' ? x % 2 === 0 : bt === 'low' ? x <= 18 : bt === 'high' ? x >= 19 : bt === 'd1' ? x <= 12 : bt === 'd2' ? x >= 13 && x <= 24 : x >= 25;
+    let pay = win ? s.bet * mult : 0; if (!win && zero && r.part && kinds[bt] === 2) pay = Math.floor(s.bet / 2);
+    const R = ncSettle(c, me.id, n, 'rl', s.bet, pay, `${z} ${zero ? 'green' : red ? 'red' : 'black'}`); return { spin: { n: z, col: zero ? 'g' : red ? 'r' : 'b', bet: bt, pay, net: R.net, part: !win && pay > 0 }, msg: R.extra }; }
+  if (g === 'sl') { const K = ncSlotK(c), top = 60 * K, s = stake(top, b.bet); if (s.err) return s; const T = NCS.w.reduce((a, b2) => a + b2, 0), spin = () => { let x = ncRnd(T); for (let i = 0; i < 6; i++) { if (x < NCS.w[i]) return i; x -= NCS.w[i]; } return 0; };
+    const R3 = [spin(), spin(), spin()], three = R3[0] === R3[1] && R3[1] === R3[2], two = !three && R3[0] === R3[1], mult = three ? NCS.p3[R3[0]] * K : two ? NCS.p2[R3[0]] * K : 0; let pay = Math.floor(s.bet * mult), jp = 0;
+    const cut = Math.floor(s.bet * NC.jpCut); c.pr.jp = (c.pr.jp || 0) + cut; c.vault -= cut; if (three && R3[0] === 5 && c.pr.jp > 0) { jp = c.pr.jp; c.pr.jp = 0; pay += jp; c.vault += jp; }
+    const R = ncSettle(c, me.id, n, 'sl', s.bet, pay, R3.map(i => NC.themes[c.theme][3][i]).join(''));
+    if (jp) { ncLog(c, 'jp', `${n.name} hit the progressive jackpot: ${WP.moneyS(jp)}!`); systemMessage(`💎 JACKPOT at ${c.name}! ${n.name} hit the progressive jackpot and won ${WP.moneyS(jp)}.`); addNote(c.u, 'economy', `💎 ${n.name} hit the jackpot at ${c.name}: ${WP.moneyS(jp)} paid from the jackpot pot.`); }
+    return { reels: R3, mult: Math.round(mult * 100) / 100, pay, net: R.net, jp, msg: R.extra }; }
+  if (g === 'dc') { const ch = Math.max(.02, Math.min(.95, Math.round((+b.chance || .5) * 100) / 100)), mult = (1 - r.edge) / ch, s = stake(mult, b.bet); if (s.err) return s; const roll = ncRnd(10000) / 100, win = roll < ch * 100, pay = win ? Math.floor(s.bet * mult) : 0;
+    const R = ncSettle(c, me.id, n, 'dc', s.bet, pay, `rolled ${roll.toFixed(2)} (under ${Math.round(ch * 100)} to win)`); return { roll, win, mult: Math.round(mult * 1000) / 1000, pay, net: R.net, msg: R.extra }; }
+  return { err: 'Unknown game.' }; }
+// the owner's controls
+function ncSet(me, c, b) { const n = S.docs['nations/' + me.id], k = String(b.k || ''), v = b.v, bad = m => ({ err: m }), num = (x, lo, hi) => { x = +x; return Number.isFinite(x) && x >= lo && x <= hi ? x : null; };
+  if (k === 'name' || k === 'slogan') { const t = ncTxt(v, k === 'name' ? NC.nameMax : NC.sloganMax); if (k === 'name' && t.length < 3) return bad('The name needs at least 3 characters.'); if (t && MOD.isProfane(t)) return bad('Please choose different wording.'); c[k] = t; return { msg: 'Saved.' }; }
+  if (k === 'theme') { if (!NC.themes[v]) return bad('Choose one of the themes.'); c.theme = v; c.col = NC.themes[v][1]; return { msg: `Your casino is now themed ${NC.themes[v][0]}.` }; }
+  if (k === 'open') { c.open = !!v; ncLog(c, 'own', c.open ? 'The doors opened.' : 'The doors closed.'); return { msg: c.open ? 'The doors are open.' : 'The doors are closed. Players cannot bet until you open them again.' }; }
+  if (k === 'game') { const g = String(b.g || ''), G = c.g[g]; if (!G) return bad('Unknown game.'); const o = v || {};
+    if (o.on != null) G.on = o.on ? 1 : 0; if (o.min != null) { const x = num(o.min, 1e4, 1e10); if (x == null) return bad('Minimum bet: $10K to $10B.'); G.min = Math.floor(x); } if (o.max != null) { const x = num(o.max, 1e5, 5e10); if (x == null) return bad('Maximum bet: $100K to $50B.'); G.max = Math.floor(x); } if (G.max < G.min) return bad('The maximum bet must be at least the minimum.');
+    if (g === 'bj') { if (o.pay != null) { if (!['3:2', '6:5'].includes(o.pay)) return bad('Blackjack pays 3:2 or 6:5.'); G.pay = o.pay; } if (o.s17 != null) G.s17 = o.s17 ? 1 : 0; if (o.dbl != null) { if (!['any', '911'].includes(o.dbl)) return bad('Bad double rule.'); G.dbl = o.dbl; } if (o.sur != null) G.sur = o.sur ? 1 : 0; }
+    if (g === 'rl') { if (o.zero != null) { if (!['single', 'double'].includes(o.zero)) return bad('Bad wheel.'); G.zero = o.zero; } if (o.part != null) G.part = o.part ? 1 : 0; }
+    if (g === 'sl' && o.rtp != null) { const x = num(o.rtp, NC.rtp[0], NC.rtp[1]); if (x == null) return bad(`Slots return between ${NC.rtp[0] * 100}% and ${NC.rtp[1] * 100}%.`); G.rtp = Math.round(x * 1000) / 1000; }
+    if (g === 'dc' && o.edge != null) { const x = num(o.edge, NC.dEdge[0], NC.dEdge[1]); if (x == null) return bad(`Dice house edge between ${NC.dEdge[0] * 100}% and ${NC.dEdge[1] * 100}%.`); G.edge = Math.round(x * 1000) / 1000; }
+    return { msg: `${NC.games[g]} rules saved. Players see a return of ${((1 - ncEdge(c, g)) * 100).toFixed(1)}%.` }; }
+  if (k === 'staff') { const r = String(b.r || ''), lv = Math.floor(+v); if (!['pit', 'sec', 'host'].includes(r) || !(lv >= 0 && lv <= 3)) return bad('Bad staff level.'); c.st[r] = lv; ncLog(c, 'own', `${({ pit: 'Pit boss', sec: 'Security', host: 'VIP host' })[r]} set to level ${lv}.`); return { msg: 'Staff updated. Salaries come out of the vault every hour.' }; }
+  if (k === 'decor') { const d = NC.decor[v]; if (!d) return bad('Unknown décor.'); if (c.decor.includes(v)) return bad('You already have that.'); if (c.vault - d[1] < NC.minVault) return bad(`That costs ${WP.moneyS(d[1])} from the vault, and the vault must keep at least ${WP.moneyS(NC.minVault)}.`); c.vault -= d[1]; c.decor.push(v); ncLog(c, 'own', `Installed: ${d[0]} (${WP.moneyS(d[1])}).`); return { msg: `${d[2]} ${d[0]} installed.` }; }
+  if (k === 'cb') { const x = num(v, 0, NC.cbMax); if (x == null) return bad(`Cashback from 0% to ${NC.cbMax * 100}%.`); c.pr.cb = Math.round(x * 1000) / 1000; return { msg: 'Cashback saved.' }; }
+  if (k === 'fbi') { c.pr.fbi = v && v.on ? 1 : 0; if (v && v.cap != null) { const x = num(v.cap, 1e6, NC.fbiMax); if (x == null) return bad(`Insurance cap from $1M to ${WP.moneyS(NC.fbiMax)}.`); c.pr.fbiCap = Math.floor(x); } return { msg: 'First-bet insurance saved.' }; }
+  if (k === 'drinks') { c.pr.drinks = v ? 1 : 0; return { msg: v ? 'Complimentary drinks are flowing.' : 'Drinks are no longer free.' }; }
+  if (k === 'hh') { const g = String(b.g || ''), hrs = Math.floor(+v); if (!c.g[g] || !c.g[g].on) return bad('Choose a game that is open.'); if (!(hrs >= NC.hhH[0] && hrs <= NC.hhH[1])) return bad('A happy hour lasts 1 to 3 hours.'); if (c.pr.hhAt && Date.now() - c.pr.hhAt < NC.hhGap * HOUR) return bad(`You can start a happy hour once every ${NC.hhGap} hours.`);
+    c.pr.hh = { g, until: Date.now() + hrs * HOUR }; c.pr.hhAt = Date.now(); ncLog(c, 'promo', `Happy hour on ${NC.games[g]} for ${hrs} hour${hrs > 1 ? 's' : ''}.`);
+    systemMessage(`🍸 HAPPY HOUR at ${c.name} (${n ? n.name : 'a nation'}'s casino): better ${NC.games[g]} odds for ${hrs} hour${hrs > 1 ? 's' : ''}! Find it under Nation casinos in the World Casino.`); ncPush(); return { msg: 'Happy hour started. World Chat has been told.' }; }
+  if (k === 'jp') { const x = num(v, 1e6, 1e12); if (x == null) return bad('Seed between $1M and $1T.'); if (c.vault - x < NC.minVault) return bad(`The vault must keep at least ${WP.moneyS(NC.minVault)}.`); c.vault -= x; c.pr.jp = (c.pr.jp || 0) + Math.floor(x); ncLog(c, 'promo', `Seeded the progressive jackpot with ${WP.moneyS(x)}.`); return { msg: `The jackpot is now ${WP.moneyS(c.pr.jp)}.` }; }
+  if (k === 'deposit' || k === 'withdraw') { const x = Math.floor(+v); if (!(x >= 1e6)) return bad('Enter at least $1M.'); if (k === 'deposit') { if ((n.cash || 0) < x) return bad('Your treasury does not have that much.'); ncOwnerMoney(me.id, -x); c.vault += x; ncLog(c, 'own', `Deposited ${WP.moneyS(x)} into the vault.`); return { msg: `${WP.moneyS(x)} moved into the vault.` }; }
+    if (S.ncas.hands && Object.values(S.ncas.hands).some(h => h.c === c.u)) return bad('Wait until the hands in play are finished.'); if (x > c.vault) return bad('The vault does not hold that much.'); c.vault -= x; ncOwnerMoney(me.id, x); ncLog(c, 'own', `Withdrew ${WP.moneyS(x)} to the treasury.`); return { msg: `${WP.moneyS(x)} moved to your treasury.` }; }
+  if (k === 'wgame') { const g = String(b.g || ''); if (!NCW.g[g]) return bad('Unknown game.'); ncWg(c)[g] = v ? 1 : 0; return { msg: `${NCW.g[g][1]} ${v ? 'is on the floor' : 'has been taken off the floor'}.` }; }
+  if (k === 'wmach') { const m = String(b.g || ''); if (!core.CASINO.machines[m]) return bad('Unknown machine.'); const w = ncWg(c); if (v) delete w.off[m]; else w.off[m] = 1; return { msg: `${core.CASINO.machines[m].n} ${v ? 'is on the floor' : 'has been removed'}.` }; }
+  if (k === 'dealers') { c.dealers = ncDealers(c.u + Date.now()); return { msg: 'A new shift of dealers is on the floor.' }; }
+  return bad('Unknown setting.'); }
+function ncClose(c, why) { for (const [u, cu] of Object.entries(S.ncas.at)) if (cu === c.u) delete S.ncas.at[u]; for (const [u, h] of Object.entries(S.ncas.hands)) if (h.c === c.u) { const n = S.docs['nations/' + u]; if (n) ncPlayerMoney(u, n, h.bet, null); delete S.ncas.hands[u]; } /* hands in play are returned */
+  const back = Math.max(0, Math.floor(c.vault + (c.pr.jp || 0))); if (back) ncOwnerMoney(c.u, back); delete S.ncas.c[c.u]; ncPush(); return back; }
+function ncPush() { try { broadcast('ncas', Object.values(S.ncas.c).map(c => ({ u: c.u, h: c.h, name: c.name, col: c.col, open: ncOpenNow(c) }))); } catch (e) {} }
+// every few minutes: upkeep and salaries out of the vault, security incidents, stale hands, owners whose nation is gone
+let ncLast = Date.now(); function ncLoop() { try { const now = Date.now(), dt = now - ncLast; if (dt < 5 * 60e3) return; ncLast = now; let any = false;
+  for (const [u, h] of Object.entries(S.ncas.hands)) if (now - h.t > 15 * 60e3) { const c = S.ncas.c[h.c], n = S.docs['nations/' + u]; if (c && n) { ncBjEnd(c, u, n, h); any = true; } else { if (n) ncPlayerMoney(u, n, h.bet, null); delete S.ncas.hands[u]; } }
+  for (const c of Object.values(S.ncas.c)) { const hrs = (now - (c.up || now)) / HOUR; if (hrs <= 0) continue; c.up = now; const cost = Math.floor(ncUpkeepD(c) * hrs / 24); const wasOpen = ncOpenNow(c); c.vault = Math.max(0, c.vault - cost); any = true;
+    if (wasOpen && !ncOpenNow(c) && c.vault < NC.minVault) { ncLog(c, 'warn', 'The vault fell below the minimum. The tables are closed until you deposit more.'); addNote(c.u, 'economy', `🏛 ${c.name}: the vault fell below ${WP.moneyS(NC.minVault)}, so the tables have closed. Deposit more to reopen them.`); }
+    if (c.vault >= NC.minVault && ncOpenNow(c) && ncF() < .01 * hrs) { const loss = Math.floor(c.vault * (.003 + ncF() * .009)), caught = ncF() < NC.catchP[c.st.sec || 0], who = ['a card counter', 'a team with a hidden camera', 'a dealer on the take', 'a slot-machine cheat', 'a ring of past-posters at roulette'][ncRnd(5)];
+      if (caught) ncLog(c, 'sec', `Security caught ${who} before they could cash out.`); else { c.vault -= loss; ncLog(c, 'sec', `${who[0].toUpperCase() + who.slice(1)} got away with ${WP.moneyS(loss)} from the vault.`); addNote(c.u, 'economy', `🕵 ${c.name}: ${who} got away with ${WP.moneyS(loss)}. Better security catches more of them.`); } } }
+  if (any) persist(); } catch (e) { logErr('ncLoop: ' + (e.stack || e)); } }
+setInterval(ncLoop, 60e3).unref();
+// ---------- Dec 11 (owner): every World Casino game at nation casinos. A player takes a seat at a casino (S.ncas.at[player] = owner) and then plays the
+// World Casino's own slot machines, baccarat, craps, video poker and crash there, on the same engine and with the same odds, untouched. The only difference
+// is who is the house: stakes go into the casino's vault and wins come out of it. No shared jackpots, tournament or free spins at a nation casino.
+S.ncas.at = S.ncas.at || {};
+const NCW = { g: { slots: ['🎰', 'Slot machines'], bac: ['🂡', 'Baccarat'], craps: ['🎲', 'Craps'], vp: ['🃏', 'Video Poker'], crash: ['📈', 'Crash'] }, mult: { bac: 9, craps: 8, vp: 250, crash: 100 } };
+const ncWg = c => (c.wg = c.wg && typeof c.wg === 'object' ? c.wg : { slots: 1, bac: 1, craps: 1, vp: 1, crash: 1, off: {} });
+const ncWShare = c => Math.min(1, ncShare(c) * 10);
+const ncWMult = (g, m) => { if (g !== 'slots') return NCW.mult[g] || 100; const M = core.CASINO.machines[m]; return M && M.kind !== 'video' ? Math.max(...M.three) : core.CASINO.slotMax; };
+const ncWMax = (c, g, m) => Math.max(0, Math.floor(c.vault * ncWShare(c) / ncWMult(g, m)));
+const ncVenue = uid => { const cu = S.ncas.at[uid], c = cu && S.ncas.c[cu]; if (cu && !c) delete S.ncas.at[uid]; return c || null; };
+const ncOpenRound = n => !!(n && (n.bj || n.vp || n.crash || n.craps));
+function ncAtView(uid) { const c = ncVenue(uid); if (!c) return null; const w = ncWg(c), ms = Object.keys(core.CASINO.machines).filter(m => !w.off[m]); return { u: c.u, name: c.name, col: c.col, theme: c.theme, open: ncOpenNow(c), games: Object.keys(NCW.g).filter(g => w[g]), mach: ms, max: Object.fromEntries([...Object.keys(NCW.mult).map(g => [g, ncWMax(c, g)]), ...ms.map(m => ['slots:' + m, ncWMax(c, 'slots', m)])]) }; }
+// before a World Casino command runs for a seated player: is it allowed here, and can the vault cover it?
+function ncWPre(c, me, b, W) { const n = W.A[me.id], g = String(b.g || ''), w = ncWg(c), a = String(b.a || ''); if (!n) return 'Found a nation first.';
+  const cont = (g === 'vp' && a === 'draw') || (g === 'crash' && a && a !== 'start') || (g === 'craps' && n.craps && a !== 'field'); /* finishing a round already paid for is always allowed */
+  if (!NCW.g[g]) return `${c.name} runs that game at its own house table. Go back to the casino floor to play it.`; if (!cont) { const why = ncBlocked(c, me.id); if (why) return why; if (!w[g]) return `${NCW.g[g][1]} is not open at ${c.name}.`; }
+  if (g === 'slots') { const m = String(b.m || ''); if (!core.CASINO.machines[m] || w.off[m]) return `That machine is not on the floor at ${c.name}.`; if (b.free) return 'Free spins can only be used at the World Casino. Leave this casino to use them.'; }
+  if (!cont && b.bet != null) { const mx = ncWMax(c, g, b.m), bet = Math.floor(+b.bet || 0); if (bet > mx) return mx < core.CASINO.min ? `${c.name} cannot cover that game right now: its vault is too low.` : `The most ${c.name} can take on this game is ${WP.moneyS(mx)} (its vault must cover the biggest possible win).`; }
+  W.czJ = null; W.czJ2 = null; W.czT = null; W._nc0 = n.cash || 0; return null; }
+// after it ran: whatever left or reached the player's treasury came from or went to the vault
+function ncWPost(c, me, W, b) { const n = W.A[me.id]; if (!n || W._nc0 == null) return; let d = Math.round((n.cash || 0) - W._nc0); W._nc0 = null; W.casinoEv = null; if (!d) return; const now = Date.now(), g = String(b.g || '');
+  if (d > c.vault) { n.cash -= d - Math.floor(c.vault); d = Math.floor(c.vault); } /* a casino can never pay out more than its vault holds */
+  c.vault = Math.max(0, c.vault - d); const v = c.vis[me.id] = c.vis[me.id] || { n: 0, w: 0, net: 0, t: now, first: now }; if (d < 0) { v.n++; v.w += -d; c.s.wag += -d; c.s.plays++; } v.net += d; v.t = now; c.s.net -= d;
+  const dk = new Date(now).toISOString().slice(0, 10), D = c.s.days[dk] = c.s.days[dk] || { w: 0, net: 0, p: 0, v: [] }; if (d < 0) { D.w += -d; D.p++; } D.net -= d; if (!D.v.includes(me.id)) D.v.push(me.id);
+  if (d >= 1e9) { const gn = g === 'slots' ? ((core.CASINO.machines[b.m] || {}).n || 'slots') : NCW.g[g] ? NCW.g[g][1] : g; c.s.big.unshift({ t: now, u: me.id, name: n.name, g: 'w', gn, bet: 0, win: d }); c.s.big = c.s.big.slice(0, 15); ncLog(c, 'win', `${n.name} won ${WP.moneyS(d)} at ${gn}.`); if (d >= NC.bigChat) systemMessage(`🏛 BIG WIN at ${c.name}: ${n.name} won ${WP.moneyS(d)} at ${gn}!`); } }
+async function ncRoute(req, res, me) { const url = new URL(req.url, 'http://x');
+  if (req.method === 'GET') { const cu = url.searchParams.get('c'); const on = ncOn(); if (cu) { const c = S.ncas.c[cu]; if (!c) return send(res, 404, { error: 'That casino has closed.' }); return send(res, 200, { on, cas: ncDetail(c, me.id) }); }
+    const mine = S.ncas.c[me.id]; return send(res, 200, { on, licence: ncLic(), startVault: NC.startVault, minVault: NC.minVault, themes: Object.fromEntries(Object.entries(NC.themes).map(([k, t]) => [k, { n: t[0], col: t[1], bg: t[2], sym: t[3] }])), decor: NC.decor, staff: { pit: NC.pit, sec: NC.sec, host: NC.host, share: NC.share, catchP: NC.catchP }, lim: { rtp: NC.rtp, dEdge: NC.dEdge, cbMax: NC.cbMax, fbiMax: NC.fbiMax, hhH: NC.hhH, hhGap: NC.hhGap, vipN: NC.vipN, vipCb: NC.vipCb }, base: { up: NC.baseUp, drinks: NC.drinks, decorUp: NC.decorUp },
+      at: ncAtView(me.id), wgames: NCW.g, machines: Object.fromEntries(Object.entries(core.CASINO.machines).map(([k, M]) => [k, M.n])),
+      list: Object.values(S.ncas.c).map(c => ncLight(c, me.id)).sort((a, b) => (b.open - a.open) || (b.rating - a.rating) || (b.plays - a.plays)), mine: mine ? ncFull(mine) : null }); }
+  if (limited('nc:' + me.id, 40, 10e3)) return send(res, 429, { error: 'Slow down a little.' }); const b = await readBody(req, 4096), op = String(b.op || ''), n = S.docs['nations/' + me.id], fail_ = m => send(res, 400, { error: m });
+  if (!ncOn()) return fail_('Nation casinos are closed right now.'); if (!n) return fail_('Found a nation first.'); if (S.users[me.id] && S.users[me.id].banned) return fail_('Your account is suspended.');
+  if (op === 'open') { if (S.ncas.c[me.id]) return fail_('Your nation already runs a casino.'); const name = ncTxt(b.name, NC.nameMax), th = String(b.theme || ''), h = Number(b.h), lic = ncLic(), vault = Math.floor(+b.vault || 0);
+    if (name.length < 3) return fail_('Give your casino a name of at least 3 characters.'); if (MOD.isProfane(name)) return fail_('Please choose a different name.'); if (!NC.themes[th]) return fail_('Choose a theme.'); if (!(n.hexes && n.hexes[h] != null)) return fail_('Build it on one of your own provinces.');
+    if (Object.values(S.ncas.c).some(c => c.h === h)) return fail_('There is already a casino in that province.'); if (!(vault >= NC.startVault)) return fail_(`Stock the vault with at least ${WP.moneyS(NC.startVault)}.`); if ((n.cash || 0) < lic + vault) return fail_(`You need ${WP.moneyS(lic + vault)}: the licence (${WP.moneyS(lic)}) and the vault (${WP.moneyS(vault)}).`);
+    ncOwnerMoney(me.id, -(lic + vault)); const c = ncNew(me.id, name, th, h); c.vault = vault; S.ncas.c[me.id] = c; ncLog(c, 'own', `${name} opened its doors in ${(core.P[h] || {}).n || 'its province'}.`); audit(n.name, 'Opened a casino', name, WP.moneyS(lic)); persist(); ncPush();
+    systemMessage(`🏛 GRAND OPENING: ${n.name} has opened ${name}, a ${NC.themes[th][0]} casino in ${((core.P[h] || {}).n || '').split(',')[0]}. Find it under Nation casinos in the World Casino.`); return send(res, 200, { ok: true, msg: `${name} is open! The licence cost ${WP.moneyS(lic)}.`, mine: ncFull(c) }); }
+  if (op === 'enter' || op === 'leave') { if (ncOpenRound(n)) return fail_('Finish the round you have open first.'); if (op === 'leave') { delete S.ncas.at[me.id]; persist(); return send(res, 200, { ok: true, at: null }); }
+    const c = S.ncas.c[String(b.c || '')]; if (!c) return fail_('That casino has closed.'); const why = ncBlocked(c, me.id); if (why) return fail_(why); S.ncas.at[me.id] = c.u; persist(); return send(res, 200, { ok: true, at: ncAtView(me.id) }); }
+  if (op === 'play') { const c = S.ncas.c[String(b.c || '')]; if (!c) return fail_('That casino has closed.'); const r = ncPlay(me, c, b); if (r.err) return fail_(r.err); persist(); return send(res, 200, { ...r, cash: Math.floor((S.docs['nations/' + me.id] || {}).cash || 0), cas: ncDetail(c, me.id) }); }
+  const c = S.ncas.c[me.id]; if (!c) return fail_('Your nation does not run a casino.');
+  if (op === 'set') { const r = ncSet(me, c, b); if (r.err) return fail_(r.err); persist(); if (['name', 'theme', 'open'].includes(String(b.k))) ncPush(); return send(res, 200, { ok: true, msg: r.msg, mine: ncFull(c) }); }
+  if (op === 'close') { const nm = c.name, back = ncClose(c); audit(n.name, 'Closed a casino', nm, WP.moneyS(back)); systemMessage(`🏛 ${nm} has closed its doors.`); persist(); return send(res, 200, { ok: true, msg: `${nm} is closed. ${WP.moneyS(back)} from the vault and jackpot went back to your treasury.`, mine: null }); }
+  return fail_('Unknown request.'); }
 async function pokerRoute(p, req, res, me) {
   const url = new URL(req.url, 'http://x'), now = Date.now();
   if (req.method === 'GET') { const tid = url.searchParams.get('t'), t = tid && Object.prototype.hasOwnProperty.call(S.poker.tables, tid) ? S.poker.tables[tid] : null; if (t) PK_WATCH.set(me.id, { t: t.id, at: now }); else PK_WATCH.delete(me.id); return send(res, 200, { lobby: pkLobby(me.id), table: t ? pkView(t, me.id) : null }); }
@@ -4480,6 +4673,14 @@ async function adminRoute(p, req, res, me) {
     else return send(res, 400, { error: 'That change is not allowed.' });
     if (c.st === 'shipped') addNote(c.u, 'economy', `📦 Your official ${MERCH[c.item].n} is on its way!`);
     audit(me.name, 'Official gear: ' + b.op, c.name, `${MERCH[c.item].n} #${c.no}`); persist(); broadcast('merch', merchView(null).items); return send(res, 200, { ok: 1, st: c.st }); }
+  if (p === '/api/admin/ncas' && req.method === 'POST') { // Dec 11 (owner only): nation casinos: switch, licence price, close or rename a casino
+    if (!me.admin || res._co) return send(res, 403, { error: 'Only the owner can do that.' }); const b = await readBody(req, 1024), op = String(b.op || ''), c = S.ncas.c[String(b.u || '')];
+    if (op === 'toggle') { S.config.ncas = !!b.on; audit(me.name, 'Nation casinos', null, b.on ? 'switched on' : 'switched off'); persist(); return send(res, 200, { ok: true, msg: b.on ? 'Nation casinos are open.' : 'Nation casinos are closed. Owners keep their vaults; nobody can bet until you switch them back on.' }); }
+    if (op === 'licence') { const v = Math.floor(+b.v); if (!(v >= 0 && v <= 1e13)) return send(res, 400, { error: 'Enter a price from $0 to $10T.' }); S.config.ncLic = v; audit(me.name, 'Nation casinos', 'licence price', WP.moneyS(v)); persist(); return send(res, 200, { ok: true, msg: `A licence now costs ${WP.moneyS(v)}.` }); }
+    if (!c) return send(res, 400, { error: 'That casino no longer exists.' });
+    if (op === 'close') { const nm = c.name, back = ncClose(c); addNote(c.u, 'economy', `🏛 An administrator closed ${nm}. ${WP.moneyS(back)} from the vault and jackpot went back to your treasury.`); audit(me.name, 'Closed a nation casino', nm, WP.moneyS(back)); persist(); return send(res, 200, { ok: true, msg: `${nm} is closed and ${WP.moneyS(back)} was returned to its owner.` }); }
+    if (op === 'rename') { const old = c.name, nn = S.docs['nations/' + c.u]; c.name = ((nn && nn.name) || 'Nation') + ' Casino'; c.slogan = ''; ncLog(c, 'warn', 'An administrator reset the name and slogan.'); addNote(c.u, 'economy', `🏛 An administrator reset your casino's name and slogan.`); audit(me.name, 'Renamed a nation casino', old, c.name); persist(); ncPush(); return send(res, 200, { ok: true, msg: 'Name and slogan reset.' }); }
+    return send(res, 400, { error: 'Unknown request.' }); }
   if (p === '/api/admin/cnight' && req.method === 'POST') { // Dec 11 (owner only): start a Casino Night when you want, cancel the next one, or switch the events off
     if (!me.admin || res._co) return send(res, 403, { error: 'Only the owner can do that.' }); const b = await readBody(req, 512), op = String(b.op || ''), C = S.cnight, now = Date.now();
     if (op === 'toggle') { S.config.casinoNights = !!b.on; audit(me.name, 'Casino Nights', null, b.on ? 'switched on' : 'switched off'); persist(); broadcast('config', effCfg()); cnLoop(); cnPush(); return send(res, 200, { ok: true, msg: b.on ? 'Casino Nights are on.' : 'Casino Nights are off. Anyone signed up was refunded.' }); }
@@ -4493,7 +4694,7 @@ async function adminRoute(p, req, res, me) {
     return send(res, 400, { error: 'Unknown request.' }); }
   if (p === '/api/admin/casino' && req.method === 'GET') { // Admin page → Casino
     const W = mkWorld(), players = Object.entries(W.A).filter(([u, n]) => n.casino && n.casino.played).map(([u, n]) => ({ name: n.name, leader: (S.users[u] || {}).name || '', ai: !!n.ai, played: n.casino.played, wagered: n.casino.wagered, net: n.casino.net, best: n.casino.best || 0, cash: Math.round(n.cash || 0) }));
-    return send(res, 200, { ...S.casino, cn: { on: S.config.casinoNights !== false, can: cnOn(), kinds: CN_.kinds, fee: CN_.fee, next: S.cnight.next ? { kind: S.cnight.next.kind, start: S.cnight.next.start, count: Object.keys(S.cnight.next.ent).length, manual: !!S.cnight.next.manual } : null, cur: S.cnight.cur ? { kind: S.cnight.cur.kind, end: S.cnight.cur.end, count: Object.keys(S.cnight.cur.ent).length } : null }, players, limits: { min: WP.CASINO ? WP.CASINO.min : 1e4, max: WP.CASINO ? WP.CASINO.maxAbs : 1e9 } });
+    return send(res, 200, { ...S.casino, nc: { on: S.config.ncas !== false, licence: ncLic(), list: Object.values(S.ncas.c).map(c => ({ u: c.u, name: c.name, slogan: c.slogan, owner: (S.docs['nations/' + c.u] || {}).name || '?', vault: Math.floor(c.vault), jp: Math.floor(c.pr.jp || 0), net: Math.floor(c.s.net), wag: Math.floor(c.s.wag), plays: c.s.plays, open: ncOpenNow(c), t: c.t })) }, cn: { on: S.config.casinoNights !== false, can: cnOn(), kinds: CN_.kinds, fee: CN_.fee, next: S.cnight.next ? { kind: S.cnight.next.kind, start: S.cnight.next.start, count: Object.keys(S.cnight.next.ent).length, manual: !!S.cnight.next.manual } : null, cur: S.cnight.cur ? { kind: S.cnight.cur.kind, end: S.cnight.cur.end, count: Object.keys(S.cnight.cur.ent).length } : null }, players, limits: { min: WP.CASINO ? WP.CASINO.min : 1e4, max: WP.CASINO ? WP.CASINO.maxAbs : 1e9 } });
   }
   if (p === '/api/admin/season' && req.method === 'POST' && chaosOn()) return send(res, 423, CHAOS_LOCK);
   if (p === '/api/admin/season' && req.method === 'POST') { // Admin page → Seasons. The Hall of Fame itself has no edit or delete operation.
@@ -5136,7 +5337,9 @@ async function handle(req, res) {
       const b = await readBody(req, 256), a = b.a === 'cash' ? 'cash' : 'peek'; { const jl = hcJail(me.id); if (jl) return send(res, 423, jl); }
       const W = mkWorld(); if (!W.A[me.id] || !W.A[me.id].crash) return send(res, 200, { casino: { g: 'crash', alive: false, none: true }, me: S.docs['nations/' + me.id] || null });
       const fair = fairOf(me.id); W.fairNonce = fair.nonce; W.fairHash = sha256(fair.seed); W.fairAt = nz => fairRng({ seed: fair.seed, client: fair.client, nonce: nz });
+      const ncV = ncVenue(me.id); if (ncV) { W.czJ = null; W.czJ2 = null; W.czT = null; W._nc0 = W.A[me.id].cash || 0; }
       let r; try { r = core.exec(W, me.id, { c: 'casino', g: 'crash', a }, Math.random); } catch (e) { if (e.user) return send(res, 400, { error: e.message }); throw e; }
+      if (ncV) ncWPost(ncV, me, W, { g: 'crash' });
       if (W.casinoEv) casinoRecord(W); commit(W); if (a === 'cash' || !r.casino.alive) touch(me.id, req);
       return send(res, 200, { ok: true, msg: r.msg, casino: r.casino.alive ? r.casino : { ...r.casino, tot: casinoTotals() }, me: r.casino.alive ? undefined : S.docs['nations/' + me.id] || null });
     }
@@ -5155,6 +5358,8 @@ async function handle(req, res) {
     if (p === '/api/poker') return pokerRoute(p, req, res, me);
     if (p === '/api/cnight' && req.method === 'POST' && finaleLock()) return send(res, 423, FINALE_LOCK_MSG);
     if (p === '/api/cnight') return cnRoute(req, res, me);
+    if (p === '/api/ncas' && req.method === 'POST' && finaleLock()) return send(res, 423, FINALE_LOCK_MSG);
+    if (p === '/api/ncas') return ncRoute(req, res, me);
     if (p === '/api/casino/totals' && req.method === 'GET') return send(res, 200, { tot: casinoTotals() });
     if (p === '/api/casino/live' && req.method === 'GET') return send(res, 200, czLive(me.id));
     if (p === '/api/tb' && req.method === 'GET') return send(res, 200, tbView(me.id));
@@ -5261,6 +5466,9 @@ async function handle(req, res) {
       if (b && b.c && b.c !== 'oplock') { const g = hcGate(me.id, b.c === 'act'); if (g) return send(res, g.jail ? 423 : 428, g); } // now and then, a quick human check before an operation (any kind)
       { const g = wgOf(me.id); if (g) return wgCmd(g, me, b || {}, res); }
       const W = mkWorld();
+      let ncV = null; if (b && b.c === 'casino') { ncV = ncVenue(me.id); if (ncV && b.nc !== ncV.u && !ncOpenRound(W.A[me.id])) { delete S.ncas.at[me.id]; ncV = null; } /* the page says it is at the World Casino: the seat is given up, so the page and the server always agree on who the house is */
+        else if (!ncV && b.nc) return send(res, 400, { error: 'You are no longer seated at that casino. Open it again from Nation casinos.' });
+        if (ncV) { const er = ncWPre(ncV, me, b, W); if (er) return send(res, 400, { error: er }); } } /* seated at a nation casino: its vault is the house */
       if ((S.fresh || core.fairOn(W)) && ['aid', 'offer'].includes(b.c) && typeof b.v === 'string' && b.v !== me.id && sharesNetwork(me.id, b.v)) return send(res, 400, { error: S.fresh ? 'During the season you can\'t send aid or trade offers to an account on the same network as yours.' : 'You can\'t send aid or trade offers to an account on the same network as yours.' });
       if ((S.fresh || core.fairOn(W)) && b.c === 'relief') { const d = (S.dis || []).find(x => x.id === String(b.id)); if (d && d.u !== me.id && sharesNetwork(me.id, d.u)) return send(res, 400, { error: (S.fresh ? 'During the season you can\'t' : 'You can\'t') + ' send relief to an account on the same network as yours.' }); }
       if (b.c === 'aid' && typeof b.v === 'string' && sharesNetwork(me.id, b.v)) flag(me.id, `Sent aid to ${(S.users[b.v] || {}).name || 'a player'}, who uses the same network (possible second account)`);
@@ -5286,6 +5494,7 @@ async function handle(req, res) {
       if (b.c === 'found') { stat('nations'); if (!S.fresh) inviteReward(W, me.id); else if (S.seasons.cur && S.seasons.cur.fresh) { const pl = S.seasons.cur.played = S.seasons.cur.played || {}; pl[me.id] = 1; } } if (b.c === 'found' && S.fresh && W.A[me.id] && champCarry(W.A[me.id], me.id)) W.changed.add(me.id);
       if (!S.fresh && !chaosOn() && me.ref && !me.refRank) inviteRank(W, me.id);
       const pendFound = b.c === 'found' && !S.fresh && S.meta[me.id] && (S.meta[me.id].seasonPending || []).length;
+      if (ncV) ncWPost(ncV, me, W, b);
       if (W.casinoEv) casinoRecord(W);
       commit(W); if (pendFound) seasonPendingApply(me.id);
       if (W.wgStart) { if (!wgBegin(W.wgStart.a, W.wgStart.b)) r.msg = 'War games could not start right now.'; }
