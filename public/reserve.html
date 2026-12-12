@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Reserve your starting spot — World Powers</title>
+<meta name="description" content="The next World Powers season opens on an empty world. Reserve the province where your nation will begin.">
+<meta name="theme-color" content="#06090d"><link rel="icon" href="/icon.svg">
+<link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/fonts/fonts.css">
+<style>
+:root{--bg:#06090d;--s1:#0b1118;--s2:#111922;--bd:#1f2a36;--bd2:#2c3a4a;--tx:#e6edf3;--mu:#8b98a5;--ac:#d4a64a;--ac2:#ffd876;--sea:#081521;--gn:#3fb950;--rd:#f0736a}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit}button{font:inherit;color:inherit;cursor:pointer}
+.app{display:grid;grid-template-rows:auto auto 1fr;min-height:100%;height:100dvh}
+.nav{display:flex;align-items:center;gap:14px;padding:12px 22px;border-bottom:1px solid #ffffff0d}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.22em;font-size:13px;text-decoration:none}
+.logo i{width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#4c7ca5,#0d2236 70%);box-shadow:inset 0 0 0 1px #5f8fb8,0 0 0 2px #d4a64a55}
+.nav .sp{margin-left:auto}.who{color:var(--mu);font-size:13px}.who b{color:var(--tx);font-weight:600}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:8px;padding:9px 16px;font-weight:600;font-size:14px;border:1px solid var(--bd2);background:#141c25;text-decoration:none;transition:border-color .15s,background .15s}
+.btn:hover{border-color:#44566a}.btn.pri{background:var(--ac);border-color:var(--ac);color:#17120a}.btn.pri:hover{background:#e3b65b}.btn[disabled]{opacity:.45;cursor:default}
+.btn:focus-visible,.zb:focus-visible,.tg:focus-visible,input:focus-visible,.hit:focus-visible{outline:2px solid var(--ac2);outline-offset:2px}
+
+.head{display:flex;align-items:flex-end;gap:28px;padding:22px 22px 18px;flex-wrap:wrap}
+.head h1{font-family:Cinzel,Georgia,serif;font-weight:700;font-size:clamp(26px,3.3vw,42px);line-height:1.1;margin:0;letter-spacing:.01em}
+.head .sn{display:block;font-family:Inter,sans-serif;font-size:13px;font-weight:600;color:var(--ac);letter-spacing:.04em;margin-bottom:8px}
+.head p{margin:8px 0 0;color:#b3bfcb;max-width:640px;font-size:15.5px}
+.cd{margin-left:auto;display:flex;gap:8px;align-items:stretch}
+.cd div{min-width:64px;padding:9px 8px 7px;text-align:center;background:linear-gradient(180deg,#141d27,#0c1219);border:1px solid var(--bd);border-radius:10px}
+.cd b{display:block;font:500 26px/1 "JetBrains Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums;color:var(--ac2)}
+.cd span{display:block;margin-top:5px;font-size:11px;color:var(--mu)}
+.cdl{align-self:center;color:var(--mu);font-size:13px;margin-right:4px;text-align:right;line-height:1.35}
+
+.main{display:grid;grid-template-columns:minmax(0,1fr) 372px;gap:16px;padding:0 22px 22px;min-height:0}
+.stage{position:relative;border:1px solid var(--bd);border-radius:14px;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,#0d2233,var(--sea) 70%);min-height:340px}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}.stage canvas.drag{cursor:grabbing}.stage canvas.pt{cursor:pointer}
+.tools{position:absolute;left:14px;top:14px;right:14px;display:flex;gap:10px;align-items:flex-start;pointer-events:none}
+.tools>*{pointer-events:auto}
+.find{position:relative;flex:0 1 300px}
+.find input{width:100%;padding:10px 12px 10px 36px;border-radius:10px;border:1px solid var(--bd2);background:#0b1219e6;color:var(--tx);font:inherit;backdrop-filter:blur(6px)}
+.find input::placeholder{color:#6f7d8b}.find svg{position:absolute;z-index:1;left:11px;top:11px;width:17px;height:17px;stroke:#8b98a5;fill:none;stroke-width:2;stroke-linecap:round}
+.sug{position:absolute;left:0;right:0;top:calc(100% + 6px);background:#0d141ce6;border:1px solid var(--bd2);border-radius:10px;overflow:hidden;backdrop-filter:blur(8px);max-height:300px;overflow-y:auto;z-index:5}
+.sug button{display:flex;width:100%;gap:8px;align-items:baseline;text-align:left;padding:9px 12px;border:0;background:none;border-bottom:1px solid #ffffff0a}.sug button:last-child{border:0}.sug button:hover,.sug button.on{background:#1a2532}
+.sug small{color:var(--mu);margin-left:auto;font-size:12px;white-space:nowrap}
+.tg{margin-left:auto;display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:10px;border:1px solid var(--bd2);background:#0b1219e6;backdrop-filter:blur(6px);font-size:13px;font-weight:500}
+.tg i{width:30px;height:17px;border-radius:9px;background:#2a3746;position:relative;transition:background .15s}.tg i:after{content:"";position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#c9d3dd;transition:transform .15s}
+.tg[aria-pressed=true] i{background:var(--ac)}.tg[aria-pressed=true] i:after{transform:translateX(13px);background:#17120a}
+.zoom{position:absolute;right:14px;bottom:14px;display:flex;flex-direction:column;border:1px solid var(--bd2);border-radius:10px;overflow:hidden;background:#0b1219e6;backdrop-filter:blur(6px)}
+.zb{width:38px;height:38px;border:0;background:none;font-size:20px;line-height:1;display:grid;place-items:center}.zb+.zb{border-top:1px solid var(--bd2)}.zb:hover{background:#1a2532}.zb svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.legend{position:absolute;left:14px;bottom:14px;display:flex;flex-wrap:wrap;gap:4px 14px;max-width:calc(100% - 90px);padding:9px 12px;border:1px solid var(--bd);border-radius:10px;background:#0b1219e6;backdrop-filter:blur(6px);font-size:12.5px;color:#c3ccd6}
+.legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.legend .hx{background:repeating-linear-gradient(45deg,#39424d 0 2px,#161d25 2px 5px)}.legend .tk{background:#0f1319;box-shadow:inset 0 0 0 1.5px #6b7684}.legend .me{background:var(--ac2);box-shadow:0 0 0 2px #ffd87655}
+.tip{position:absolute;pointer-events:none;z-index:6;padding:7px 10px;border-radius:8px;background:#05080cf2;border:1px solid var(--bd2);font-size:13px;white-space:nowrap;transform:translate(-50%,calc(-100% - 14px));opacity:0;transition:opacity .1s}
+.tip.on{opacity:1}.tip small{display:block;color:var(--mu);font-size:12px}
+.load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mu);font-size:14px}
+
+.side{display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto}
+.card{background:var(--s1);border:1px solid var(--bd);border-radius:14px;padding:18px}
+.card h2{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--mu)}
+.pick .nm{font-family:Cinzel,Georgia,serif;font-size:25px;line-height:1.15;font-weight:700;margin:2px 0 2px;overflow-wrap:anywhere}
+.pick .ct{color:#b3bfcb;font-size:14px}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}
+.facts>div{background:var(--s2);border:1px solid var(--bd);border-radius:9px;padding:9px 11px}.facts span{display:block;font-size:12px;color:var(--mu)}.facts b{font-weight:600;font-size:14px}
+.facts .w2{grid-column:1/-1;display:flex;align-items:center;gap:9px}.facts .w2 i{width:14px;height:14px;border-radius:4px;flex:none}
+.why{margin:12px 0 0;padding:10px 12px;border-radius:9px;font-size:13.5px;background:#1d1513;border:1px solid #4a2c27;color:#f1b7b1}
+.pick .btn{width:100%;padding:13px;font-size:15.5px;margin-top:4px}
+.pick .lnk{display:block;width:100%;margin-top:10px;background:none;border:0;color:var(--mu);font-size:13px;text-decoration:underline;text-underline-offset:3px}.pick .lnk:hover{color:var(--tx)}
+.empty{color:#b3bfcb;font-size:14.5px;margin:6px 0 0}
+.mine{border-color:#6b5420;background:linear-gradient(180deg,#221a0c,#0f0d09)}
+.mine h2{color:var(--ac2)}.mine .nm{font-family:Cinzel,Georgia,serif;font-size:21px;font-weight:700;margin:2px 0}.mine p{margin:6px 0 0;color:#d9c48f;font-size:13.5px}
+.mine .row{display:flex;gap:8px;margin-top:12px}.mine .row .btn{flex:1;padding:8px 10px;font-size:13px}
+.count{display:flex;align-items:baseline;gap:10px}.count b{font:500 30px/1 "JetBrains Mono",ui-monospace,monospace;color:var(--tx)}.count span{color:var(--mu);font-size:13.5px}
+.how ul{margin:8px 0 0;padding:0;list-style:none}.how li{position:relative;padding:7px 0 7px 20px;font-size:13.5px;color:#c3ccd6;border-top:1px solid #ffffff0a}.how li:first-child{border:0}
+.how li:before{content:"";position:absolute;left:2px;top:14px;width:7px;height:7px;border-radius:50%;background:var(--ac)}
+.note{padding:12px 14px;border-radius:12px;border:1px solid #6b5420;background:#221a0c;color:#f0d9a4;font-size:14px}
+.toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);padding:11px 18px;border-radius:10px;background:#0d141cf5;border:1px solid var(--bd2);font-size:14px;opacity:0;transition:.2s;z-index:20;max-width:min(92vw,460px);text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}.toast.ok{border-color:#6b5420;color:var(--ac2)}.toast.bad{border-color:#4a2c27;color:#f1b7b1}
+@media(max-width:940px){
+ .app{height:auto;display:block}.nav{padding:10px 14px}.who{display:none}
+ .head{padding:16px 14px 12px;gap:14px}.cd{margin-left:0;width:100%}.cd div{flex:1;min-width:0}.cdl{display:none}.cd b{font-size:22px}
+ .main{display:block;padding:0 14px 110px}.stage{height:58vh;min-height:330px;margin-bottom:12px}
+ .side{overflow:visible}.tg span{display:none}.find{flex:1}.legend{font-size:11.5px;gap:3px 12px;padding:7px 9px;flex-wrap:nowrap;overflow-x:auto;right:62px;max-width:none;scrollbar-width:none}
+ .pick .btn{position:fixed;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));width:auto;z-index:15;box-shadow:0 8px 30px #000c}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head>
+<body>
+<div class="app">
+ <header class="nav"><a class="logo" href="/"><i></i>WORLD POWERS</a><span class="sp"></span><span class="who" id="who"></span><a class="btn" href="/play" id="back">Back to the game</a></header>
+ <section class="head">
+  <div><h1><span class="sn" id="sn">Next season</span>Choose where your nation begins</h1>
+   <p id="lead">The next season opens on an empty world, and the best land goes fast. Reserve one province now and it is held for you when the season starts.</p></div>
+  <div class="cd" id="cd" hidden><span class="cdl" id="cdl">Season<br>starts in</span><div><b id="cdD">0</b><span>days</span></div><div><b id="cdH">00</b><span>hours</span></div><div><b id="cdM">00</b><span>minutes</span></div><div><b id="cdS">00</b><span>seconds</span></div></div>
+ </section>
+ <main class="main">
+  <div class="stage" id="stage">
+   <canvas id="map" tabindex="0" aria-label="World map. Drag to move, scroll to zoom, select a province to reserve it."></canvas>
+   <div class="load" id="load">Drawing the world…</div>
+   <div class="tools">
+    <div class="find"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" type="search" autocomplete="off" placeholder="Find a country or province" aria-label="Find a country or province"><div class="sug" id="sug" hidden></div></div>
+    <button class="tg" id="tg" aria-pressed="true" title="Colour the land by what it produces"><i></i><span>Show resources</span></button>
+   </div>
+   <div class="legend" id="legend"></div>
+   <div class="zoom"><button class="zb" id="zi" aria-label="Zoom in">+</button><button class="zb" id="zo" aria-label="Zoom out">−</button><button class="zb" id="zh" aria-label="Show the whole world"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+   <div class="tip" id="tip"></div>
+  </div>
+  <aside class="side" id="side"></aside>
+ </main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="/prov3.js?v=8d6123bf49"></script>
+<script>
+(function(){
+'use strict';
+var D=window.WP_PROV,P=D?D.p:[],CN=D?D.countries:[];
+var TYPE={F:{n:'Farmland',d:'Grows the most food',c:'#3f7d52'},O:{n:'Oil fields',d:'Produces oil',c:'#8a6a3a'},M:{n:'Mining region',d:'Produces steel',c:'#5d7389'},I:{n:'Industrial region',d:'Produces goods',c:'#7a62a6'},P:{n:'Plains',d:'Some food, extra tax income',c:'#6f8246'},D:{n:'Desert',d:'Little food, extra tax income',c:'#a3905a'}};
+var $=function(i){return document.getElementById(i)},esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+var S={open:false,live:false,held:false,season:null,next:0,holdH:72,dist:2,taken:new Set(),blocked:new Set(),mine:null,count:0,signed:false,leader:''},sel=null,hov=null,terr=true,busy=false,ready=false;
+
+/* ---------- projection (Natural Earth) and geometry ---------- */
+var R=Math.PI/180,K=1000;
+function proj(lon,lat){var l=lon*R,f=lat*R,f2=f*f,f4=f2*f2;return[K*l*(0.8707-0.131979*f2+f4*(-0.013791+f4*(0.003971*f2-0.001529*f4))),-K*f*(1.007226+f2*(0.015085+f4*(-0.044475+0.028874*f2-0.005916*f4)))]}
+var paths=[],bb=[],WB=[1e9,1e9,-1e9,-1e9];
+function build(){for(var i=0;i<P.length;i++){var p=new Path2D(),b=[1e9,1e9,-1e9,-1e9],g=P[i].g||[];for(var a=0;a<g.length;a++)for(var r=0;r<g[a].length;r++){var ring=g[a][r];for(var k=0;k<ring.length;k++){var q=proj(ring[k][0],ring[k][1]);if(k)p.lineTo(q[0],q[1]);else p.moveTo(q[0],q[1]);if(q[0]<b[0])b[0]=q[0];if(q[1]<b[1])b[1]=q[1];if(q[0]>b[2])b[2]=q[0];if(q[1]>b[3])b[3]=q[1]}p.closePath()}paths.push(p);bb.push(b);P[i].id=i}
+ var a=proj(-180,0),c=proj(180,0),n=proj(0,84),s=proj(0,-62);WB=[a[0],n[1],c[0],s[1]]}
+var sphere=null;function sphereP(){if(sphere)return sphere;var p=new Path2D(),la,q;for(la=-90;la<=90;la+=3){q=proj(-180,la);if(la===-90)p.moveTo(q[0],q[1]);else p.lineTo(q[0],q[1])}for(la=90;la>=-90;la-=3){q=proj(180,la);p.lineTo(q[0],q[1])}p.closePath();return sphere=p}
+var grat=null;function gratP(){if(grat)return grat;var p=new Path2D(),lo,la,q;for(lo=-150;lo<=150;lo+=30){for(la=-90;la<=90;la+=3){q=proj(lo,la);if(la===-90)p.moveTo(q[0],q[1]);else p.lineTo(q[0],q[1])}}for(la=-60;la<=60;la+=30){for(lo=-180;lo<=180;lo+=5){q=proj(lo,la);if(lo===-180)p.moveTo(q[0],q[1]);else p.lineTo(q[0],q[1])}}return grat=p}
+
+/* ---------- view ---------- */
+var cv=$('map'),cx=cv.getContext('2d'),dpr=1,VW=0,VH=0,V={s:1,x:0,y:0},minS=1,anim=null,pulseT=0,ring=null,hatch=null;
+function fitS(){var pad=VW<700?10:26;return Math.min((VW-pad*2)/(WB[2]-WB[0]),(VH-pad*2)/(WB[3]-WB[1]))}
+function size(){var r=cv.getBoundingClientRect();dpr=Math.min(2.5,window.devicePixelRatio||1);VW=r.width;VH=r.height;cv.width=Math.round(VW*dpr);cv.height=Math.round(VH*dpr);var f=fitS();if(!ready||V.s<f*1.02){minS=f;home(true)}else{minS=f;clampV()}draw()}
+function home(now){var s=fitS()*(VW<700?1.9:1),t={s:s,x:VW/2-(WB[0]+WB[2])/2*s,y:VH/2-(WB[1]+WB[3])/2*s};if(VW<700&&S.mine==null){var e=proj(10,48);t.x=VW/2-e[0]*s;t.y=VH/2-e[1]*s}if(now){V=t;clampV()}else fly(t)}
+function clampV(){V.s=Math.max(minS*.9,Math.min(minS*40,V.s));var w=(WB[2]-WB[0])*V.s,h=(WB[3]-WB[1])*V.s;if(w<=VW)V.x=VW/2-(WB[0]+WB[2])/2*V.s;else V.x=Math.min(VW*.35-WB[0]*V.s,Math.max(VW*.65-WB[2]*V.s,V.x));if(h<=VH)V.y=VH/2-(WB[1]+WB[3])/2*V.s;else V.y=Math.min(VH*.35-WB[1]*V.s,Math.max(VH*.65-WB[3]*V.s,V.y))}
+function fly(t){var f={s:V.s,x:V.x,y:V.y},t0=performance.now(),rm=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches,dur=rm?1:520;cancelAnimationFrame(anim);(function step(now){var k=Math.min(1,(now-t0)/dur),e=1-Math.pow(1-k,3);V.s=f.s+(t.s-f.s)*e;V.x=f.x+(t.x-f.x)*e;V.y=f.y+(t.y-f.y)*e;if(k>=1)clampV();draw();if(k<1)anim=requestAnimationFrame(step)})(t0)}
+function flyTo(i,zs){var b=bb[i],w=b[2]-b[0],h=b[3]-b[1],s=Math.max(V.s,Math.min(minS*14,Math.min(VW/(w*7),VH/(h*7))));if(zs)s=zs;s=Math.max(minS,Math.min(minS*40,s));fly({s:s,x:VW/2-(b[0]+b[2])/2*s,y:VH/2-(b[1]+b[3])/2*s})}
+function zoomAt(px,py,f){var ns=Math.max(minS*.9,Math.min(minS*40,V.s*f)),k=ns/V.s;V.x=px-(px-V.x)*k;V.y=py-(py-V.y)*k;V.s=ns;clampV();draw()}
+function stateOf(i){return i===S.mine?'mine':S.taken.has(i)?'taken':S.blocked.has(i)?'near':'open'}
+function mkHatch(){var c=document.createElement('canvas');c.width=c.height=8;var g=c.getContext('2d');g.strokeStyle='rgba(8,12,17,.7)';g.lineWidth=1.8;g.beginPath();g.moveTo(-2,6);g.lineTo(6,-2);g.moveTo(2,10);g.lineTo(10,2);g.stroke();hatch=cx.createPattern(c,'repeat')}
+function draw(){if(!ready)return;var i,st;cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,VW,VH);cx.setTransform(dpr*V.s,0,0,dpr*V.s,dpr*V.x,dpr*V.y);
+ cx.fillStyle='#0a1a29';cx.fill(sphereP());cx.strokeStyle='rgba(120,160,200,.07)';cx.lineWidth=1/V.s;cx.stroke(gratP());
+ var x0=-V.x/V.s,y0=-V.y/V.s,x1=x0+VW/V.s,y1=y0+VH/V.s,vis=[];for(i=0;i<P.length;i++){var b=bb[i];if(b[2]>=x0&&b[0]<=x1&&b[3]>=y0&&b[1]<=y1)vis.push(i)}
+ var groups={},near=new Path2D(),taken=new Path2D(),all=new Path2D();
+ for(var v=0;v<vis.length;v++){i=vis[v];st=stateOf(i);all.addPath(paths[i]);if(st==='mine')continue;if(st==='taken'){taken.addPath(paths[i]);continue}var key=terr?P[i].t:'x';(groups[key]||(groups[key]=new Path2D())).addPath(paths[i]);if(st==='near')near.addPath(paths[i])}
+ for(var k in groups){cx.fillStyle=terr?(TYPE[k]||TYPE.P).c:'#2b3a49';cx.fill(groups[k])}
+ if(!hatch)mkHatch();cx.save();cx.fillStyle='rgba(8,12,17,.38)';cx.fill(near);cx.setTransform(dpr,0,0,dpr,0,0);cx.restore();
+ cx.save();cx.clip(near);cx.setTransform(dpr,0,0,dpr,0,0);cx.fillStyle=hatch;cx.fillRect(0,0,VW,VH);cx.restore();
+ cx.setTransform(dpr*V.s,0,0,dpr*V.s,dpr*V.x,dpr*V.y);cx.fillStyle='#0d1117';cx.fill(taken);
+ cx.strokeStyle='rgba(6,9,13,.85)';cx.lineWidth=(V.s>minS*3?1:.7)/V.s;cx.lineJoin='round';cx.stroke(all);
+ cx.strokeStyle='#6b7684';cx.lineWidth=1.4/V.s;cx.stroke(taken);
+ if(hov!=null&&hov!==sel&&hov!==S.mine){cx.fillStyle='rgba(255,255,255,.16)';cx.fill(paths[hov]);cx.strokeStyle='rgba(255,255,255,.7)';cx.lineWidth=1.2/V.s;cx.stroke(paths[hov])}
+ if(S.mine!=null){cx.fillStyle='#ffd876';cx.fill(paths[S.mine]);cx.strokeStyle='#fff3c9';cx.lineWidth=2/V.s;cx.stroke(paths[S.mine])}
+ if(sel!=null&&sel!==S.mine){cx.fillStyle='rgba(255,255,255,.22)';cx.fill(paths[sel]);cx.strokeStyle='#fff';cx.lineWidth=2.4/V.s;cx.stroke(paths[sel])}
+ cx.setTransform(dpr,0,0,dpr,0,0);
+ /* marks drawn in screen pixels */
+ S.taken.forEach(function(h){var c=ctr(h);if(c[0]<-9||c[1]<-9||c[0]>VW+9||c[1]>VH+9)return;if((bb[h][2]-bb[h][0])*V.s<13)return;cx.fillStyle='#8a96a3';cx.beginPath();cx.arc(c[0],c[1],2.6,0,7);cx.fill()});
+ if(S.mine!=null){var m=ctr(S.mine),t=(performance.now()%2200)/2200;cx.strokeStyle='rgba(255,216,118,'+(0.75*(1-t))+')';cx.lineWidth=2;cx.beginPath();cx.arc(m[0],m[1],10+t*22,0,7);cx.stroke();star(m[0],m[1],8.5)}
+ if(ring){var a=(performance.now()-ring.t)/900;if(a>=1)ring=null;else{var rc=ctr(ring.h);cx.strokeStyle='rgba(255,243,201,'+(1-a)+')';cx.lineWidth=3*(1-a)+1;cx.beginPath();cx.arc(rc[0],rc[1],8+a*90,0,7);cx.stroke()}}
+ labels(vis)}
+function ctr(i){var q=proj(P[i].c[0],P[i].c[1]);return[q[0]*V.s+V.x,q[1]*V.s+V.y]}
+function star(x,y,r){cx.fillStyle='#17120a';cx.beginPath();for(var i=0;i<10;i++){var a=-Math.PI/2+i*Math.PI/5,q=i%2?r*.45:r;cx[i?'lineTo':'moveTo'](x+Math.cos(a)*q,y+Math.sin(a)*q)}cx.closePath();cx.fill()}
+function labels(vis){if(V.s<minS*5)return;cx.font='600 11.5px Inter,system-ui,sans-serif';cx.textAlign='center';cx.textBaseline='middle';var used=[];for(var v=0;v<vis.length;v++){var i=vis[v],w=(bb[i][2]-bb[i][0])*V.s,tw=cx.measureText(P[i].n).width;if(tw>w*.92||i===S.mine)continue;var c=ctr(i),bx=[c[0]-tw/2,c[1]-7,c[0]+tw/2,c[1]+7],hit=false;for(var u=0;u<used.length;u++){var o=used[u];if(bx[0]<o[2]&&bx[2]>o[0]&&bx[1]<o[3]&&bx[3]>o[1]){hit=true;break}}if(hit)continue;used.push(bx);cx.fillStyle=S.taken.has(i)?'rgba(160,170,182,.75)':S.blocked.has(i)?'rgba(215,223,231,.62)':'rgba(6,9,13,.82)';cx.fillText(P[i].n,c[0],c[1]+(S.taken.has(i)?9:0))}}
+function loop(){if(S.mine!=null||ring)draw();requestAnimationFrame(loop)}
+function hit(px,py){var wx=(px-V.x)/V.s,wy=(py-V.y)/V.s,best=null,ba=1e18;cx.setTransform(1,0,0,1,0,0);for(var i=0;i<P.length;i++){var b=bb[i];if(wx<b[0]||wx>b[2]||wy<b[1]||wy>b[3])continue;if(cx.isPointInPath(paths[i],wx,wy)){var a=(b[2]-b[0])*(b[3]-b[1]);if(a<ba){ba=a;best=i}}}
+ if(best==null&&V.s*1<1e9){var d2=1e18,lim=Math.pow(14/V.s,2);for(i=0;i<P.length;i++){var q=proj(P[i].c[0],P[i].c[1]),dx=q[0]-wx,dy=q[1]-wy,d=dx*dx+dy*dy;if(d<d2&&d<lim&&(bb[i][2]-bb[i][0])*V.s<16){d2=d;best=i}}}return best}
+
+/* ---------- pointer: pan, pinch, tap ---------- */
+var pts={},drag=null,pin=null;
+function xy(e){var r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
+cv.addEventListener('pointerdown',function(e){cv.setPointerCapture(e.pointerId);var p=xy(e);pts[e.pointerId]=p;var ids=Object.keys(pts);cancelAnimationFrame(anim);if(ids.length===1){drag={x:p[0],y:p[1],vx:V.x,vy:V.y,moved:false};cv.classList.add('drag')}else if(ids.length===2){var a=pts[ids[0]],b=pts[ids[1]];pin={d:Math.hypot(a[0]-b[0],a[1]-b[1]),s:V.s};if(drag)drag.moved=true}});
+cv.addEventListener('pointermove',function(e){var p=xy(e);if(pts[e.pointerId]){pts[e.pointerId]=p;var ids=Object.keys(pts);if(ids.length===2&&pin){var a=pts[ids[0]],b=pts[ids[1]],d=Math.hypot(a[0]-b[0],a[1]-b[1]);zoomAt((a[0]+b[0])/2,(a[1]+b[1])/2,pin.s*d/pin.d/V.s);return}if(drag&&ids.length===1){var dx=p[0]-drag.x,dy=p[1]-drag.y;if(Math.abs(dx)+Math.abs(dy)>5)drag.moved=true;if(drag.moved){V.x=drag.vx+dx;V.y=drag.vy+dy;clampV();tipOff();draw()}return}}
+ if(e.pointerType==='mouse'){var h=hit(p[0],p[1]);if(h!==hov){hov=h;cv.classList.toggle('pt',h!=null);draw()}tipAt(h,p)}});
+function up(e){var was=drag,p=pts[e.pointerId];delete pts[e.pointerId];if(Object.keys(pts).length<2)pin=null;if(!Object.keys(pts).length){cv.classList.remove('drag');drag=null;if(was&&!was.moved&&p){var h=hit(p[0],p[1]);if(h!=null)pick(h,false);else{sel=null;side();draw()}}}}
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',function(e){delete pts[e.pointerId];pin=null;drag=null;cv.classList.remove('drag')});
+cv.addEventListener('pointerleave',function(){if(hov!=null){hov=null;draw()}tipOff()});
+cv.addEventListener('wheel',function(e){e.preventDefault();var p=xy(e);zoomAt(p[0],p[1],Math.exp(-e.deltaY*(e.ctrlKey?.01:.0016)));tipOff()},{passive:false});
+cv.addEventListener('keydown',function(e){var st=60,k=e.key;if(k==='ArrowLeft')V.x+=st;else if(k==='ArrowRight')V.x-=st;else if(k==='ArrowUp')V.y+=st;else if(k==='ArrowDown')V.y-=st;else if(k==='+'||k==='=')return zoomAt(VW/2,VH/2,1.4);else if(k==='-')return zoomAt(VW/2,VH/2,1/1.4);else return;e.preventDefault();clampV();draw()});
+$('zi').onclick=function(){zoomAt(VW/2,VH/2,1.6)};$('zo').onclick=function(){zoomAt(VW/2,VH/2,1/1.6)};$('zh').onclick=function(){home(false)};
+$('tg').onclick=function(){terr=!terr;this.setAttribute('aria-pressed',terr);legend();draw()};
+var tip=$('tip');function tipOff(){tip.classList.remove('on')}
+function tipAt(h,p){if(h==null)return tipOff();var st=stateOf(h);tip.innerHTML='<b>'+esc(P[h].n)+'</b><small>'+esc(CN[P[h].ci]||'')+' · '+(st==='mine'?'Your reserved spot':st==='taken'?'Reserved by another leader':st==='near'?'Too close to a reserved spot':TYPE[P[h].t].n)+'</small>';tip.style.left=p[0]+'px';tip.style.top=Math.max(54,p[1])+'px';tip.classList.add('on')}
+
+/* ---------- side panel ---------- */
+function whyNot(h){var st=stateOf(h);return st==='taken'?'Another leader has already reserved this province.':st==='near'?'This is within '+(S.dist===2?'two provinces':S.dist+' provinces')+' of a spot another leader reserved. Every leader gets room to grow, so choose land a little further away.':''}
+function fmtArea(a){return a?Math.round(a).toLocaleString('en-US')+' km²':'—'}
+function when(t){try{return new Date(t).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}catch(e){return''}}
+function side(){var h='',se=S.season,nm=se?esc(se.name):'Season '+S.next;
+ if(S.live){h+='<div class="note"><b>'+nm+' has started.</b> '+(S.mine!=null&&S.held?'Your spot, <b>'+esc(P[S.mine].n)+'</b>, is being held for you. Found your nation in the game to claim it before the hold runs out.':'Open the game to found your nation.')+'<div style="margin-top:10px"><a class="btn pri" href="/play">Enter the game</a></div></div>'}
+ else if(!S.open){h+='<div class="note"><b>Reservations are not open yet.</b> They open as soon as the next fresh-start season is announced. You can explore the map in the meantime.</div>'}
+ if(S.mine!=null&&!S.live){var m=P[S.mine];h+='<div class="card mine"><h2>★ Your reserved spot</h2><div class="nm">'+esc(m.n)+'</div><div style="color:#d9c48f;font-size:13.5px">'+esc(CN[m.ci]||'')+' · '+TYPE[m.t].n+'</div><p>Held for you for '+S.holdH+' hours after the season starts'+(se?' on '+esc(when(se.start)):'')+'.</p><div class="row"><button class="btn" data-a="show">Show on map</button><button class="btn" data-a="release">Release it</button></div></div>'}
+ if(sel!=null&&sel!==S.mine){var p=P[sel],T=TYPE[p.t],why=whyNot(sel);
+  h+='<div class="card pick"><h2>Selected province</h2><div class="nm">'+esc(p.n)+'</div><div class="ct">'+esc(CN[p.ci]||'')+'</div><div class="facts"><div class="w2"><i style="background:'+T.c+'"></i><div><b>'+T.n+'</b><span>'+T.d+'</span></div></div><div><span>Coast</span><b>'+(p.co?'Coastal: starts with 2 warships':'Inland')+'</b></div><div><span>Size</span><b>'+fmtArea(p.a)+'</b></div>'+(p.r||p.m?'<div class="w2"><div><span>Features</span><b>'+[p.r?'River':'',p.m?'Mountains':''].filter(Boolean).join(' · ')+'</b></div></div>':'')+'<div class="w2"><div><span>Land neighbours</span><b>'+(p.j?p.j.length:0)+(p.j&&p.j.length===1?' province':' provinces')+' to expand into</b></div></div></div>';
+  if(why)h+='<div class="why">'+why+'</div>';
+  else if(S.open)h+=S.signed?'<button class="btn pri" data-a="reserve"'+(busy?' disabled':'')+'>'+(S.mine!=null?'Move my reservation here':'Reserve '+esc(p.n))+'</button>':'<a class="btn pri" href="/play">Sign in to reserve</a><p class="empty" style="font-size:13px">Sign in or create a free account in the game, then come back to this page.</p>';
+  h+='</div>'}
+ else if(!S.live&&S.mine==null){h+='<div class="card pick"><h2>No province selected</h2><p class="empty">'+(S.open?'Select any open province on the map to see what it offers. Colours show what the land produces.':'Select a province on the map to see what it offers.')+'</p></div>'}
+ if(S.open||S.live)h+='<div class="card"><div class="count"><b>'+S.count+'</b><span>'+(S.count===1?'leader has':'leaders have')+' reserved a starting spot</span></div></div>';
+ h+='<div class="card how"><h2>How reserving works</h2><ul><li>One province for each leader. You can move it as often as you like until the season starts.</li><li>Nobody else can reserve within two provinces of yours, so you have room to grow.</li><li>When the season starts, your spot is held for '+S.holdH+' hours. Found your nation in that time and it is yours.</li><li>Other leaders can see that a spot is taken, never who took it.</li><li>Your current nation is not affected. It is saved and comes back when the season ends.</li></ul></div>';
+ $('side').innerHTML=h}
+$('side').addEventListener('click',function(e){var b=e.target.closest('[data-a]');if(!b)return;var a=b.getAttribute('data-a');if(a==='show'&&S.mine!=null){sel=null;side();flyTo(S.mine)}else if(a==='reserve')reserve();else if(a==='release')release()});
+function pick(h,move){sel=h;side();if(move)flyTo(h);else draw();if(VW<700&&h!==S.mine){var c=document.querySelector('.pick');if(c&&c.getBoundingClientRect().top>innerHeight-120)c.scrollIntoView({behavior:'smooth',block:'nearest'})}}
+function legend(){var h='';if(terr)for(var k in TYPE)h+='<span><i style="background:'+TYPE[k].c+'"></i>'+TYPE[k].n+'</span>';else h+='<span><i style="background:#2b3a49"></i>Open land</span>';h+='<span><i class="tk"></i>Reserved</span><span><i class="hx"></i>Too close to a reserved spot</span><span><i class="me"></i>Your spot</span>';$('legend').innerHTML=h}
+
+/* ---------- search ---------- */
+var q=$('q'),sug=$('sug'),sugL=[],sugI=-1,norm=function(s){return String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')};
+function search(){var t=norm(q.value.trim());sugL=[];sugI=-1;if(t.length<2){sug.hidden=true;return}var cs=[],ps=[],i;for(i=0;i<CN.length;i++){var c=norm(CN[i]);if(c.indexOf(t)===0)cs.unshift(i);else if(c.indexOf(t)>0)cs.push(i)}for(i=0;i<P.length&&ps.length<40;i++){if(norm(P[i].n).indexOf(t)>=0)ps.push(i)}ps.sort(function(a,b){return norm(P[a].n).indexOf(t)-norm(P[b].n).indexOf(t)});
+ cs.slice(0,4).forEach(function(c){var n=0;for(var k=0;k<P.length;k++)if(P[k].ci===c)n++;if(n)sugL.push({c:c,n:n})});ps.slice(0,7).forEach(function(p){sugL.push({p:p})});
+ sug.innerHTML=sugL.length?sugL.map(function(s,i){return s.p!=null?'<button data-i="'+i+'">'+esc(P[s.p].n)+'<small>'+esc(CN[P[s.p].ci]||'')+'</small></button>':'<button data-i="'+i+'"><b>'+esc(CN[s.c])+'</b><small>'+s.n+' provinces</small></button>'}).join(''):'<button disabled>No country or province by that name</button>';sug.hidden=false}
+function go(i){var s=sugL[i];if(!s)return;sug.hidden=true;q.blur();if(s.p!=null){q.value=P[s.p].n;pick(s.p,true)}else{q.value=CN[s.c];var b=[1e9,1e9,-1e9,-1e9];for(var k=0;k<P.length;k++)if(P[k].ci===s.c){var o=bb[k];if(o[2]-o[0]>(WB[2]-WB[0])*.5)continue;b[0]=Math.min(b[0],o[0]);b[1]=Math.min(b[1],o[1]);b[2]=Math.max(b[2],o[2]);b[3]=Math.max(b[3],o[3])}if(b[0]<1e9){var s2=Math.max(minS,Math.min(minS*30,Math.min(VW/((b[2]-b[0])*1.5+1),VH/((b[3]-b[1])*1.5+1))));fly({s:s2,x:VW/2-(b[0]+b[2])/2*s2,y:VH/2-(b[1]+b[3])/2*s2})}}}
+q.addEventListener('input',search);q.addEventListener('focus',search);q.addEventListener('keydown',function(e){if(sug.hidden)return;if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sugI=(sugI+(e.key==='ArrowDown'?1:-1)+sugL.length)%Math.max(1,sugL.length);[].forEach.call(sug.children,function(b,i){b.classList.toggle('on',i===sugI)})}else if(e.key==='Enter'){e.preventDefault();go(sugI<0?0:sugI)}else if(e.key==='Escape')sug.hidden=true});
+sug.addEventListener('click',function(e){var b=e.target.closest('[data-i]');if(b)go(+b.getAttribute('data-i'))});document.addEventListener('click',function(e){if(!e.target.closest('.find'))sug.hidden=true});
+
+/* ---------- server ---------- */
+var toastT=0;function toast(m,k){var t=$('toast');t.textContent=m;t.className='toast on '+(k||'');clearTimeout(toastT);toastT=setTimeout(function(){t.className='toast'},3600)}
+function api(method,body){return fetch('/api/reserve',{method:method,credentials:'same-origin',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j&&j.error||'Something went wrong. Try again.');return j})})}
+function apply(d){var was=S.mine;S.open=!!d.open;S.live=!!d.live;S.held=!!d.held;S.season=d.season||null;S.next=d.next||0;S.holdH=d.holdH||72;S.dist=d.dist||2;S.taken=new Set(d.taken||[]);S.blocked=new Set(d.blocked||[]);S.mine=d.mine==null?null:+d.mine;S.count=d.count||0;S.signed=!!d.signed;S.leader=d.leader||'';
+ $('sn').textContent=S.season?S.season.name:'Season '+(S.next||'');$('who').innerHTML=S.signed?'Signed in as <b>'+esc(S.leader)+'</b>':'';$('back').textContent=S.signed?'Back to the game':'Sign in';
+ if(S.live)$('lead').textContent='The season is under way. Reserved spots are held for '+S.holdH+' hours from the start.';
+ $('cd').hidden=!(S.season&&S.season.start>Date.now());tick();side();draw();return was}
+function load(first){return api('GET').then(function(d){apply(d);if(first&&S.mine!=null)setTimeout(function(){flyTo(S.mine,Math.max(minS*4,V.s))},350)}).catch(function(){if(first){S.open=false;side()}})}
+function reserve(){if(busy||sel==null)return;var h=sel;busy=true;side();api('POST',{h:h}).then(function(){busy=false;S.mine=h;sel=null;ring={h:h,t:performance.now()};toast('Reserved. '+P[h].n+' is yours when the season starts.','ok');return load()}).catch(function(e){busy=false;toast(e.message,'bad');load()})}
+function release(){if(busy||S.mine==null)return;if(!window.confirm('Release '+P[S.mine].n+'? Another leader will be able to reserve it.'))return;busy=true;api('POST',{cancel:true}).then(function(){busy=false;toast('Your spot was released.');return load()}).catch(function(e){busy=false;toast(e.message,'bad')})}
+function pad(n){return(n<10?'0':'')+n}
+function tick(){if(!S.season||!S.season.start)return;var ms=S.season.start-Date.now();if(ms<=0){if(!$('cd').hidden){$('cd').hidden=true;load()}return}var s=Math.floor(ms/1e3);$('cdD').textContent=Math.floor(s/86400);$('cdH').textContent=pad(Math.floor(s%86400/3600));$('cdM').textContent=pad(Math.floor(s%3600/60));$('cdS').textContent=pad(s%60)}
+
+/* ---------- start ---------- */
+if(!P.length){$('load').textContent='The map could not be loaded. Refresh the page to try again.';return}
+build();ready=true;$('load').remove();legend();side();size();
+window.addEventListener('resize',size);if(window.ResizeObserver)new ResizeObserver(size).observe($('stage'));
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(draw);
+setInterval(tick,1000);setInterval(function(){if(!document.hidden&&!busy)load()},20000);document.addEventListener('visibilitychange',function(){if(!document.hidden)load()});
+load(true);requestAnimationFrame(loop);
+})();
+</script>
+</body></html>
