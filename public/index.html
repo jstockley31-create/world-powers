@@ -2090,6 +2090,26 @@ table thead th{letter-spacing:.06em}
 .xrisk{display:flex;gap:6px;margin:10px 0}.xgo{width:100%;min-height:46px;font-size:15px}
 .xcts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.xct{background:var(--s1);border:1px solid var(--bd);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px}.xct.done{border-color:#7a6326}.xct.cl{opacity:.6}.xct .btn{align-self:flex-start}
 .xlist td a{cursor:pointer;color:var(--tx);text-decoration:underline dotted}
+
+/* Dec 12: Casinos lobby - the casinos are the main thing; everything above them is compact */
+.ncwhy summary{cursor:pointer;color:#d9c9a4;font-size:13px;list-style:none}.ncwhy summary::-webkit-details-marker{display:none}.ncwhy summary:before{content:"ⓘ ";opacity:.8}.ncwhy[open] summary{margin-bottom:6px}.ncwhy p{margin:0;color:#d9c9a4;font-size:13.5px;max-width:70ch}
+.ncbdh{margin:22px 0 8px;font-size:15px;color:#cdbf9d;font-weight:600}
+.czlob .czhead{margin-bottom:8px;align-items:center}
+.czlob .czhead h1.czt{font-size:22px;margin:0}
+.czlob .czhead .pgsub{display:none}
+.czlob .czstat dt{font-size:11px}.czlob .czstat dd{font-size:15px!important}
+.czlob .ncslt{grid-template-columns:auto auto minmax(0,1fr);gap:14px;padding:8px 14px;margin:0 0 10px;border-radius:12px}
+.czlob .ncslt h3{font-size:14px;margin:0;white-space:nowrap}.czlob .ncslt p{display:none}
+.czlob .ncslt .b{gap:14px}.czlob .ncslt .b small{font-size:10.5px}.czlob .ncslt .b b{font-size:13.5px}
+.czlob .ncslt .c li{padding:1px 0;font-size:12px}.czlob .ncslt .c b{font-size:12.5px}.czlob .ncslt .c li:nth-child(n+3){display:none}
+.czlob .czbar{margin-bottom:8px}.czlob .czseg button{font-size:13px;padding:5px 12px}
+.czlob .nchero{padding:12px 16px;border-radius:14px;display:flex;align-items:center;gap:12px}
+.czlob .nchero>div:first-child{flex:1;min-width:0}
+.czlob .nchero h2{font-size:19px;margin:0 0 2px}
+.czlob .nccount{flex-direction:row;align-items:center;gap:8px}.czlob .nccount b{font-size:20px!important}.czlob .nccount span{font-size:12px}
+.czlob .ncboard{font-size:12.5px}
+.czlob .czhead .czstat dd,.czlob .czhead .czstat dd.num{font-size:15px!important}
+@media(max-width:700px){.czlob .ncslt{grid-template-columns:1fr;gap:4px;padding:8px 12px}.czlob .ncslt .c{display:none}.czlob .czhead h1.czt{font-size:18px}.czlob .czhead .czstat dd,.czlob .czhead .czstat dd.num{font-size:12.5px!important}.czlob .czhead .czstat dt{font-size:10px}.czlob .nchero{padding:10px 12px}.czlob .nchero h2{font-size:16px}.czlob .nccount span{display:none}.czlob .nccount b:after{content:" open";font-size:12px;font-weight:400}.czlob .nctool{padding:8px}}
 </style>
 <script src="/vendor/d3.min.js"></script>
 <script src="/core.js"></script>
@@ -8615,7 +8635,7 @@ function pCasino(){if(!CZL&&Date.now()-czLiveAt>3e3)czLivePull();const n=me,mx=c
   game=table('dc',felt,acts);
   rule=`Under 7 and over 7 each come up about 42% of the time and return ${D_.hl}×. A seven comes up one roll in six and returns ${D_.seven}×.`}
  const hist=(cs.hist||[]).map(h=>`<div><time>${ago(h.t)}</time><span>${CZ_GN[h.g]||h.g}<i class="mu"> ${esc(h.d||'')}</i></span><span class="num">${money(h.bet)}${h.nz&&h.nz.length?` <small class="czbn">${h.nz.map(z=>czfLink(z,h.g)).join(' ')}</small>`:''}</span><b class="num ${h.net>0?'gn':h.net<0?'rd':''}">${h.net>0?'+':''}${money(h.net)}</b></div>`).join('');
- return`<div class="czhead"><div><h1 class="pg czt">${NCAT?esc(NCAT.name):WCOFF?'Casinos':'World Casino'}</h1><p class="pgsub">${NCAT?'A nation casino. Stakes come from your treasury; this casino is the house.':WCOFF?'Every casino here is owned and run by a nation. Step inside one to play, or open your own.':"Stakes come from your nation's treasury. The house keeps a small edge."}</p>${CFG.fresh?'<p class="motd" style="margin:6px 0 0"><span aria-hidden="true">🏆</span><span><b>No jackpots during the season.</b> The shared slots and tables jackpots and the weekly tournament are paused, and jackpot symbols on the machines pay like their best regular symbol. Everything else plays as usual.</span></p>':''}</div>
+ return`<div class="${WCOFF&&!NCAT&&csGame==='ncas'&&!czFull?'czlob':'czpg'}"><div class="czhead"><div><h1 class="pg czt">${NCAT?esc(NCAT.name):WCOFF?'Casinos':'World Casino'}</h1><p class="pgsub">${NCAT?'A nation casino. Stakes come from your treasury; this casino is the house.':WCOFF?'Every casino here is owned and run by a nation. Step inside one to play, or open your own.':"Stakes come from your nation's treasury. The house keeps a small edge."}</p>${CFG.fresh?'<p class="motd" style="margin:6px 0 0"><span aria-hidden="true">🏆</span><span><b>No jackpots during the season.</b> The shared slots and tables jackpots and the weekly tournament are paused, and jackpot symbols on the machines pay like their best regular symbol. Everything else plays as usual.</span></p>':''}</div>
  <dl class="czstat"><div><dt>Treasury</dt><dd id="czcash" class="num ${czCashShown()<0?'rd':''}">${money(czCashShown())}</dd></div><div><dt>Table limit</dt><dd class="num">${money(mx)}</dd></div><div><dt>Your results</dt><dd id="cznet" class="num ${czNetShown()>0?'gn':czNetShown()<0?'rd':''}">${czNetShown()>0?'+':''}${money(czNetShown())}</dd></div></dl></div>
  ${NCAT?ncSeatBar():(czFull?'':cnBanner())+`<div id="cnWrong">${cnWrongTable()}</div>`}${(WCOFF||NCAT)&&!czFull&&(NCAT?csGame==='slots':csGame==='ncas')?ncSlotTour():''}
  ${czFull||NCAT||WCOFF?'':`<div class="czlive${czLiveBig?' big':''}" id="czlive">${czLiveInner()}</div>`}
@@ -8624,7 +8644,7 @@ function pCasino(){if(!CZL&&Date.now()-czLiveAt>3e3)czLivePull();const n=me,mx=c
  ${game}
  <div class="czunder">${csGame==='poker'||csGame==='ncas'?'':czScore(csGame)}<p class="czrule">${rule}</p></div>
  </div>
- ${csGame==='ncas'?'':(hist?`<div class="czhist"><h3>Recent play</h3><div class="czhl2">${hist}</div></div>`:'')+czFair()}`}
+ ${csGame==='ncas'?'':(hist?`<div class="czhist"><h3>Recent play</h3><div class="czhl2">${hist}</div></div>`:'')+czFair()}</div>`}
 
 /* ===================== Dec 11: NATION CASINOS =====================
    Casinos owned and run by nations. A lobby of casino cards, a themed casino floor (blackjack, roulette, slots, dice) and, for owners, a full
@@ -8762,9 +8782,9 @@ function ncLobby(){ncStyle();if(!NCV){ncPull(true);return'<div id="ncLobby"><p c
  const own=M&&M.x&&M.x.lapsed?`<div class="ncown nclapse"><div class="nm">⚠ ${esc(M.name)} has lost its gaming licence<div class="sub">The vault ran out of money, so the casino is off the Casinos page. Pay the city's ${ncM(M.x.reFee)} reinstatement fee and restock the vault to ${ncM(M.minVault)} to reopen.</div></div><div><span class="k">Vault</span><b class="v">${ncM(M.vault)}</b></div><button class="btn ncgo" data-act="ncmgr">Reinstate</button></div>`:M?`<div class="ncown" style="${ncTh(M)}"><div class="nm">${ncEm(M)} ${esc(M.name)}<div class="sub">Your ${esc((M.lvlN||'casino').toLowerCase())} · <span class="ncst">${ncStars(M.rating)}</span> · ${M.open?'<span class="gn">Open</span>':'<span class="rd">Tables closed</span>'}</div></div><div><span class="k">Vault</span><b class="v">${ncM(M.vault)}</b></div><div><span class="k">Profit so far</span><b class="v ${M.s.net>=0?'gn':'rd'}">${M.s.net>=0?'+':''}${ncM(M.s.net)}</b></div><div><span class="k">Bets taken</span><b class="v">${num(M.s.plays)}</b></div><div><span class="k">Visitors this week</span><b class="v">${M.v7}</b></div><button class="btn ncgo" data-act="ncmgr">Manage your casino</button></div>`
   :`<div class="ncown" style="--ncc:#e5c07b;--ncb:#1d1407"><div class="nm">Open your own casino<div class="sub" style="color:#d9c9a4">Licence ${ncM(V.licence)} · stock the vault with at least ${ncM(V.startVault)}. Players' losses fill your vault and their wins come out of it.</div></div><button class="btn ncgo" data-act="ncnew">Buy a licence</button></div>`;
  const chip=(k,t)=>`<button class="${ncFilt[k]?'on':''}" data-act="ncfilt" data-a="${k}" aria-pressed="${ncFilt[k]?'true':'false'}">${t}</button>`,opt=(k,t)=>`<option value="${k}" ${ncSort===k?'selected':''}>${t}</option>`;
- return`<div id="ncLobby"><section class="nchero"><div><h2>Nation casinos</h2><p>Every casino here is owned and run by a nation. Each one sets its own odds, rules and promotions, and the return to player is always shown, so shop around. Your bets come from your treasury; casinos pay winners from their own vaults. Casinos are neutral ground: they cannot be robbed or seized.</p></div><div class="nccount"><b>${n}</b><span>casino${n===1?'':'s'} open for business</span><button class="btn sm" data-act="ncrefresh">Refresh</button></div></section>${ncBoardHtml()}${M?own:''}
+ return`<div id="ncLobby"><section class="nchero"><div><h2>Nation casinos</h2><details class="ncwhy"><summary>How nation casinos work</summary><p>Every casino here is owned and run by a nation. Each one sets its own odds, rules and promotions, and the return to player is always shown, so shop around. Your bets come from your treasury; casinos pay winners from their own vaults. Casinos are neutral ground: they cannot be robbed or seized.</p></details></div><div class="nccount"><b>${n}</b><span>casino${n===1?'':'s'} open for business</span><button class="btn sm" data-act="ncrefresh">Refresh</button></div></section>${M?own:''}
  <div class="nctool"><label>Sort by <select onchange="ncSort=this.value;ncCardsPaint()">${opt('top','Top rated')}${opt('visit','Most visited')}${opt('sl','Best slots return')}${opt('bj','Best blackjack return')}${opt('rl','Best roulette return')}${opt('dc','Best dice return')}${opt('jp','Biggest jackpot')}${opt('bet','Highest bet limit')}${opt('new','Newest')}</select></label><div class="ncchips">${chip('open','Open now')}${chip('hh','Happy hour')}${chip('tour','Tournament on')}${chip('sh','Shares on offer')}</div><input type="search" placeholder="Search by casino, owner or province" aria-label="Search casinos" value="${esc(ncQ)}" oninput="ncQ=this.value;ncCardsPaint()"></div>
- <div class="ncgrid" id="ncGrid">${ncCardsHtml()}</div>${M?'':own}</div>`}
+ <div class="ncgrid" id="ncGrid">${ncCardsHtml()}</div><h3 class="ncbdh">This week on the Strip</h3>${ncBoardHtml()}${M?'':own}</div>`}
 /* ---------- the casino floor ---------- */
 async function ncVisit(u){ncStyle();try{const r=await WP.api('GET','/api/ncas?c='+encodeURIComponent(u));NCF=r.cas;ncFS='play';ncUseComp=false;ncOddsMsg=null;ncRvS=NCF.myReview?NCF.myReview.s:5;ncRvX=NCF.myReview?NCF.myReview.x||'':'';const order=['bj','rl','sl','dc'];if(!NCF.games[ncFG])ncFG=order.find(g=>NCF.games[g])||'bj';ncSpin=null;modal(`<div id="ncFloor"></div>`);$('mod').classList.add('ncfloor');ncFloorPaint()}catch(e){toast(e.message||'That casino could not be opened.')}}
 function ncFloorPaint(msg){const el=$('ncFloor'),c=NCF;if(!el||!c)return;const keepChat=($('ncChatIn')||{}).value||'',chatFocus=document.activeElement&&document.activeElement.id==='ncChatIn';setTimeout(()=>{const i=$('ncChatIn');if(i&&keepChat){i.value=keepChat}if(i&&chatFocus)i.focus()},0);const G=c.games,g=ncFG,r=c.rules[g]||{},mxRaw=(G[g]||{}).max||0,blocked=c.blocked;
