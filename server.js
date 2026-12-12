@@ -868,7 +868,7 @@ const realAny = () => REAL_FLAGS.some(k => S.config[k] === true);
 function realView() { const R_ = S.real || {}, cfg = S.config || {}, v = { on: Object.fromEntries(REAL_FLAGS.map(k => [k, cfg[k] === true])) };
   if (cfg.refugees === true) v.ref = (R_.ref || []).slice(0, 20).map(w => ({ id: w.id, from: w.from, name: w.name, n: w.n, left: w.left, home: w.home || 0, why: w.why, t: w.t, acc: w.acc }));
   if (cfg.pandemic === true) { const p = R_.pan; v.pan = p ? { id: p.id, name: p.name, origin: p.origin, start: p.start, R0: p.R0, ifr: p.ifr, inf: p.inf, vac: p.vac, dead: p.dead, vax: p.vax, ok: p.ok, vaxBy: p.vaxBy, vaxT: p.vaxT, hist: (p.hist || []).slice(-120), pol: Object.fromEntries(Object.entries(S.docs).filter(([k, n]) => k.startsWith('nations/') && n && n.panP).map(([k, n]) => [k.slice(8), n.panP])) } : null; v.panHist = (R_.panHist || []).slice(0, 5); }
-  if (cfg.climate === true) { const c = R_.clim || {}; v.clim = { T: c.T || core.CLIM.T0, hist: (c.hist || []).slice(-168), acc: c.acc || {}, em: c.em || {}, t: c.t || 0 }; }
+  if (cfg.climate === true) { const c = R_.clim || {}; v.clim = { T: c.T || core.CLIM.T0, hist: (c.hist || []).slice(-168), acc: c.acc || {}, em: c.em || {}, t: c.t || 0, cc: c.cc ? { round: c.cc.round || 0, goal: c.cc.goal, pool: c.cc.pool || 0, by: c.cc.by || {}, done: c.cc.done || 0, last: c.cc.last || null } : null }; } // Dec 12 fix: the carbon capture fund was never sent to players, so everyone saw $0 (0%)
   return v; }
 function realLoop(W) { if (!realAny()) return; const now = Date.now(), R_ = S.real; let ch = false;
   if (!R_.t5 || now - R_.t5 >= 5 * 60e3) { const dtH = Math.min(1, R_.t5 ? (now - R_.t5) / HOUR : 5 / 60); R_.t5 = now; W.REAL = R_;
