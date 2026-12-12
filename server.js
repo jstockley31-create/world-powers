@@ -3334,8 +3334,8 @@ function idleMark(W, now) { const gone = [], days = core.IDLE_D; for (const [u, 
     if (ls && now - ls >= days * 864e5) { if (!n.idle) { n.idle = ls; const d = S.docs['nations/' + u]; if (d && d !== n) d.idle = ls; gone.push(n.name); } } }
   if (!gone.length) return; persist(); publicCache = null; SW = null;
   const list = gone.length > 8 ? gone.slice(0, 8).join(', ') + ` and ${gone.length - 8} more` : gone.length > 1 ? gone.slice(0, -1).join(', ') + ' and ' + gone[gone.length - 1] : gone[0];
-  systemMessage(`💤 ${list} ${gone.length > 1 ? 'have' : 'has'} been inactive for ${days} days. ${gone.length > 1 ? 'They are' : 'It is'} fair game: attacking ${gone.length > 1 ? 'them' : 'it'} adds no aggression until ${gone.length > 1 ? 'their leaders return' : 'its leader returns'}.`); }
-function idleBack(uid) { const n = S.docs['nations/' + uid]; if (!n || !n.idle) return; delete n.idle; persist(); publicCache = null; SW = null; try { systemMessage(`👋 ${n.name} is back after a long absence. Attacking ${n.name} adds aggression again.`); addNote(uid, 'event', `👋 Welcome back! While you were away for ${core.IDLE_D}+ days, other nations could attack you without gaining aggression. That protection rule is back on now.`); } catch (e) {} }
+  if (false) systemMessage(`💤 ${list} ${gone.length > 1 ? 'have' : 'has'} been inactive for ${days} days. ${gone.length > 1 ? 'They are' : 'It is'} fair game: attacking ${gone.length > 1 ? 'them' : 'it'} adds no aggression until ${gone.length > 1 ? 'their leaders return' : 'its leader returns'}.`); }
+function idleBack(uid) { const n = S.docs['nations/' + uid]; if (!n || !n.idle) return; delete n.idle; persist(); publicCache = null; SW = null; try { if (false) systemMessage(`👋 ${n.name} is back after a long absence. Attacking ${n.name} adds aggression again.`); addNote(uid, 'event', `👋 Welcome back! While you were away for ${core.IDLE_D}+ days, other nations could attack you without gaining aggression. That protection rule is back on now.`); } catch (e) {} }
 function worldLoop() {
   const t0 = process.hrtime.bigint();
   try {
@@ -4049,14 +4049,14 @@ setInterval(releaseIdle, 60 * 60e3).unref(); setTimeout(releaseIdle, 90e3).unref
 // Dec 7: INACTIVE LAND FADE. A leader away more than 7 days loses 15% of their provinces each day (at least one), least developed and farthest first.
 // The land goes back to unclaimed. The capital is never lost and nothing else is touched. A warning goes out on day 5. It stops the moment they come back,
 // and vacation mode pauses it. Admin switch: config.idleFade.
-const FADE = { warnD: 5, startD: 7, pct: .15 };
+const FADE = { warnD: 5, startD: 7, pct: .35, everyH: 1 }; // Dec 12 (owner): fast. From day 7, 35% of the remaining provinces every hour (capital kept); the small-nation release then frees the capital
 function fadeIdle() { try { if (S.fresh || S.config.idleFade === false) return; const now = Date.now(), D = 864e5, W = mkWorld(); let ch = false; const hit = [];
   for (const [u, n] of Object.entries(W.A)) { if (!n || n.ai || BOTS.isBot(u) || !S.users[u] || !n.hexes) continue; if ([...clients].some(c => c.uid === u)) continue; if (n.vac > now) continue;
     const m = meta(u), seen = m.lastSeen || n.created || 0, away = now - seen; if (away < FADE.warnD * D) continue;
-    if (m.fadeWarn !== seen) { m.fadeWarn = seen; addNote(u, 'attack', `⚠ You have been away ${Math.floor(away / D)} days. From day ${FADE.startD}, your nation loses ${Math.round(FADE.pct * 100)}% of its provinces every day (30% from day 14, 50% from day 21) until you come back. Log in to stop it, and turn on vacation mode (Account page) before your next long break.`); }
-    if (away < FADE.startD * D || now - (m.fadeAt || 0) < D - 10 * 60e3) continue;
+    if (m.fadeWarn !== seen) { m.fadeWarn = seen; addNote(u, 'attack', `⚠ You have been away ${Math.floor(away / D)} days. From day ${FADE.startD}, your nation loses about a third of its provinces every hour until only your capital is left, and then the nation is released. Log in before then to keep it. Log in to stop it, and turn on vacation mode (Account page) before your next long break.`); }
+    if (away < FADE.startD * D || now - (m.fadeAt || 0) < FADE.everyH * HOUR - 10 * 60e3) continue;
     const cap = n.cap, hs = Object.keys(n.hexes).map(Number).filter(h => h != cap); if (!hs.length) continue;
-    const pct = away >= 21 * D ? .5 : away >= 14 * D ? .3 : FADE.pct, k = Math.max(1, Math.round(hs.length * pct)), /* Dec 8 (owner): the longer you're gone, the faster it goes: 15% a day from day 7, 30% from day 14, 50% from day 21 */ dist = h => { try { return cap != null ? core.kmBetween(cap, h) : 0; } catch (e) { return 0; } };
+    const pct = FADE.pct, k = Math.max(1, Math.round(hs.length * pct)), /* Dec 8 (owner): the longer you're gone, the faster it goes: 15% a day from day 7, 30% from day 14, 50% from day 21 */ dist = h => { try { return cap != null ? core.kmBetween(cap, h) : 0; } catch (e) { return 0; } };
     const drop = hs.sort((a, b) => (core.devLvl(n, a) - core.devLvl(n, b)) || (dist(b) - dist(a))).slice(0, k); let lost = 0; for (const h of drop) if (core.idleDrop(W, u, h)) lost++;
     if (!lost) continue; m.fadeAt = now; m.fadeLost = (seen > (m.fadeSeen || 0) ? 0 : (m.fadeLost || 0)) + lost; m.fadeSeen = seen; ch = true; hit.push(`${n.name} −${lost}`);
     (n.log = n.log || []).unshift({ t: now, x: `While you were away (${Math.floor(away / D)} days), ${lost} province${lost > 1 ? 's' : ''} went back to unclaimed land.` }); n.log = n.log.slice(0, 60);

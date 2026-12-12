@@ -2034,6 +2034,7 @@ function Core(PD, CARDS) {
     const theyHitMe = hitRecently(W, u, v);
     // AI nations get none of the protections meant for real players
     if (!n.ai && n.vac > W.now) return `${n.name} is on vacation until ${new Date(n.vac).toUTCString().slice(5, 16)}.`;
+    if (!n.ai && n.idle) return `${n.name}’s leader has been away for over a week, so its land is going back to unclaimed land. It cannot be attacked.`; // Dec 12 (owner): inactive land goes back to the wild, not to attackers
     if (!theyHitMe && !n.ai && !n.protOff && W.now - n.created < W.cfg.protectH * HOUR && !(n.out || []).some(e => e.type === 'battle')) return `${n.name} is under new-nation protection.`;
     if (shieldOn(W, n)) return `${n.name} is rebuilding under international protection for another ${fmtT(n.shield - W.now)}.`;
     const fairWar = (R(W, u, v).fair || 0) === 1;
@@ -2285,7 +2286,7 @@ function Core(PD, CARDS) {
   const incCost = (W, u, B) => nukeFlat(W) ? B.cash0 : Math.max(B.cash, W.A[u] ? Math.round(pxInc(W, u) * B.inc / 1e6) * 1e6 : 0);
   const dirtyCost = (W, u) => incCost(W, u, DIRTY), warheadCost = (W, u) => incCost(W, u, WARHEAD);
   // Dec 11 (owner): a player away for IDLE_D days is fair game: attacking them adds no aggression. The server sets n.idle (when they were last seen).
-  const IDLE_D = 7, idleN = n => !!(n && !n.ai && n.idle);
+  const IDLE_D = 7, idleN = n => false; // Dec 12 (owner): no more 💤 fair-game perk. n.idle now only blocks attacks while the land fades back to unclaimed
   const AI_AGGR_CAP = 34, addAggr = (W, me, v, x) => { const d = W.A[v]; if (!(x > 0) || idleN(d)) return me.aggr || 0; x *= (1 - UPG.min.list.foreign.f * minL(me, 'foreign')) * (1 - legendF(me, 'dipl')); const a = me.aggr || 0; return Math.min(100, d && d.ai ? Math.max(a, Math.min(AI_AGGR_CAP, a + x)) : a + x); };
   const aggrScale = (W, v) => { const d = W.A[v]; return !d ? 1 : idleN(d) ? 0 : d.ai ? (d.ai.boss ? 0 : 1 / 3) : NOADM ? 1 : 4 / 3; }; // in a season, attacking a player adds a quarter less aggression: a week of war should not make everyone a rogue state
   const PACT_CAUSE = { h: 24, noteH: 6 };
@@ -2588,6 +2589,7 @@ function Core(PD, CARDS) {
     const mob = tq(W, W.m.mobilize * MIN); if (W.now - warSince(W, u, v) < mob) return `Forces are mobilizing — ready in ${fmtT(mob - (W.now - warSince(W, u, v)))}.`;
     const theyHitMe = hitRecently(W, u, v);
     if (!n.ai && n.vac > W.now) return `${n.name} is on vacation until ${new Date(n.vac).toUTCString().slice(5, 16)}.`;
+    if (!n.ai && n.idle) return `${n.name}’s leader has been away for over a week, so its land is going back to unclaimed land. It cannot be attacked.`; // Dec 12 (owner): inactive land goes back to the wild, not to attackers
     if (!theyHitMe && !n.ai && !n.protOff && W.now - n.created < W.cfg.protectH * HOUR && !(n.out || []).some(e => e.type === 'battle')) return `${n.name} is under new-nation protection.`;
     if (shieldOn(W, n)) return `${n.name} is rebuilding under international protection for another ${fmtT(n.shield - W.now)}.`;
     if (!noRearm && left(W, me, 'strike')) return `Your strike forces are rearming: ${fmtT(left(W, me, 'strike'))}.`;
@@ -2968,6 +2970,7 @@ function Core(PD, CARDS) {
     { const cf = ceasefireMsg(W, me, d); if (cf) return cf; }
     const mob = tq(W, W.m.mobilize * MIN); if (W.now - warSince(W, u, v) < mob) return `Forces are mobilizing — ready in ${fmtT(mob - (W.now - warSince(W, u, v)))}.`;
     if (!d.ai && d.vac > W.now) return `${d.name} is on vacation.`;
+    if (!d.ai && d.idle) return `${d.name}’s leader has been away for over a week, so its land is going back to unclaimed land. It cannot be attacked.`;
     if (!d.ai && !d.protOff && W.now - d.created < W.cfg.protectH * HOUR) return `${d.name} is under new-nation protection.`;
     if (shieldOn(W, d)) return `${d.name} is rebuilding under international protection for another ${fmtT(d.shield - W.now)}.`;
     // no waiting period: once at war (after the usual few minutes of mobilizing) an armed warhead can be launched
@@ -3115,6 +3118,7 @@ function Core(PD, CARDS) {
       if (!me.ai && me.created && W.now - me.created < NEWWAR_MIN * MIN) fail(`Your nation is less than an hour old. Build up first: you can declare war in ${fmtT(me.created + NEWWAR_MIN * MIN - W.now)}. Remember that declaring war also ends your new-nation protection.`);
       if (atWar(W, u, v)) fail('You are already at war.');
       if (!them.ai && them.vac > W.now) fail(`${them.name} is on vacation and cannot be attacked until they return.`);
+      if (!them.ai && them.idle) fail(`${them.name}’s leader has been away for over a week, so its land is going back to unclaimed land. It cannot be attacked.`);
       if (!them.ai && !them.protOff && W.now - them.created < W.cfg.protectH * HOUR && !(them.out || []).some(e => e.type === 'battle') && !hitRecently(W, u, v)) fail(`${them.name} is under new-nation protection for another ${fmtT(them.created + W.cfg.protectH * HOUR - W.now)}. You can declare war once it ends.`); // protection also ends early if they attack someone
       if (W.m.truce) fail('A World Council truce is in force: no new wars may be declared until it ends.');
       if ((me.demil || 0) > W.now) fail(`You agreed to stand down in a peace treaty: you cannot declare a new war for another ${fmtT(me.demil - W.now)}.`);
