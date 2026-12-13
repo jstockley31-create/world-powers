@@ -349,7 +349,7 @@ STATIC['/icon.svg'] = loadFile('icon.svg', 'image/svg+xml', 'public, max-age=604
 const ADMIN_HTML = { ...loadFile('admin.html', HTML, 'no-store') };
 const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://www.googleadservices.com https://googleads.g.doubleclick.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://www.googletagmanager.com https://www.google.com https://www.google.ca https://googleads.g.doubleclick.net https://www.googleadservices.com https://media.giphy.com https://*.giphy.com https://media.tenor.com https://*.tenor.com https://i.imgur.com https://i.redd.it; connect-src 'self' https://www.google.com https://www.googletagmanager.com https://googleads.g.doubleclick.net https://www.googleadservices.com https://*.google-analytics.com https://*.analytics.google.com; worker-src 'self'; frame-src 'self' https://td.doubleclick.net https://www.googletagmanager.com; frame-ancestors 'self'; base-uri 'none'; form-action 'self'";
 function secHeaders(req) {
-  const h = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'SAMEORIGIN', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()' };
+  const h = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'SAMEORIGIN', 'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()' /* Dec 12: microphone allowed on our own pages for chat voice messages (the browser still asks the player first) */ };
   if (isHttps(req)) h['Strict-Transport-Security'] = 'max-age=31536000';
   return h;
 }
@@ -4297,6 +4297,18 @@ const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 const NAME_RE = /^[A-Za-z0-9_ .-]{2,20}$/;
 function cleanChat(d) { const m = Array.isArray(d.m) ? d.m : []; return { m: m.slice(0, 40).filter(x => x && typeof x.x === 'string' && Number.isFinite(x.t)).map(x => ({ t: Math.min(Math.max(0, x.t), Date.now() + 5000), x: MOD.cleanChat(x.x.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').replace(/\n{3,}/g, '\n\n').slice(0, 1000)) })).filter(x => x.x.trim()) }; }
 
+
+// ---------- Dec 12 (owner): voice messages and uploaded GIFs in world chat ----------
+// A clip or GIF is stored as a file under data/media; the chat message itself only carries a short token ([[voice:v…]] or [[gif:g…]]).
+// Only nations at least CMEDIA.ageD days old can upload. Voice clips are deleted after CMEDIA.voiceD days, GIFs after CMEDIA.gifD days.
+const MEDIA_DIR = path.join(DATA_DIR, 'media');
+const CMEDIA = { ageD: 3, voiceMax: 700 * 1024, gifMax: 3 * 1024 * 1024, voiceD: 3, gifD: 7, maxFiles: 4000 };
+const CMEDIA_TYPE = { webm: 'audio/webm', ogg: 'audio/ogg', m4a: 'audio/mp4', gif: 'image/gif' };
+function readRaw(req, limit) { return new Promise((resolve, reject) => { let size = 0, big = false; const chunks = []; req.on('data', c => { size += c.length; if (size > limit) { big = true; chunks.length = 0; if (size > limit * 4) req.destroy(); } else chunks.push(c); }); req.on('end', () => big ? reject(Object.assign(new Error('That file is too big.'), { status: 413 })) : resolve(Buffer.concat(chunks))); req.on('error', reject); }); }
+function cmediaSweep() { try { const M = S.cmedia || {}, now = Date.now(); let ch = false; const L = Object.entries(M).sort((a, b) => a[1].t - b[1].t); const over = Math.max(0, L.length - CMEDIA.maxFiles);
+  L.forEach(([id, x], i) => { if (i < over || now - x.t > (x.k === 'voice' ? CMEDIA.voiceD : CMEDIA.gifD) * 864e5) { try { fs.unlinkSync(path.join(MEDIA_DIR, id + '.' + x.ext)); } catch (e) {} delete M[id]; ch = true; } }); if (ch) persist(); } catch (e) { logErr('cmediaSweep: ' + e.message); } }
+setInterval(cmediaSweep, 60 * 60e3).unref(); setTimeout(cmediaSweep, 90e3).unref();
+
 // ---------- mail ----------
 function mailSend(me, b) {
   if (String(b.to || '') === HD) return hdIn(me, b); // anyone can ask the Helpdesk, even guests, muted or jailed players
@@ -5492,7 +5504,7 @@ async function handle(req, res) {
 
     if (req.method !== 'GET') {
       if (!sameOrigin(req)) return send(res, 403, { error: 'Forbidden.' });
-      if (req.method !== 'DELETE' && !/^application\/json\b/i.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'JSON required.' });
+      if (req.method !== 'DELETE' && !/^application\/json\b/i.test(req.headers['content-type'] || '') && !(p === '/api/chatmedia' && /^application\/octet-stream\b/i.test(req.headers['content-type'] || ''))) return send(res, 415, { error: 'JSON required.' }); /* chat uploads are raw files; a cross-site form cannot send octet-stream without a CORS preflight */
     }
 
     if (p === '/api/signup' && req.method === 'POST') {
@@ -5665,6 +5677,20 @@ async function handle(req, res) {
       const code = inviteCode(me.id), joined = Object.values(S.users).filter(u => u.ref === me.id).length, rewarded = (meta(me.id).invites || 0);
       const W_ = mkWorld(); return send(res, 200, { code, joined, rewarded, max: INVITE.max, welcome: INVITE.welcome, pay: invitePay(W_, me.id), rank: WP.RANKS[INVITE.rank][1] });
     }
+    if (p === '/api/chatmedia' && req.method === 'POST') { // upload a voice clip or a GIF for world chat; returns the token to put in the message
+      const k = new URL(req.url, 'http://x').searchParams.get('k') === 'voice' ? 'voice' : 'gif', nat = S.docs['nations/' + me.id];
+      if (!nat) return send(res, 403, { error: 'Found your nation to join the conversation.' }); if (isMuted(me.id)) return send(res, 403, { error: 'You are muted by the administrators.' });
+      if (!me.admin && (nat.created || 0) > Date.now() - CMEDIA.ageD * 864e5) return send(res, 403, { error: `Voice messages and GIFs unlock when your nation is ${CMEDIA.ageD} days old.` });
+      if (limited('cmedia:' + me.id, 4, 60e3) || limited('cmediaH:' + me.id, 40, 60 * 60e3)) return send(res, 429, { error: 'Slow down a little.' });
+      const buf = await readRaw(req, k === 'voice' ? CMEDIA.voiceMax : CMEDIA.gifMax); if (buf.length < 64) return send(res, 400, { error: 'That file is empty.' });
+      let ext = null; if (k === 'gif') { if (buf.slice(0, 4).toString('latin1') === 'GIF8') ext = 'gif'; } else if (buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) ext = 'webm'; else if (buf.slice(0, 4).toString('latin1') === 'OggS') ext = 'ogg'; else if (buf.slice(4, 8).toString('latin1') === 'ftyp') ext = 'm4a';
+      if (!ext) return send(res, 400, { error: k === 'gif' ? 'Only .gif files can be shared.' : 'That recording could not be read.' });
+      const id = (k === 'voice' ? 'v' : 'g') + crypto.randomBytes(8).toString('hex'); fs.mkdirSync(MEDIA_DIR, { recursive: true }); fs.writeFileSync(path.join(MEDIA_DIR, id + '.' + ext), buf);
+      S.cmedia = S.cmedia || {}; S.cmedia[id] = { u: me.id, t: Date.now(), ext, k, b: buf.length }; persist(); stat('chatmedia');
+      return send(res, 200, { ok: true, tok: `[[${k}:${id}]]` });
+    }
+    { const mm = p.match(/^\/api\/media\/([vg][0-9a-f]{16})$/); if (mm && req.method === 'GET') { const x = (S.cmedia || {})[mm[1]]; const f = x && path.join(MEDIA_DIR, mm[1] + '.' + x.ext); if (!x || !fs.existsSync(f)) return send(res, 404, { error: 'This clip has expired.' });
+      res.writeHead(200, { 'Content-Type': CMEDIA_TYPE[x.ext] || 'application/octet-stream', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Length': x.b || fs.statSync(f).size }); return fs.createReadStream(f).pipe(res); } }
     if (p === '/api/bug' && req.method === 'POST') {
       const b = await readBody(req, 1200 * 1024); const idea = b.kind === 'idea';
       if (limited((idea ? 'idea:' : 'bug:') + me.id, idea ? 10 : 6, 60 * 60e3)) return send(res, 429, { error: `Thanks — you have sent several ${idea ? 'ideas' : 'reports'} already. Try again later.` });
