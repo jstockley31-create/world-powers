@@ -1829,7 +1829,7 @@ function Core(PD, CARDS) {
   // and an empty market sells nothing. Foreign suppliers deliver part of the world's shortfall every 10 minutes (only while the
   // stock is below its normal level; a commodity the world makes enough of gets a small trickle instead), computer nations sell their surplus into it, and each nation can import only so much in 24 hours.
   // Food has an emergency import at a steep price, for a nation that is about to run out, so a shortage hurts but never kills.
-  const MKT = { glutAt: 2, glutH: .05, glutR: { oil: { at: 1, h: .06 } } /* Dec 11 (owner): oil is meant to be scarce, so foreign buyers take any oil above its normal level */, refH: 24, cap: 4, sup: .4, trickle: .25, elast: .75, pmin: .55, pmax: 4, limPad: .1, emerX: 3, emerH: 24, emerLow: 12, histH: 168,
+  const MKT = { glutAt: 2, glutH: .05, glutR: { oil: { at: 1, h: .06 }, goods: { at: 1.2, h: .1 }, steel: { at: 1.3, h: .08 } } /* Dec 12 (owner): goods and steel sat at the 4x cap with the price pinned at -45%; foreign buyers now clear any surplus above 1.2x (goods) and 1.3x (steel) normal */ /* Dec 11 (owner): oil is meant to be scarce, so foreign buyers take any oil above its normal level */, refH: 24, cap: 4, sup: .4, trickle: .25, elast: .75, pmin: .55, pmax: 4, limPad: .1, emerX: 3, emerH: 24, emerLow: 12, histH: 168,
     floor: { food: 2e5, oil: 1e5, steel: 1e5, goods: 6e4, mun: 4000 }, perHex: { food: 500, oil: 400, steel: 400, goods: 150, mun: 8 }, limMin: { food: 40000, oil: 8000, steel: 8000, goods: 8000, mun: 150 } };
   const mkOn = W => !!(W && W.MK && W.MK.on && W.MK.stock);
   function mktDemand(W) { if (W._mkd && W._mkd.t === W.now) return W._mkd; const c = {}, p = {}; let munCap = 0; for (const r in RES) { c[r] = 0; p[r] = 0; }
