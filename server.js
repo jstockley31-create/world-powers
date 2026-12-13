@@ -4302,12 +4302,12 @@ function cleanChat(d) { const m = Array.isArray(d.m) ? d.m : []; return { m: m.s
 // A clip or GIF is stored as a file under data/media; the chat message itself only carries a short token ([[voice:v…]] or [[gif:g…]]).
 // Only nations at least CMEDIA.ageD days old can upload. Voice clips are deleted after CMEDIA.voiceD days, GIFs after CMEDIA.gifD days.
 const MEDIA_DIR = path.join(DATA_DIR, 'media');
-const CMEDIA = { ageD: 3, voiceMax: 700 * 1024, gifMax: 3 * 1024 * 1024, voiceD: 3, gifD: 7, maxFiles: 4000 };
+const CMEDIA = { ageD: 3, voiceMax: 700 * 1024, gifMax: 3 * 1024 * 1024, voiceD: .25, gifD: .25, maxFiles: 4000 }; // Dec 13 (owner): clips and GIFs stay 6 hours
 const CMEDIA_TYPE = { webm: 'audio/webm', ogg: 'audio/ogg', m4a: 'audio/mp4', gif: 'image/gif' };
 function readRaw(req, limit) { return new Promise((resolve, reject) => { let size = 0, big = false; const chunks = []; req.on('data', c => { size += c.length; if (size > limit) { big = true; chunks.length = 0; if (size > limit * 4) req.destroy(); } else chunks.push(c); }); req.on('end', () => big ? reject(Object.assign(new Error('That file is too big.'), { status: 413 })) : resolve(Buffer.concat(chunks))); req.on('error', reject); }); }
 function cmediaSweep() { try { const M = S.cmedia || {}, now = Date.now(); let ch = false; const L = Object.entries(M).sort((a, b) => a[1].t - b[1].t); const over = Math.max(0, L.length - CMEDIA.maxFiles);
   L.forEach(([id, x], i) => { if (i < over || now - x.t > (x.k === 'voice' ? CMEDIA.voiceD : CMEDIA.gifD) * 864e5) { try { fs.unlinkSync(path.join(MEDIA_DIR, id + '.' + x.ext)); } catch (e) {} delete M[id]; ch = true; } }); if (ch) persist(); } catch (e) { logErr('cmediaSweep: ' + e.message); } }
-setInterval(cmediaSweep, 60 * 60e3).unref(); setTimeout(cmediaSweep, 90e3).unref();
+setInterval(cmediaSweep, 10 * 60e3).unref(); setTimeout(cmediaSweep, 90e3).unref();
 
 // ---------- mail ----------
 function mailSend(me, b) {
