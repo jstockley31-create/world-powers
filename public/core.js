@@ -1314,9 +1314,9 @@ const EVENTS = {
 function UserError(msg) { const e = new Error(msg); e.user = true; return e; }
 const fail = msg => { throw UserError(msg); };
 const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
-const num = v => Math.round(v).toLocaleString('en-US');
-const money = v => (v < 0 ? '−$' : '$') + Math.round(Math.abs(v)).toLocaleString('en-US');
-const moneyS = v => { const a = Math.abs(v), s = v < 0 ? '−$' : '$'; return a >= 1e12 ? s + (a / 1e12).toFixed(2) + 'T' : a >= 1e9 ? s + (a / 1e9).toFixed(2) + 'B' : a >= 1e6 ? s + (a / 1e6).toFixed(2) + 'M' : a >= 1e4 ? s + (a / 1e3).toFixed(0) + 'K' : s + Math.round(a); };
+const num = v => (Number.isFinite(v) ? Math.round(v) || 0 : 0).toLocaleString('en-US'); // Dec 13: no "-0", "NaN" or "∞" on screen
+const money = v => { if (!Number.isFinite(v)) v = 0; const a = Math.round(Math.abs(v)); return (v < 0 && a ? '−$' : '$') + a.toLocaleString('en-US'); };
+const moneyS = v => { if (!Number.isFinite(v)) v = 0; const a = Math.abs(v), s = v < 0 && a >= .5 ? '−$' : '$', E = 1 - 5e-6; /* Dec 13: amounts just under a unit used to show as "$1000K" or "$1000.00M"; they now move up to the next unit */ return a >= 1e15 * E ? s + (a / 1e15).toFixed(2) + 'Q' : a >= 1e12 * E ? s + (a / 1e12).toFixed(2) + 'T' : a >= 1e9 * E ? s + (a / 1e9).toFixed(2) + 'B' : a >= 999500 ? s + (a / 1e6).toFixed(2) + 'M' : a >= 9999.5 ? s + (a / 1e3).toFixed(0) + 'K' : s + Math.round(a); };
 
 // ---------- decisions with real stakes ----------
 // timed boosts (fields read like laws and wonders): gdp, tax and research are multipliers; ap, st and health are added to where they settle
@@ -2010,7 +2010,7 @@ function Core(PD, CARDS) {
   const routeMult = (r, n) => r.rt === 'air' ? AIRBORNE.str * distF(r.km) : r.rt === 'land' ? 1 : r.rt === 'sea' ? .8 : 1 - (1 - (r.rt === 'march' ? distF(r.km) : .8 * distF(r.km))) * logiCut(n);
   const routeCostX = (r, n) => r.rt === 'air' ? AIRBORNE.costX + r.km / 2500 * logiCut(n) : r.rt === 'land' || r.rt === 'sea' ? 1 : 1 + r.km / 2500 * logiCut(n);
   const PER_SHIP = { sea: 100, ocean: 75 };
-  const fmtT = ms => { const s = Math.ceil(ms / 1e3); if (s >= 3600) return Math.floor(s / 3600) + 'h ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + 'm'; return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  const fmtT = ms => { const s = Number.isFinite(ms) && ms > 0 ? Math.ceil(ms / 1e3) : 0; if (s >= 3600) return Math.floor(s / 3600) + 'h ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + 'm'; return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   /* THE LAND LIMIT (Dec 9). Every nation has a most-provinces-it-may-hold: LANDCAP.base, or what it already held when the limit came in if that was more (n.lcap,
      legacy pieces included). A nation above the base can never grow, and its limit follows it down: land it loses or releases cannot be replaced, until it is at the base
      like everyone else. Nothing is ever taken away. At the limit a nation cannot settle, build an outpost on free land, take a province in battle or receive one in a trade
