@@ -5325,7 +5325,7 @@ function Core(PD, CARDS) {
   function grandResolve(W, u, rng) {
     const n = W.A[u]; let ch = false;
     for (const [k, g] of Object.entries(n.gp || {})) { if (g.until > W.now) continue; delete n.gp[k]; ch = true; const G = GRAND[k]; if (!G) continue;
-      { /* Dec 13: always succeeds (projects started under the old odds included) */ n.gpdone = { ...(n.gpdone || {}), [k]: W.now }; if (n.gpn) delete n.gpn[k]; n.prestige = (n.prestige || 0) + G.pr; gainXP(W, u, 200 * softX(G.fx)); news(W, u, `${G.ic} ${n.name} has finished the ${G.n}.`); note(W, u, 'economy', `${G.ic} Your ${G.n} is finished! +${num(G.pr)} prestige, and ${G.d.charAt(0).toLowerCase() + G.d.slice(1)}`); }
+      { /* Dec 13: always succeeds (projects started under the old odds included) */ n.gpdone = { ...(n.gpdone || {}), [k]: W.now }; if (n.gpn) delete n.gpn[k]; (W.cine = W.cine || []).push({ k: 'grand', g: k, a: n.name, u, h: n.cap }); /* Dec 13: completion film (own nation, or everyone for Legendary) */ n.prestige = (n.prestige || 0) + G.pr; gainXP(W, u, 200 * softX(G.fx)); news(W, u, `${G.ic} ${n.name} has finished the ${G.n}.`); note(W, u, 'economy', `${G.ic} Your ${G.n} is finished! +${num(G.pr)} prestige, and ${G.d.charAt(0).toLowerCase() + G.d.slice(1)}`); }
     }
     if (ch) touch(W, u); return ch;
   }
