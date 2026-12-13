@@ -5696,11 +5696,11 @@ async function handle(req, res) {
       const buf = await readRaw(req, k === 'voice' ? CMEDIA.voiceMax : CMEDIA.gifMax); if (buf.length < 64) return send(res, 400, { error: 'That file is empty.' });
       let ext = null; if (k === 'gif') { /* Dec 13: photos too (the page shrinks them first); the file's own first bytes decide its type, never its name */ if (buf.slice(0, 4).toString('latin1') === 'GIF8') ext = 'gif'; else if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) ext = 'jpg'; else if (buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) ext = 'png'; else if (buf.slice(0, 4).toString('latin1') === 'RIFF' && buf.slice(8, 12).toString('latin1') === 'WEBP') ext = 'webp'; } else if (buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) ext = 'webm'; else if (buf.slice(0, 4).toString('latin1') === 'OggS') ext = 'ogg'; else if (buf.slice(4, 8).toString('latin1') === 'ftyp') ext = 'm4a';
       if (!ext) return send(res, 400, { error: k === 'gif' ? 'Only pictures (JPG, PNG, WebP or GIF) can be shared.' : 'That recording could not be read.' });
-      const id = (k === 'voice' ? 'v' : 'g') + crypto.randomBytes(8).toString('hex'); fs.mkdirSync(MEDIA_DIR, { recursive: true }); fs.writeFileSync(path.join(MEDIA_DIR, id + '.' + ext), buf);
-      S.cmedia = S.cmedia || {}; S.cmedia[id] = { u: me.id, t: Date.now(), ext, k, b: buf.length }; persist(); stat('chatmedia');
-      return send(res, 200, { ok: true, tok: `[[${k}:${id}]]` });
+      const kk = k === 'gif' && ext !== 'gif' ? 'pic' : k, id = (kk === 'voice' ? 'v' : kk === 'pic' ? 'p' : 'g') + crypto.randomBytes(8).toString('hex'); /* Dec 13: photos get their own tag so players can hide photos and GIFs separately */ fs.mkdirSync(MEDIA_DIR, { recursive: true }); fs.writeFileSync(path.join(MEDIA_DIR, id + '.' + ext), buf);
+      S.cmedia = S.cmedia || {}; S.cmedia[id] = { u: me.id, t: Date.now(), ext, k: kk, b: buf.length }; persist(); stat('chatmedia');
+      return send(res, 200, { ok: true, tok: `[[${kk}:${id}]]` });
     }
-    { const mm = p.match(/^\/api\/media\/([vg][0-9a-f]{16})$/); if (mm && req.method === 'GET') { const x = (S.cmedia || {})[mm[1]]; const f = x && path.join(MEDIA_DIR, mm[1] + '.' + x.ext); if (!x || !fs.existsSync(f)) return send(res, 404, { error: 'This clip has expired.' });
+    { const mm = p.match(/^\/api\/media\/([vgp][0-9a-f]{16})$/); if (mm && req.method === 'GET') { const x = (S.cmedia || {})[mm[1]]; const f = x && path.join(MEDIA_DIR, mm[1] + '.' + x.ext); if (!x || !fs.existsSync(f)) return send(res, 404, { error: 'This clip has expired.' });
       res.writeHead(200, { 'Content-Type': CMEDIA_TYPE[x.ext] || 'application/octet-stream', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Length': x.b || fs.statSync(f).size }); return fs.createReadStream(f).pipe(res); } }
     if (p === '/api/bug' && req.method === 'POST') {
       const b = await readBody(req, 1200 * 1024); const idea = b.kind === 'idea';
