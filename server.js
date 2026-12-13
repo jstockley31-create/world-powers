@@ -5321,14 +5321,14 @@ async function adminRoute(p, req, res, me) {
       for (const k of ['cd', 'income', 'xp']) if (c[k] != null && isFinite(+c[k])) nc[k] = Math.max(0.1, Math.min(10, +c[k]));
       if (c.protectH != null && isFinite(+c.protectH)) nc.protectH = Math.max(0, Math.min(720, +c.protectH));
       if (c.electionH != null && isFinite(+c.electionH)) nc.electionH = Math.max(6, Math.min(720, +c.electionH));
-      for (const k of ['war', 'signups', 'botRetire', 'eventsOn', 'conquest', 'weakRule', 'nukeTest', 'councilAuto', 'aiBoss', 'supply', 'acAuto', 'soften', 'joint', 'storeCaps']) if (c[k] != null) nc[k] = !!c[k];
+      for (const k of ['war', 'signups', 'botRetire', 'eventsOn', 'conquest', 'weakRule', 'nukeTest', 'councilAuto', 'aiBoss', 'supply', 'acAuto', 'soften', 'joint', 'storeCaps', 'sats', 'moon']) if (c[k] != null) nc[k] = !!c[k];
       if (c.lastStandH != null && isFinite(+c.lastStandH)) nc.lastStandH = Math.max(0, Math.min(168, +c.lastStandH));
       if (c.motd != null) nc.motd = String(c.motd).slice(0, 1000);
       if (c.donateUrl != null) { const d = String(c.donateUrl).trim(); if (d && !/^https:\/\/[^\s"'<>]+$/i.test(d)) return send(res, 400, { error: 'The donation link must start with https://' }); nc.donateUrl = d || WP.DEFCFG.donateUrl; }
       if (c.bots != null && isFinite(+c.bots)) nc.bots = Math.max(0, Math.min(30, Math.round(+c.bots)));
       if (S.config.noAI) { nc.bots = 0; nc.aiBoss = false; } // the all-AI-off switch wins until it is turned back off
       if (['yes', 'retaliate', 'no'].includes(c.botWar)) nc.botWar = c.botWar;
-      const diff = Object.keys(nc).filter(k => nc[k] !== S.config[k] && !(S.config[k] === undefined && nc[k] === true && ['supply', 'acAuto', 'soften', 'joint', 'storeCaps'].includes(k)) /* never set before and still on: not a change */).map(k => `${k}: ${S.config[k] === undefined ? 'default' : S.config[k]} → ${nc[k]}`).join('; ');
+      const diff = Object.keys(nc).filter(k => nc[k] !== S.config[k] && !(S.config[k] === undefined && nc[k] === true && ['supply', 'acAuto', 'soften', 'joint', 'storeCaps', 'sats', 'moon'].includes(k)) /* never set before and still on: not a change */).map(k => `${k}: ${S.config[k] === undefined ? 'default' : S.config[k]} → ${nc[k]}`).join('; ');
       S.config = nc; persist(); broadcast('config', effCfg()); audit(me.name, 'Changed game settings', null, diff || 'no changes');
       return send(res, 200, { ok: true, config: nc });
     }
