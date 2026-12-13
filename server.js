@@ -948,6 +948,9 @@ function hqCatch() { try { if (!S.blocs) return; let W = null, any = false; for 
   if (lv > (hq.lv || 0)) { hq.lv = lv; any = true; /* quiet: only the members are told */ for (const m of bl.members || []) if (S.users[m]) addNote(m, 'diplo', `🏛 Your alliance headquarters reached level ${lv}.`); } }
   if (any) { persist(); try { sendBlocs(); } catch (e) {} } } catch (e) { try { logErr('HQ catch-up: ' + (e.stack || e)); } catch (x) {} } }
 setInterval(hqCatch, 10 * 60e3).unref(); setTimeout(hqCatch, 30e3).unref();
+/* Dec 12: a limited war for a province ends once that province is no longer the defender's, however that happened (for example the attacker was at its land limit and the land was freed instead) */
+function goalSweep() { try { if (SHUTTING) return; const W = mkWorld(); const k = core.goalSweep(W); if (k) { commit(W); persist(); console.log('Limited wars ended by the sweep: ' + k); } } catch (e) { logErr('Goal sweep: ' + (e.stack || e)); } }
+setInterval(goalSweep, 5 * 60e3).unref(); setTimeout(goalSweep, 45e3).unref();
 setInterval(() => { blocSince(); fairSample(); }, 10 * 60e3).unref(); setTimeout(() => { blocSince(); fairSample(); }, 20e3).unref();
 const mkWorld = () => { const W = core.world(nationsMap(), effCfg(), Date.now(), S.event, S.council, S.blocs, S.crisis, extW()); if (S.casino) { W.czJ = S.casino.jp; W.czT = S.casino.tourOff ? null : S.casino.tour; W.czJ2 = S.casino.jp2; } return W; };
 // how long a nuclear missile takes to reach its target on everyone's globe (the client uses the same formula), plus the camera's lead-in
