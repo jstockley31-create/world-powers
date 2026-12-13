@@ -712,7 +712,7 @@ function publicView(n) {
     xo: n.exped && n.exped.end > Date.now() && n.exped.k ? { k: n.exped.k, t: n.exped.t || 0, end: n.exped.end, w: n.exped.with || undefined } : undefined, /* Dec 7: has a team out, so allies do not invite them */
     xb: n.exped && n.exped.jt && n.exped.jt.open && !n.exped.with && n.exped.trek && n.exped.end > Date.now() ? { k: n.exped.k, risk: n.exped.risk, t: n.exped.t, end: n.exped.end, on: n.exped.jt.on || [], st: n.exped.trek.st.length, roles: n.exped.trek.roles || {}, night: n.exped.night || 0 } : undefined, /* Dec 7: an expedition on the alliance board */
     gdp: n.gdp, gdpHist: (n.gdpHist || []).map(({ c, ...x }) => x) /* the hourly history holds the treasury too: other players never get it */, debt: n.debt, unemp: n.unemp, infl: n.infl, morale: n.morale, defaulted: n.defaulted, embargo: n.embargo, blockade: n.blockade || 0, blockH: n.blockH == null ? null : n.blockH, nextElection: n.nextElection, lastElection: n.lastElection,
-    out: (n.out || []).filter(e => e.type === 'news' || e.type === 'battle').slice(0, 30).map(e => e.type === 'battle' ? { id: e.id, t: e.t, type: e.type, to: e.to, h: e.h, X: e.X, win: e.win, lossA: e.lossA, lossD: e.lossD, sea: e.sea, vassal: e.vassal || 0 } : e) };
+    out: (n.out || []).filter(e => e.type === 'news' || e.type === 'battle').slice(0, 30).map(e => e.type === 'battle' ? { id: e.id, t: e.t, type: e.type, to: e.to, h: e.h, X: e.X, win: e.win, lossA: e.lossA, lossD: e.lossD, sea: e.sea, vassal: e.vassal || 0, plan: e.plan || undefined /* the attacker's battle plan; the defender's stance stays private */ } : e) };
 }
 
 // ---------- live stream ----------
