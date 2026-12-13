@@ -499,7 +499,7 @@ function audit(by, action, target, detail) { S.audit.unshift({ t: Date.now(), by
   if (FAIR_ACTIONS.has(action)) { S.fairlog.unshift({ t: Date.now(), action, target: privTarget(target) || null, detail: detail || null }); S.fairlog = S.fairlog.slice(0, 3000); }
   persist(); }
 const buckets = new Map();
-function limited(key, max, windowMs) { const now = Date.now(); let b = buckets.get(key); if (!b || now > b.reset) { b = { n: 0, reset: now + windowMs }; buckets.set(key, b); } return ++b.n > max; }
+function limited(key, max, windowMs) { const now = Date.now(); if (buckets.size > 200000) { for (const [k, x] of buckets) if (now > x.reset) buckets.delete(k); if (buckets.size > 200000) buckets.clear(); } /* a flood of made-up addresses can't grow this without limit */ let b = buckets.get(key); if (!b || now > b.reset) { b = { n: 0, reset: now + windowMs }; buckets.set(key, b); } return ++b.n > max; }
 setInterval(() => { const now = Date.now(); for (const [k, b] of buckets) if (now > b.reset) buckets.delete(k); const cut = Math.floor(now / 60000) - 60; for (const k of health.reqs.keys()) if (k < cut) health.reqs.delete(k); }, 60000).unref();
 function flag(uid, r) { if (S.chaos && S.chaos.on) return; /* the chaos copy is meant to be wild: nothing in it is real */ if (S.flags.some(f => f.uid === uid && f.r === r && Date.now() - f.t < 10 * 60e3)) return; S.flags.unshift({ t: Date.now(), uid, r }); S.flags = S.flags.slice(0, 2000); persist(); }
 // ---------- Dev corner: a forum and a chat room for ideas and talk about the game (signed-in players only) ----------
@@ -5453,8 +5453,19 @@ function publicStats() {
 // supporter rewards (verified PayPal donations); the IPN address is built from this site's own address
 const siteUrl = req => process.env.SITE_URL ? String(process.env.SITE_URL).replace(/\/+$/, '') : ((isHttps(req) ? 'https' : 'http') + '://' + (/^[a-z0-9.-]+(:\d+)?$/i.test(req.headers.host || '') ? req.headers.host : 'worldpowersgame.com'));
 SUPP = makeSupporters({ S, send, readBody, persist, setDoc, sendTo, broadcast, addNote, flag, logErr, MOD, WP, siteUrl, chaosBuy, chaosInfo, supBond: tbSupGrant, supBondOff: tbSupRevoke });
+// ---------- flood and probe shield: scanners hunting for WordPress, .env files, PHP admin pages and the like get a bare 404 at once,
+// and an address that keeps probing (or sends far more requests than any player could) is shut out for a while. Players never hit these paths.
+const PROBE = /^\/(?:wp-|wordpress|xmlrpc|\.env|\.git|\.svn|\.hg|\.aws|\.ssh|\.ds_store|\.htaccess|\.htpasswd|phpmyadmin|pma\/|myadmin|cgi-bin|vendor\/(?:phpunit|composer)|boaform|actuator|server-status|owa\/|autodiscover|hnap1|telescope|solr\/|console\/|manager\/html|config\.(?:json|yml|yaml|php)|backup|db\.|dump\.|sql)|\.(?:php\d?|aspx?|jsp|cgi|env|bak|sql|ini|log|sh)$/i;
+const SHIELD = { probeMax: 20, probeWin: 10 * 60e3, reqMax: 1500, reqWin: 60e3, banMs: 30 * 60e3, sseIp: 60, sseAll: 4000 };
+const softBans = new Map(); // ip -> time the timeout ends (memory only: a restart clears it)
+setInterval(() => { const now = Date.now(); for (const [k, t] of softBans) if (now > t) softBans.delete(k); }, 60e3).unref();
+function bare(res, code, extra) { try { res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'close', 'X-Content-Type-Options': 'nosniff', ...(extra || {}) }); res.end(code === 429 ? 'Too many requests. Please wait a few minutes.' : 'Not found'); } catch (e) {} }
 async function handle(req, res) {
   let p; try { p = new URL(req.url, 'http://x').pathname; } catch (e) { return notFound(req, res); }
+  { const ip = ipOf(req), now = Date.now(), ban = ip && softBans.get(ip);
+    if (ban && now < ban) return bare(res, 429, { 'Retry-After': String(Math.ceil((ban - now) / 1000)) });
+    if (PROBE.test(p)) { if (ip && limited('probe:' + ip, SHIELD.probeMax, SHIELD.probeWin)) softBans.set(ip, now + SHIELD.banMs); return bare(res, 404); }
+    if (ip && limited('all:' + ip, SHIELD.reqMax, SHIELD.reqWin)) { let adm = null; try { adm = auth(req); } catch (e) {} if (!(adm && adm.admin)) { softBans.set(ip, now + 5 * 60e3); logErr('Flood shield: ' + ip + ' sent over ' + SHIELD.reqMax + ' requests in a minute; paused 5 minutes'); return bare(res, 429, { 'Retry-After': '300' }); } } }
   if (SHUTTING && req.method !== 'GET' && p.startsWith('/api/')) return send(res, 503, { error: 'The game is installing an update. Your order will go through in a few seconds.', updating: true });
   const minute = Math.floor(Date.now() / 60000); health.reqs.set(minute, (health.reqs.get(minute) || 0) + 1);
   if (S.ipBans.length && ipBlocked(ipOf(req))) { let adm = null; try { adm = auth(req); } catch (e) {} if (!(adm && adm.admin)) { // an admin is never locked out by a block on their own network
@@ -5739,6 +5750,7 @@ async function handle(req, res) {
       const c = { res, out, uid: me.id, ip: ipOf(req), slim: new URL(req.url, 'http://x').searchParams.get('k') === '1' };
       (out || res).write('retry: 3000\n\n'); write(c, 'init', snapshot(me.id));
       const mine = [...clients].filter(x => x.uid === me.id); if (mine.length >= 6) { endStream(mine[0]); clients.delete(mine[0]); }
+      { const same = [...clients].filter(x => x.ip === c.ip); if (c.ip && same.length >= SHIELD.sseIp) { endStream(same[0]); clients.delete(same[0]); } if (clients.size >= SHIELD.sseAll) { const o = clients.values().next().value; endStream(o); clients.delete(o); } } // one network, or the whole server, can only hold so many live connections
       clients.add(c); const bye = () => { clients.delete(c); if (out) try { out.destroy(); } catch (e) {} }; res.on('error', bye); req.on('close', bye);
       return;
     }
@@ -5929,9 +5941,11 @@ async function handle(req, res) {
 }
 
 // last line of defence: whatever goes wrong, the request still gets an answer instead of hanging
-http.createServer((req, res) => handle(req, res).catch(e => { try { if (!res.headersSent) send(res, e && e.status || 500, { error: e && e.status ? e.message : 'Server error.' }); else res.end(); } catch (_) {} if (!(e && e.status)) logErr('Request error: ' + (e && e.stack || e)); })).listen(PORT, () => {
+const SERVER = http.createServer((req, res) => handle(req, res).catch(e => { try { if (!res.headersSent) send(res, e && e.status || 500, { error: e && e.status ? e.message : 'Server error.' }); else res.end(); } catch (_) {} if (!(e && e.status)) logErr('Request error: ' + (e && e.stack || e)); })).listen(PORT, () => {
   console.log(`World Powers is running on http://localhost:${PORT}`);
   console.log(`Saving the world to ${FILE}`);
   console.log(`Admin page (only works for admin accounts): ${S.adminPath}`);
   if (!Object.keys(S.users).length) console.log('The first account to sign up becomes the admin' + (ADMIN_EMAIL ? ` (and so will ${ADMIN_EMAIL})` : '') + '.');
 });
+// slow-drip attacks: a connection must send its headers within 15 s and its whole request within 60 s (the live stream is a reply, so it is not cut off). Idle keep-alive sockets close after 65 s.
+SERVER.headersTimeout = 15000; SERVER.requestTimeout = 60000; SERVER.keepAliveTimeout = 65000; SERVER.maxHeadersCount = 80; SERVER.maxRequestsPerSocket = 0; SERVER.timeout = 0;
