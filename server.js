@@ -110,7 +110,15 @@ S.releases = S.releases || [];
 if (!S.releases.length || S.releases[0].fp !== FINGERPRINT) { S.releases.unshift({ t: START, fp: FINGERPRINT }); S.releases = S.releases.slice(0, 200); }
 if (!S.fairlog) S.fairlog = (S.audit || []).filter(a => FAIR_ACTIONS.has(a.action)).map(a => ({ t: a.t, action: a.action, target: a.target, detail: a.detail }));
 
-const health = { lastSave: 0, saveError: null, errors: [], reqs: new Map(), cmds: 0, pushes: 0 };
+const health = { lastSave: 0, saveError: null, errors: [], reqs: new Map(), cmds: 0, pushes: 0, hist: [] };
+/* Dec 12 (owner): a sample of the server every 5 minutes for the admin dashboard's 24-hour charts. Kept in memory only, so it starts again after a restart. */
+function healthSample() { try { const now = Date.now(), m = Math.floor(now / 60000); let r = 0; for (let i = 0; i < 5; i++) r += health.reqs.get(m - i) || 0;
+  const online = Object.entries(S.docs).filter(([k, d]) => k.startsWith('online/') && d && !d.ai && !d.test && now - (d.t || 0) < 5 * 60e3).length;
+  health.hist.push({ t: now, mem: Math.round(process.memoryUsage().rss / 1048576), req: r, on: online, cmd: health.cmds }); if (health.hist.length > 288) health.hist.splice(0, health.hist.length - 288); } catch (e) {} }
+setInterval(healthSample, 5 * 60e3).unref(); setTimeout(healthSample, 60e3).unref();
+const cashHist = []; function gainWatch() { try { const now = Date.now(), cur = {}; for (const [k, n] of Object.entries(S.docs)) if (k.startsWith('nations/') && n && !n.ai && S.users[k.slice(8)]) cur[k.slice(8)] = n.cash || 0; cashHist.push({ t: now, c: cur }); while (cashHist.length && now - cashHist[0].t > 75 * 60e3) cashHist.shift();
+  const old = cashHist.find(x => now - x.t >= 50 * 60e3); if (!old) return; const X = alertCfg().gainX; for (const [u, v] of Object.entries(cur)) { const g = v - (old.c[u] || 0); if (old.c[u] != null && g >= X) ownerAlert('gain', `${(S.docs['nations/' + u] || {}).name || u} gained ${WP.moneyS(g)} in the last hour`, u); } } catch (e) {} }
+setInterval(gainWatch, 10 * 60e3).unref();
 let saveTimer = null;
 function writeNow() {
   try { const t0 = process.hrtime.bigint(), tmp = FILE + '.tmp', js = JSON.stringify(S); fs.writeFileSync(tmp, js); fs.renameSync(tmp, FILE); health.lastSave = Date.now(); health.saveMs = Number(process.hrtime.bigint() - t0) / 1e6; health.dataBytes = js.length; health.saveError = null; }
@@ -122,9 +130,27 @@ persist(true);
 let SHUTTING = false;
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { if (SHUTTING) return; SHUTTING = true; try { if (typeof broadcast === 'function') broadcast('updating', { t: Date.now() }); } catch (e) {} persist(true); setTimeout(() => process.exit(0), 400); });
 let lastAlert = 0;
+/* Dec 12 (owner): ALERTS. Server errors, a failed save, a new player report and a nation gaining more than a set amount in an hour reach the owner: a note in the game,
+   which also goes to their phone when they have notifications on and are not in the game, and an email when they ask for one. Each kind at most once every 15 minutes. */
+/* Dec 12 (owner): FEATURE USAGE. Which players used which part of the game each day (a successful game action counts), kept 15 days, for the admin's "what is worth building on" table. */
+const USE_MAP = { casino: 'Casinos', games: 'World Games', exped: 'Expeditions', attack: 'Ground attacks', strike: 'Air and missile strikes', heavy: 'Heavy weapons', stance: 'Standing defence', scramble: 'Scramble', dip: 'Diplomacy', market: 'World market', offer: 'Trade deals', offerok: 'Trade deals', aid: 'Sending aid', bloc: 'Alliances', joint: 'Joint attacks', develop: 'Developing land', zone: 'Zoning', act: 'Operations', decide: 'Decisions', law: 'Laws', budget: 'Budget', tax: 'Taxes', festival: 'Festivals', convoy: 'Goods convoys', xcontract: 'Export contracts', bonds: 'Bonds', curcoin: 'Currency', camp: 'Rebel camps', pirate: 'Pirate hunts', mission: 'Missions', wonder: 'Wonders', uwonder: 'Wonders', program: 'Projects', grand: 'Projects', covert: 'Spies', reserve: 'Reserves', release: 'Releasing land', outpost: 'Outposts', nuke: 'Nuclear', launch: 'Nuclear', dirty: 'Nuclear', vacation: 'Vacation mode', wargame: 'War games', animal: 'Animals', relief: 'Disaster relief', carbon: 'Climate', green: 'Climate', crisis: 'World crises', swap: 'Land swaps', flag: 'Flags and looks', color: 'Flags and looks', cosmetic: 'Flags and looks' };
+function useMark(u, b) { if (!b || !b.c || !S.users[u]) return; let f = USE_MAP[b.c]; if (!f) return; if (b.c === 'attack' && b.plan && b.plan !== 'bal') f = 'Battle plans'; if (b.c === 'dip' && b.kind === 'war' && b.terms && b.terms.goal) f = 'War goals';
+  const d = new Date().toISOString().slice(0, 10), U = S.usage = S.usage || {}, day = U[d] = U[d] || {}, row = day[f] = day[f] || {}; row[u] = (row[u] || 0) + 1;
+  if (b.c === 'attack') { const r2 = day['Ground attacks'] = day['Ground attacks'] || {}; if (f !== 'Ground attacks') r2[u] = (r2[u] || 0) + 1; }
+  const keys = Object.keys(U).sort(); while (keys.length > 15) delete U[keys.shift()]; }
+function usageView() { const U = S.usage || {}, now = Date.now(), dayOf = k => Math.floor((now - Date.parse(k + 'T12:00:00Z')) / 864e5), F = {};
+  for (const [d, day] of Object.entries(U)) { const ago = dayOf(d), wk = ago <= 6 ? 'w' : ago <= 13 ? 'l' : null; if (!wk) continue; for (const [f, row] of Object.entries(day)) { const x = F[f] = F[f] || { w: new Set(), l: new Set(), wa: 0, la: 0 }; for (const [u, k] of Object.entries(row)) { x[wk].add(u); x[wk + 'a'] += k; } } }
+  const active = new Set(); for (const [u, m] of Object.entries(S.meta)) if (m && m.lastSeen && now - m.lastSeen < 7 * 864e5 && S.users[u] && !S.users[u].guest) active.add(u);
+  return { since: Object.keys(U).sort()[0] || null, active: active.size, rows: Object.entries(F).map(([f, x]) => ({ f, w: x.w.size, l: x.l.size, wa: x.wa, la: x.la })).sort((a, b) => b.w - a.w || b.wa - a.wa) }; }
+const ALERT_KINDS = { test: 'Test alert', err: 'Server error', save: 'Saving failed', report: 'New player report', gain: 'Big gain in an hour' }, alertLast = {};
+const alertCfg = () => { const c = (S && S.alertCfg) || {}; return { on: c.on !== false, err: c.err !== false, save: c.save !== false, report: c.report !== false, gain: c.gain !== false, gainX: c.gainX > 0 ? c.gainX : 1e12, email: !!c.email }; };
+function ownerAlert(kind, text, key) { try { const c = alertCfg(); if (!c.on || (kind !== 'test' && !c[kind])) return; const k = kind + ':' + (key || ''); if (Date.now() - (alertLast[k] || 0) < 15 * 60e3) return; alertLast[k] = Date.now();
+  const line = `🔔 ${ALERT_KINDS[kind] || 'Alert'}: ${String(text).split('\n')[0].slice(0, 200)}`; (S.alertLog = S.alertLog || []).unshift({ t: Date.now(), kind, text: line }); S.alertLog.length = Math.min(S.alertLog.length, 40);
+  setImmediate(() => { try { for (const [id, u] of Object.entries(S.users)) if (u && u.admin) { addNote(id, 'admin', line); /* addNote also sends it to their phone when they are not in the game */
+      if (c.email && u.email && process.env.RESEND_API_KEY) sendMail(u.email, `World Powers: ${ALERT_KINDS[kind] || 'alert'}`, `<p style="font-family:sans-serif">${line.replace(/[<>&]/g, '')}</p>`, line).catch(() => {}); } } catch (e) {} }); } catch (e) {} }
 function logErr(msg) {
   health.errors.unshift({ t: Date.now(), msg: String(msg).slice(0, 600) }); health.errors.length = Math.min(health.errors.length, 100); console.error(msg);
-  if (Date.now() - lastAlert > 30 * 60e3 && typeof addNote === 'function') { lastAlert = Date.now(); setImmediate(() => { try { for (const [id, u] of Object.entries(S.users)) if (u.admin) addNote(id, 'admin', 'Server alert: ' + String(msg).split('\n')[0].slice(0, 160)); } catch (e) {} }); }
+  if (Date.now() - lastAlert > 15 * 60e3 && typeof addNote === 'function') { lastAlert = Date.now(); if (/^Saving failed/.test(String(msg))) ownerAlert('save', String(msg)); else ownerAlert('err', String(msg)); }
 }
 process.on('uncaughtException', e => logErr('Crash avoided: ' + (e.stack || e)));
 process.on('unhandledRejection', e => logErr('Async error: ' + (e && e.stack || e)));
@@ -2567,6 +2593,8 @@ setInterval(ncLoop, 60e3).unref();
 const ncQuiet = () => {}; // Dec 11 (owner): only casino openings and closings go to World Chat; wins, jackpots and happy hours stay inside the casino
 S.ncas.at = S.ncas.at || {};
 // Dec 12: one-time repair. Until today a nation-casino bet added the money paid back to the player's casino total instead of the result (paid back minus the stake), so each player's total was too high by the stakes they placed there. Take those stakes back out.
+/* Dec 12: standing-defence locks set under the old 2-hour rule become what the 15-minute rule would have set: the time they were set plus 15 minutes. (Capping the lock at "15 minutes from now" kept restarting the countdown.) Safe to run on every start: a lock from the new rule is never more than 15 minutes away. */
+try { const now = Date.now(); let k = 0; for (const [key, n] of Object.entries(S.docs)) { if (!key.startsWith('nations/') || !n || !n.cd || !(n.cd.stance > now + 15 * 60e3 + 5e3)) continue; n.cd.stance = n.cd.stance - 105 * 60e3; k++; } if (k) { console.log(`Standing-defence locks moved to the 15-minute rule: ${k}`); persist(); } } catch (e) { logErr('Stance lock fix: ' + (e.stack || e)); }
 ncChatScrub(); if (!S.migNcNet1) { for (const c of Object.values(S.ncas.c || {})) for (const [u, v] of Object.entries(c.vis || {})) { const n = S.docs['nations/' + u]; if (n && n.casino && v.w > 0) n.casino.net = (n.casino.net || 0) - v.w; } S.migNcNet1 = 1; try { persist(); } catch (e) {} }
 const wcOff = () => !S.config.wcOn; // the World Casino's own tables are closed unless the owner switches them back on
 const NCW = { g: { slots: ['🎰', 'Slot machines'], bac: ['🂡', 'Baccarat'], craps: ['🎲', 'Craps'], vp: ['🃏', 'Video Poker'], crash: ['📈', 'Crash'] }, mult: { bac: 9, craps: 8, vp: 250, crash: 100 } };
@@ -4037,12 +4065,14 @@ function idleTaxRun(W) { const over = +S.config.idleOver || 0, pct = +S.config.i
 // Nothing else is lost: the treasury, research, army and titles are kept on the account and come back when the player founds a nation again. Admin switch: config.idleRelease.
 const IDLE_KEEP = ['cash', 'res', 'tech', 'xp', 'train', 'infra', 'fort', 'troops', 'spies', 'air', 'ships', 'titles', 'badges', 'ach', 'prestige'], IDLE_MAXP = 3, IDLE_DAYS = 7;
 function releaseIdle() { try { if (S.fresh || S.config.idleRelease === false) return []; const now = Date.now(), D = 864e5, W = mkWorld(), out = [];
-  for (const [u, n] of Object.entries(W.A)) { if (!n || n.ai || BOTS.isBot(u) || !S.users[u]) continue; const pc = Object.keys(n.hexes || {}).length; if (pc > IDLE_MAXP) continue;
+  for (const [u, n] of Object.entries(W.A)) { if (!n || n.ai || BOTS.isBot(u) || !S.users[u]) continue; const pc = Object.keys(n.hexes || {}).length; if (n.vac > now) continue; /* Dec 12 (owner): every inactive nation is released on day 7, whatever its size (it used to be only nations of 3 provinces or fewer) */
     const seen = (S.meta[u] || {}).lastSeen || n.created || 0; if (now - seen < IDLE_DAYS * D || now - (n.created || 0) < IDLE_DAYS * D) continue; if ([...clients].some(c => c.uid === u)) continue;
     const d = { t: now, name: n.name }; for (const k of IDLE_KEEP) if (n[k] != null) d[k] = JSON.parse(JSON.stringify(n[k])); meta(u).dormant = d;
     delete W.A[u]; delete S.docs['nations/' + u]; for (const [v2, m] of Object.entries(W.A)) if (m.rel && m.rel[u]) { delete m.rel[u]; W.changed.add(v2); }
     for (const bl of Object.values(S.blocs || {})) if (bl && Array.isArray(bl.members) && bl.members.includes(u)) { bl.members = bl.members.filter(x => x !== u); if (Array.isArray(bl.co)) bl.co = bl.co.filter(x => x !== u); if (bl.leader === u) bl.leader = bl.co && bl.co[0] || bl.members[0] || null; W.bch = true; }
-    addNote(u, 'event', `🌍 ${n.name} was released because you were away for more than ${IDLE_DAYS} days with only ${pc} province${pc > 1 ? 's' : ''}, so its land could go to new players. Your treasury, research, army and titles are kept: found a nation again and they come back with you.`);
+    { const days = Math.max(0, (now - (n.created || now)) / D), rec = { t: now, id: u, name: n.name, color: n.color, idle: 1, by: null, byName: null, days: Math.round(days * 10) / 10, rank: (WP.RANKS[core.rankOf(n.xp)] || [])[1] || null, leader: (S.users[u] || {}).name || null, ai: false, pc };
+      meta(u).fallen = rec; sendTo(u, 'fallen', rec); /* the player sees the fallen screen when they come back, as after a conquest */ }
+    addNote(u, 'event', `🌍 ${n.name} was released because you were away for more than ${IDLE_DAYS} days, so its ${pc} province${pc === 1 ? '' : 's'} could go to new players. Your treasury, research, army and titles are kept: found a nation again and they come back with you.`);
     out.push(n.name); sendNation(u); }
   if (!out.length) return out; for (const [id, bl] of Object.entries(S.blocs || {})) if (bl && Array.isArray(bl.members) && !bl.members.length) delete S.blocs[id];
   W.OWN = core.computeOwn(W.A); commit(W); SW = null; publicCache = null; persist(true); try { audit('System', 'Released idle nations', out.join(', ')); } catch (e) {} console.log('Released idle nations: ' + out.join(', ')); return out; } catch (e) { logErr('releaseIdle: ' + (e.stack || e)); return []; } }
@@ -4054,7 +4084,8 @@ const FADE = { warnD: 5, startD: 7, pct: .35, everyH: 1 }; // Dec 12 (owner): fa
 function fadeIdle() { try { if (S.fresh || S.config.idleFade === false) return; const now = Date.now(), D = 864e5, W = mkWorld(); let ch = false; const hit = [];
   for (const [u, n] of Object.entries(W.A)) { if (!n || n.ai || BOTS.isBot(u) || !S.users[u] || !n.hexes) continue; if ([...clients].some(c => c.uid === u)) continue; if (n.vac > now) continue;
     const m = meta(u), seen = m.lastSeen || n.created || 0, away = now - seen; if (away < FADE.warnD * D) continue;
-    if (m.fadeWarn !== seen) { m.fadeWarn = seen; addNote(u, 'attack', `⚠ You have been away ${Math.floor(away / D)} days. From day ${FADE.startD}, your nation loses about a third of its provinces every hour until only your capital is left, and then the nation is released. Log in before then to keep it. Log in to stop it, and turn on vacation mode (Account page) before your next long break.`); }
+    if (m.fadeWarn !== seen) { m.fadeWarn = seen; addNote(u, 'attack', `⚠ You have been away ${Math.floor(away / D)} days. On day ${FADE.startD} your nation will be released and all its land goes back to the map. Log in before then to keep it, and turn on vacation mode (Account page) before your next long break.`); }
+    continue; /* Dec 12 (owner): no hourly fade any more: the whole nation is released on day 7 (releaseIdle) */
     if (away < FADE.startD * D || now - (m.fadeAt || 0) < FADE.everyH * HOUR - 10 * 60e3) continue;
     const cap = n.cap, hs = Object.keys(n.hexes).map(Number).filter(h => h != cap); if (!hs.length) continue;
     const pct = FADE.pct, k = Math.max(1, Math.round(hs.length * pct)), /* Dec 8 (owner): the longer you're gone, the faster it goes: 15% a day from day 7, 30% from day 14, 50% from day 21 */ dist = h => { try { return cap != null ? core.kmBetween(cap, h) : 0; } catch (e) { return 0; } };
@@ -4216,7 +4247,8 @@ function takeSnap(tag) {
   try {
     fs.mkdirSync(SNAP_DIR, { recursive: true }); const t = Date.now(); lastSnap = t;
     const name = `snap-${t}${tag ? '-' + tag : ''}.json.gz`; fs.writeFileSync(path.join(SNAP_DIR, name), zlib.gzipSync(JSON.stringify(gameState())));
-    for (const f of fs.readdirSync(SNAP_DIR)) { const m = f.match(/^snap-(\d+)/); if (m && t - +m[1] > 50 * HOUR) fs.unlinkSync(path.join(SNAP_DIR, f)); }
+    for (const f of fs.readdirSync(SNAP_DIR)) { const m = f.match(/^snap-(\d+)(-manual)?/); if (m && !m[2] && t - +m[1] > 50 * HOUR) fs.unlinkSync(path.join(SNAP_DIR, f)); }
+    { const man = fs.readdirSync(SNAP_DIR).filter(f => /-manual\.json\.gz$/.test(f)).sort(); while (man.length > 12) { const f = man.shift(); fs.unlinkSync(path.join(SNAP_DIR, f)); if (S.snapLabels) delete S.snapLabels[f]; } } /* Dec 12: snapshots you save by hand stay until you have more than 12 */
     return name;
   } catch (e) { logErr('Snapshot failed: ' + e.message); return null; }
 }
@@ -4584,12 +4616,16 @@ function overview() {
   const bots = Object.entries(nations).filter(([id]) => BOTS.isBot(id)).map(([id, n]) => ({ id, name: n.name, color: n.color, p: (BOTS.PERS[(n.ai || {}).p] || {}).n || '?', rank: core.rankOf(n.xp), provinces: core.hexesOf(W, id).length, troops: n.troops, score: core.score(W, id), wars: core.wars(W, id).map(v => (nations[v] || {}).name) }));
   const volume = process.env.RAILWAY_VOLUME_MOUNT_PATH || null;
   let dataBytes = 0; try { dataBytes = fs.statSync(FILE).size; } catch (e) {}
+  /* Dec 12 (owner): the latest world news across all nations, newest first, for the dashboard's live feed */
+  const feed = []; for (const [id, n] of Object.entries(nations)) for (const e of (n.out || [])) if (e && e.type === 'news' && e.t > now - 48 * HOUR && typeof e.x === 'string') feed.push({ t: e.t, x: e.x.slice(0, 220), u: id }); feed.sort((a, b) => b.t - a.t);
+  const extra = { feed: feed.slice(0, 40), hist: health.hist.slice(-288), notes: S.adminNotes || { text: '', t: 0 }, nudged: Object.fromEntries(Object.entries(S.meta).filter(([, m]) => m && m.nudgeT).map(([u, m]) => [u, m.nudgeT])), vac: Object.fromEntries(Object.entries(nations).filter(([, n]) => n && n.vac > now).map(([u, n]) => [u, n.vac])) };
   return {
+    ...extra,
     health: { uptime: now - START, memoryMB: Math.round(process.memoryUsage().rss / 1048576), heapMB: Math.round(process.memoryUsage().heapUsed / 1048576), dataBytes, lastSave: health.lastSave, loopMs: health.loopMs, saveMs: health.saveMs, saveError: health.saveError, dataDir: DATA_DIR,
       onVolume: volume ? path.resolve(DATA_DIR).startsWith(path.resolve(volume)) : null, volume, streams: clients.size, online, reqs5, cmds: health.cmds, pushes: health.pushes, errors24: health.errors.filter(e => now - e.t < 864e5).length,
       node: process.version, load: os.loadavg()[0], accounts: Object.keys(S.users).length, nations: Object.keys(nations).length, sessions: Object.keys(S.sessions).length, scenarios: SCENARIOS.length, lastBackup: S.lastBackupT || (S.lastBackup ? Date.parse(S.lastBackup + 'T09:00:00Z') : null), pushSubs: Object.values(S.push).reduce((a, s) => a + s.length, 0) },
     players, bots, botTarget: botTarget(W), bossPanel: bossPanel(W), monPanel: (() => { const seen = new Set(); for (const c of clients) if (c.uid) seen.add(c.uid); return [...seen].filter(u => W.A[u]).map(u => [u, W.A[u].name]).sort((x, y) => x[1].localeCompare(y[1])); })(), pirPanel: { on: S.config.pirates !== false, next: S.nextPir || 0, list: (S.pirates || []).map(p => { const o = core.owner(W, p.h); return { id: p.id, lv: p.lv, where: core.pname(p.h), shore: o && W.A[o] ? W.A[o].name : null, until: p.until, hoard: p.hoard || 0 }; }), coasts: Object.entries(W.A).filter(([u, n]) => n && !n.ai && n.cap != null && core.hasCoast(W, u)).map(([u, n]) => [u, n.name]).sort((a, b) => a[1].localeCompare(b[1])) }, gamesPanel: { games: S.games, hist: S.gamesHist.slice(0, 10), cfg: gamesCfg(), next: S.nextGames }, campPanel: { cfg: campCfg(), now: S.camps.length, next: S.nextCamp || 0, lv: S.camps.reduce((o, c) => (o[c.lv] = (o[c.lv] || 0) + 1, o), {}) }, disPanel: { list: S.dis.slice(0, 15), cfg: disCfg(), next: S.nextDis }, crisisPanel: { crisis: S.crisis, hist: S.crisisHist.slice(0, 15), cfg: crisisCfg(), next: S.nextCrisis, types: Object.fromEntries(Object.entries(WP.CRISES).map(([k, v]) => [k, { n: v.n, ic: v.ic, d: v.d }])), goals: Object.fromEntries(Object.keys(WP.CRISIS.diff).map(d => [d, core.crisisGoal(W, d)])), names: Object.fromEntries(Object.entries(W.A).map(([k, v]) => [k, v.name])) }, blocsAdmin: Object.values(S.blocs).map(b => ({ id: b.id, name: b.name, tag: b.tag, members: (b.members || []).map(m => (W.A[m] || {}).name || m), leader: (W.A[b.leader] || {}).name || '', bank: b.bank || 0, done: Object.keys(b.done || {}).length, created: b.created })), flags: S.flags.filter(f => !(OG.has(f.uid) && /same network|second account|same connection/i.test(f.r || ''))).slice(0, 300), audit: S.audit.slice(0, 200), errors: health.errors.slice(0, 50), shared, config: S.config, nukes: S.nukes.slice(0, 50), resNames: Object.fromEntries(Object.entries(WP.RESOLUTIONS).map(([k, r]) => [k, r.n])),
-    analytics: analytics(), reports: S.reports.slice(0, 100), bugs: S.bugs.filter(x => x.kind !== 'idea').slice(0, 100), ideas: S.bugs.filter(x => x.kind === 'idea').slice(0, 150), schedule: S.schedule, boosts: BOOSTS, backups: backups(), snaps: listSnaps().map(({ name, t, tag }) => ({ name, t, tag })), event: S.event, nextEvent: S.nextEvent, events: Object.fromEntries(Object.entries(WP.EVENTS).map(([k, e]) => [k, e.n])), council: councilView(), war: warRoom(W, nations)
+    analytics: analytics(), reports: S.reports.slice(0, 100), bugs: S.bugs.filter(x => x.kind !== 'idea').slice(0, 100), ideas: S.bugs.filter(x => x.kind === 'idea').slice(0, 150), schedule: S.schedule, boosts: BOOSTS, backups: backups(), snaps: listSnaps().map(({ name, t, tag }) => ({ name, t, tag, label: tag === 'manual' ? ((S.snapLabels || {})[name] || '') : undefined })), alerts: { cfg: alertCfg(), log: (S.alertLog || []).slice(0, 15), push: Object.entries(S.users).filter(([, u]) => u && u.admin).some(([id]) => (S.push[id] || []).length > 0), mail: !!process.env.RESEND_API_KEY }, usage: usageView(), event: S.event, nextEvent: S.nextEvent, events: Object.fromEntries(Object.entries(WP.EVENTS).map(([k, e]) => [k, e.n])), council: councilView(), war: warRoom(W, nations)
   };
 }
 // the admin's war room: every war, who started it, aggression, strikes, fires, pacts
@@ -4655,6 +4691,18 @@ async function adminRoute(p, req, res, me) {
     if (p === '/api/admin/player' && req.method === 'POST') { const u = b0 && typeof b0.id === 'string' ? S.users[b0.id] : null; if (!u) return send(res, 404, { error: 'Unknown player.' }); const n = S.docs['nations/' + b0.id];
       return send(res, 200, { lite: true, id: b0.id, name: u.name, admin: !!u.admin, banned: !!u.banned, mutedUntil: u.mutedUntil || 0, created: u.created, lastSeen: (S.meta[b0.id] || {}).lastSeen || 0, nation: n ? { name: n.name, color: n.color } : null }); }
   }
+  if (p === '/api/admin/snapnow' && req.method === 'POST') { const b = req._body || await readBody(req, 4096); if (chaosOn()) return send(res, 423, CHAOS_LOCK); const label = String((b && b.label) || '').replace(/\s+/g, ' ').trim().slice(0, 80); const name = takeSnap('manual'); if (!name) return send(res, 500, { error: 'The snapshot could not be saved. See the Activity log.' }); S.snapLabels = S.snapLabels || {}; S.snapLabels[name] = label; audit(me.name, 'Saved a world snapshot', label || null); persist(); return send(res, 200, { ok: true, name }); }
+  if (p === '/api/admin/alerts' && req.method === 'POST') { const b = req._body || await readBody(req, 4096); if (b && b.op === 'test') { for (const k of Object.keys(alertLast)) if (k.startsWith('err:test')) delete alertLast[k]; ownerAlert('test', 'This is a test alert from your admin page.', String(Date.now())); return send(res, 200, { ok: true, msg: 'Test alert sent. It shows in your game notifications, and on your phone if notifications are on and you are not in the game.' }); }
+    const c = { ...alertCfg() }; for (const k of ['on', 'err', 'save', 'report', 'gain', 'email']) if (typeof (b || {})[k] === 'boolean') c[k] = b[k]; if (b && b.gainX != null) { const x = Math.round(Number(b.gainX)); if (!(x >= 1e6 && x <= 1e16)) return send(res, 400, { error: 'Pick an amount between $1M and $10 quadrillion.' }); c.gainX = x; }
+    S.alertCfg = c; audit(me.name, 'Changed admin alerts'); persist(); return send(res, 200, { ok: true, cfg: c }); }
+  if (p === '/api/admin/notes' && req.method === 'POST') { const b = req._body || await readBody(req, 24 * 1024); const text = String((b && b.text) || '').slice(0, 20000); S.adminNotes = { text, t: Date.now() }; persist(); return send(res, 200, { ok: true, t: S.adminNotes.t }); }
+  if (p === '/api/admin/nudge' && req.method === 'POST') { // Dec 12 (owner): a friendly reminder to a player who is drifting away, through the game's own notification (and their phone, if they turned notifications on). Once a day per player.
+    const b = req._body || await readBody(req, 4096), id = b && typeof b.id === 'string' ? b.id : '', u = S.users[id], n = S.docs['nations/' + id]; if (!u || u.guest) return send(res, 404, { error: 'Unknown player.' });
+    const m = meta(id); if (m.nudgeT && Date.now() - m.nudgeT < 20 * HOUR) return send(res, 400, { error: `${u.name} was reminded ${Math.round((Date.now() - m.nudgeT) / HOUR)} hours ago. Try again tomorrow.` });
+    const custom = String((b && b.text) || '').replace(/\s+/g, ' ').trim().slice(0, 400), away = Math.floor((Date.now() - (m.lastSeen || 0)) / 864e5);
+    const text = custom || `👋 ${n ? n.name : 'Your nation'} misses you! You have been away ${away} day${away === 1 ? '' : 's'}. Nations that stay away for ${FADE.startD} days start losing land, so drop by soon. Going away for a while? Turn on vacation mode on the Account page.`;
+    addNote(id, 'event', text); m.nudgeT = Date.now(); audit(me.name, 'Sent a reminder', u.name, custom ? 'custom message' : 'standard message'); persist();
+    return send(res, 200, { ok: true, push: (S.push[id] || []).length > 0, msg: (S.push[id] || []).length ? `Reminder sent to ${u.name}, in the game and to their phone.` : `Reminder left in ${u.name}'s game notifications. They have no phone notifications turned on, so they will see it when they next log in.` }); }
   if (p === '/api/admin/overview' && req.method === 'GET') return send(res, 200, { ...overview(), role: 'owner', hd: Object.values(S.helpdesk).filter(T => T.open && T.unread).length });
   if (p === '/api/admin/market') { // owner only: the finite world market
     const view = () => { const W = mkWorld(), d = core.mktDemand(W), M = S.mkt || {}, since = Date.now() - 24 * HOUR, imp = [];
@@ -5702,6 +5750,7 @@ async function handle(req, res) {
       const preOwn = b.c === 'attack' && W.OWN[+b.h] ? W.OWN[+b.h].u : null;
       try { r = core.exec(W, me.id, b, useRng); }
       catch (e) { if (e.user) { actLog(me.id, W, b, false, e.message); return send(res, 400, { error: e.message }); } throw e; }
+      try { useMark(me.id, b); } catch (e) {}
       if (fair) { if (r.casino) r.casino.fair = { nonce: fair.nonce, hash: W.fairHash }; fair.nonce++; }
       if (preOwn && r && r.battle && r.battle.win) try { for (const m of (S.pm && S.pm.m) || []) if (m.k === 'war' && m.capOn && ((m.a === me.id && m.b === preOwn) || (m.b === me.id && m.a === preOwn))) { m.cap = m.cap || {}; m.cap[+b.h] = me.id; } } catch (e) {}
       if (b.c === 'dip' && b.kind === 'peace' && typeof b.v === 'string' && S.users[b.v] && !BOTS.isBot(b.v) && r.msg !== undefined && core.atWar(W, me.id, b.v)) { const seen = (S.meta[b.v] || {}).lastSeen || 0, on = [...clients].some(c => c.uid === b.v); if (!on && Date.now() - seen >= PEACE_IDLE.awayH * 36e5) r.msg = `Peace offered. They haven't played for over a day, so if they don't answer within ${PEACE_IDLE.waitH} hours, peace is signed for them automatically.`; }
@@ -5798,7 +5847,7 @@ async function handle(req, res) {
     if (p === '/api/report' && req.method === 'POST') {
       if (limited('report:' + me.id, 10, 60 * 60e3)) return send(res, 429, { error: 'Too many reports. Try again later.' });
       const b = await readBody(req, 4096); const about = String(b.id || ''); if (!S.users[about]) return send(res, 400, { error: 'Unknown player.' }); if (S.users[about].test) return send(res, 400, { error: 'Test is an admin test account, not a real player.' });
-      S.reports.unshift({ id: rid(), t: Date.now(), by: me.id, byName: me.name, about, aboutName: S.users[about].name, kind: ['chat', 'mail', 'name', 'other'].includes(b.kind) ? b.kind : 'other', text: String(b.text || '').slice(0, 500), reason: String(b.reason || '').slice(0, 300), done: false });
+      setImmediate(() => ownerAlert('report', `${me.name} reported ${S.users[about].name}`)); S.reports.unshift({ id: rid(), t: Date.now(), by: me.id, byName: me.name, about, aboutName: S.users[about].name, kind: ['chat', 'mail', 'name', 'other'].includes(b.kind) ? b.kind : 'other', text: String(b.text || '').slice(0, 500), reason: String(b.reason || '').slice(0, 300), done: false });
       S.reports = S.reports.slice(0, 500); persist(); return send(res, 200, { ok: true });
     }
     // ---- World Council ----
