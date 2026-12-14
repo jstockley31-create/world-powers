@@ -1602,7 +1602,7 @@ function Core(PD, CARDS) {
      oil fields: giant oil fields, industrial land: electronics plants). Built levels stay. Tourism, trade, strongholds, plains and desert keep the country's flavour. */
   const SPEC_LAND = { M: ['steel', 'mine'], F: ['food', 'grain'], O: ['oil', 'oil'], I: ['goods', 'tech'] };
   const specOf = h => { const p = P[h]; if (!p) return null; const cn = CN[p.ci]; let k = SPECK[cn] || 'craft', K = SPEC.kinds[k], swap = false; const L = SPEC_LAND[p.t];
-    if (L && K.res && K.res !== L[0] && !(p.t === 'F' && /vineyard|estate|plantation|farm|garden|orchard|ranch/i.test(SPEC.nm[cn] || ''))) { k = L[1]; K = SPEC.kinds[k]; swap = true; } /* farm-grown country specialties (vineyards, coffee estates, plantations) belong on farmland */
+    if (L && K.res && K.res !== L[0] && !(p.t === 'M' && k === 'tech') && !(p.t === 'F' && /vineyard|estate|plantation|farm|garden|orchard|ranch/i.test(SPEC.nm[cn] || ''))) { k = L[1]; K = SPEC.kinds[k]; swap = true; } /* farm-grown country specialties (vineyards, coffee estates, plantations) belong on farmland; tech specialties (chip foundries, electronics plants, tech campuses) stay on mining land (owner, Dec 13) */
     const o = swap ? null : SPEC.pn[p.n]; return { k, ...K, n: (o && o.n) || (swap ? K.n : SPEC.nm[cn] || K.n), ...(o && o.ic ? { ic: o.ic } : {}), country: cn }; };
   const specLvl = (n, h) => (n && n.spec && n.spec[h]) || 0;
   const specOn = W => !(W.cfg && W.cfg.spec === false);
