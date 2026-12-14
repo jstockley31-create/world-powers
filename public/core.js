@@ -229,7 +229,7 @@ const GRANDC = { rank: 3, failCdH: 12, failAp: 5, pStep: .1, pMax: .9 };
 /* Dec 13 (owner): projects can fail again, a little. Megaprojects, World Wonders and grand projects have a 5% (cheapest) to 10% (most expensive) chance of failing
    when they finish. Half of the failures are total (everything spent is lost: start over at full price); the other half are setbacks (start over, and half of
    what was spent comes off the next try). Projects started before this change keep their promise and always succeed. */
-const PFAIL = { min: .05, max: .10, setback: .5, back: .5 };
+const PFAIL = { min: .05, max: .10, setback: .5, back: .5, since: Date.parse('2026-12-14T01:19:45Z') /* when the failure odds went live: anything started earlier can't fail */ };
 const pfailRank = (T, k, tot) => { const ks = Object.keys(T).sort((a, b) => tot(T[a]) - tot(T[b])), i = ks.indexOf(k); return i < 0 ? PFAIL.min : PFAIL.min + (PFAIL.max - PFAIL.min) * (ks.length > 1 ? i / (ks.length - 1) : 0); };
 const pcred = (n, key) => Math.max(0, ((n && n.pcred) || {})[key] || 0);
 const grandFail = k => GRAND[k] ? pfailRank(GRAND, k, G => G.cost) : 0;
@@ -5353,7 +5353,7 @@ function Core(PD, CARDS) {
   function grandResolve(W, u, rng) {
     const n = W.A[u]; let ch = false;
     for (const [k, g] of Object.entries(n.gp || {})) { if (g.until > W.now) continue; delete n.gp[k]; ch = true; const G = GRAND[k]; if (!G) continue;
-      if (g.p != null && g.p < 1 && (rng ? rng() : Math.random()) >= g.p) { projFailed(W, u, 'g:' + k, `${G.ic} ${G.n}`, g.full || G.cost, g.spent || 0, rng); continue; }
+      if (g.p != null && g.p < 1 && !(g.t < PFAIL.since) && (rng ? rng() : Math.random()) >= g.p) { /* Dec 14 (owner): a grand project started before the failure odds went live (Dec 13 update: "every grand project always succeeds") can't fail */ projFailed(W, u, 'g:' + k, `${G.ic} ${G.n}`, g.full || G.cost, g.spent || 0, rng); continue; }
       { /* success (projects started before Dec 13 had p = 1 and always succeed) */ n.gpdone = { ...(n.gpdone || {}), [k]: W.now }; if (n.gpn) delete n.gpn[k]; (W.cine = W.cine || []).push({ k: 'grand', g: k, a: n.name, u, h: n.cap }); /* Dec 13: completion film (own nation, or everyone for Legendary) */ n.prestige = (n.prestige || 0) + G.pr; gainXP(W, u, 200 * softX(G.fx)); news(W, u, `${G.ic} ${n.name} has finished the ${G.n}.`); note(W, u, 'economy', `${G.ic} Your ${G.n} is finished! +${num(G.pr)} prestige, and ${G.d.charAt(0).toLowerCase() + G.d.slice(1)}`); }
     }
     if (ch) touch(W, u); return ch;

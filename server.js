@@ -156,6 +156,17 @@ process.on('uncaughtException', e => logErr('Crash avoided: ' + (e.stack || e)))
 process.on('unhandledRejection', e => logErr('Async error: ' + (e && e.stack || e)));
 const rng = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32;
 /* Dec 13 (owner): projects can fail again (5-10%). Megaprojects and World Wonders already being built keep the promise they were started under: mark them once. */
+/* Dec 14 (owner): three grand projects started before failure odds existed were still carrying their old success chance and could fail at the end (Zeiro's Artificial Superintelligence did).
+   Every one of them is honoured as finished; anything already put into a restart is refunded. Runs once, a few seconds after start-up. */
+if (!S.gpFixV1) setTimeout(() => { if (S.gpFixV1) return; S.gpFixV1 = Date.now(); const since = core.PFAIL.since, out = [];
+  for (const [nm, k] of [['Zeiro Kingdom', 'agi'], ['County of Sin', 'dyson'], ['Booming Republic', 'fusion']]) { const e = Object.entries(S.docs).find(([d, n]) => d.startsWith('nations/') && n && n.name === nm); if (!e) continue; const [d, n] = e, u = d.slice(8), G = WP.GRAND[k]; if (!G) continue;
+    if (n.gpdone && n.gpdone[k]) continue; const g = n.gp && n.gp[k]; if (g && g.t < since) { g.p = 1; out.push(`${nm}: ${G.n} still running, now certain`); continue; } /* still under way: it simply can't fail now */
+    let back = 0; if (g) { back = g.spent || 0; delete n.gp[k]; n.cash = (n.cash || 0) + back; }
+    n.gpdone = { ...(n.gpdone || {}), [k]: Date.now() }; if (n.pcred) delete n.pcred['g:' + k]; if (n.pfails) n.pfails = Math.max(0, n.pfails - 1); n.prestige = (n.prestige || 0) + G.pr;
+    n.log = [{ t: Date.now(), x: `Fixed: the ${G.n} is finished (it was started before failure odds existed and should never have failed).` }, ...(n.log || [])].slice(0, 150); setDoc('nations', u, n);
+    try { addNote(u, 'economy', `${G.ic} Fixed: your ${G.n} is finished! It was started before projects could fail, so the failure shouldn't have happened. +${G.pr} prestige, and ${G.d.charAt(0).toLowerCase() + G.d.slice(1)}${back ? ` The ${WP.moneyS(back)} you put into restarting it is back in your treasury.` : ''}`); } catch (er) {}
+    out.push(`${nm}: ${G.n} finished${back ? `, ${WP.moneyS(back)} refunded` : ''}`); }
+  persist(); try { audit('system', 'Grand project fix', null, out.join('; ') || 'nothing needed'); } catch (er) {} console.log('gpFixV1:', out.join('; ') || 'nothing needed'); }, 4000);
 if (!S.pfailV1) { S.pfailV1 = Date.now(); for (const [k, n] of Object.entries(S.docs)) { if (!k.startsWith('nations/') || !n) continue; if (n.proj) n.proj.old = 1; for (const x of Object.values(n.uw || {})) if (x) x.old = 1; } }
 if (S.map2) { PROV = PROV2; core = mkCore(PROV2); } // the bigger map is already in use
 // THE REAL-BORDER MAP (Dec 5): v3, about 1,930 provinces drawn on real state, province and region borders. Its province numbers are new, so the switch
