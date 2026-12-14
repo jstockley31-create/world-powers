@@ -1393,7 +1393,7 @@ function Core(PD, CARDS) {
   const chaosMods = (m, cfg) => { if (cfg && cfg.chaos) { m.truce = false; m.nonukes = false; m.npt = false; } return m; };
   // global modifiers from the active world event and passed council resolutions
   function mods(ev, council, now) {
-    const m = { gdp: 1, tax: 1, unemp: 0, infl: 0, rate: 0, price: {}, food: 1, oil: 1, research: 1, upkeep: 1, atkCost: 1, aggrDecay: 1, mobilize: 10, aggrPerAttack: 15, spread: 0, pandemic: 0, apBonus: 0, health: 0, pandemicCut: 1, npt: false, tradeMul: 1, nonukes: false, truce: false, nospy: false };
+    const m = { gdp: 1, tax: 1, unemp: 0, infl: 0, rate: 0, price: {}, food: 1, oil: 1, research: 1, upkeep: 1, atkCost: 1, aggrDecay: 1, mobilize: 0, /* Dec 13 (owner): no mobilizing wait; you can fight right after declaring war (a Peacekeeping mandate still makes it 30 minutes) */ aggrPerAttack: 15, spread: 0, pandemic: 0, apBonus: 0, health: 0, pandemicCut: 1, npt: false, tradeMul: 1, nonukes: false, truce: false, nospy: false };
     if (ev && ev.key && EVENTS[ev.key] && now < ev.end) { const e = EVENTS[ev.key].mod; for (const [k, v] of Object.entries(e)) { if (k === 'price') Object.assign(m.price, v); else if (k === 'aggr') m.aggrDecay = v; else if (k === 'nospy') m.nospy = true; else if (k === 'unemp' || k === 'infl' || k === 'rate' || k === 'pandemic') m[k] += v; else m[k] *= v; } }
     const act = (council && council.active) || {};
     const on = k => act[k] && act[k] > now;
