@@ -155,6 +155,8 @@ function logErr(msg) {
 process.on('uncaughtException', e => logErr('Crash avoided: ' + (e.stack || e)));
 process.on('unhandledRejection', e => logErr('Async error: ' + (e && e.stack || e)));
 const rng = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32;
+/* Dec 13 (owner): projects can fail again (5-10%). Megaprojects and World Wonders already being built keep the promise they were started under: mark them once. */
+if (!S.pfailV1) { S.pfailV1 = Date.now(); for (const [k, n] of Object.entries(S.docs)) { if (!k.startsWith('nations/') || !n) continue; if (n.proj) n.proj.old = 1; for (const x of Object.values(n.uw || {})) if (x) x.old = 1; } }
 if (S.map2) { PROV = PROV2; core = mkCore(PROV2); } // the bigger map is already in use
 // THE REAL-BORDER MAP (Dec 5): v3, about 1,930 provinces drawn on real state, province and region borders. Its province numbers are new, so the switch
 // moves every nation's land, capital, development, outposts and specialties across (map3Switch below); map3-move.json says which new provinces cover each old one.
@@ -894,7 +896,7 @@ const realAny = () => REAL_FLAGS.some(k => S.config[k] === true);
 function realView() { const R_ = S.real || {}, cfg = S.config || {}, v = { on: Object.fromEntries(REAL_FLAGS.map(k => [k, cfg[k] === true])) };
   if (cfg.refugees === true) v.ref = (R_.ref || []).slice(0, 20).map(w => ({ id: w.id, from: w.from, name: w.name, n: w.n, left: w.left, home: w.home || 0, why: w.why, t: w.t, acc: w.acc }));
   if (cfg.pandemic === true) { const p = R_.pan; v.pan = p ? { id: p.id, name: p.name, origin: p.origin, start: p.start, R0: p.R0, ifr: p.ifr, inf: p.inf, vac: p.vac, dead: p.dead, vax: p.vax, ok: p.ok, vaxBy: p.vaxBy, vaxT: p.vaxT, hist: (p.hist || []).slice(-120), pol: Object.fromEntries(Object.entries(S.docs).filter(([k, n]) => k.startsWith('nations/') && n && n.panP).map(([k, n]) => [k.slice(8), n.panP])) } : null; v.panHist = (R_.panHist || []).slice(0, 5); }
-  if (cfg.climate === true) { const c = R_.clim || {}; v.clim = { T: c.T || core.CLIM.T0, hist: (c.hist || []).slice(-168), acc: c.acc || {}, em: c.em || {}, t: c.t || 0, cc: c.cc ? { round: c.cc.round || 0, goal: c.cc.goal, pool: c.cc.pool || 0, by: c.cc.by || {}, done: c.cc.done || 0, last: c.cc.last || null } : null }; } // Dec 12 fix: the carbon capture fund was never sent to players, so everyone saw $0 (0%)
+  if (cfg.climate === true) { const c = R_.clim || {}; v.clim = { T: c.T || core.CLIM.T0, hist: (c.hist || []).slice(-168), acc: c.acc || {}, em: c.em || {}, t: c.t || 0, accShare: c.accShare || 0, dT: c.dT || 0, cr: c.cr || null, ps: c.ps || null, fair: c.fair || null, ct: c.ct || {}, /* Dec 13 fix: these were never sent, so the Accord share showed 0% and the fair-share chart stayed empty */ cc: c.cc ? { round: c.cc.round || 0, goal: c.cc.goal, pool: c.cc.pool || 0, by: c.cc.by || {}, done: c.cc.done || 0, last: c.cc.last || null } : null }; } // Dec 12 fix: the carbon capture fund was never sent to players, so everyone saw $0 (0%)
   return v; }
 function realLoop(W) { if (!realAny()) return; const now = Date.now(), R_ = S.real; let ch = false;
   if (!R_.t5 || now - R_.t5 >= 5 * 60e3) { const dtH = Math.min(1, R_.t5 ? (now - R_.t5) / HOUR : 5 / 60); R_.t5 = now; W.REAL = R_;
@@ -904,7 +906,7 @@ function realLoop(W) { if (!realAny()) return; const now = Date.now(), R_ = S.re
         R_.bT = now; core.refStep(W, dtH); } catch (e) { logErr('refugees: ' + (e.stack || e)); } }
     if (S.config.pandemic === true && R_.pan) { try { core.panStep(W, dtH, rng); } catch (e) { logErr('pandemic: ' + (e.stack || e)); } }
     ch = true; }
-  if (!R_.tH || now - R_.tH >= HOUR) { R_.tH = now; W.REAL = R_;
+  if (!R_.tH || now - R_.tH >= HOUR || (S.config.climate === true && R_.clim && !R_.clim.fair)) { R_.tH = now; W.REAL = R_; /* Dec 13: also runs right away when the fair-share chart has no reading yet (after an update) */
     if (S.config.fxOn === true) try { for (const u of Object.keys(W.A)) core.curStep(W, u, rng); } catch (e) { logErr('currencies: ' + (e.stack || e)); }
     if (S.config.climate === true) try { const c = core.climStep(W); if (c.T >= 2.2 && S.config.refugees === true && (!R_.climRefT || now - R_.climRefT >= 12 * HOUR)) { R_.climRefT = now; // rising seas drive people inland and abroad
         for (const u of Object.keys(W.A)) { const n = W.A[u], hs = core.hexesOf(W, u); if (!n || !hs.length) continue; const risk = hs.filter(core.seaRisk).length / hs.length; if (risk >= .2) core.refAdd(W, u, (n.pop || 0) * .002 * core.seaLoss(c.T) * 2, 'the rising seas'); } } } catch (e) { logErr('climate: ' + (e.stack || e)); }
@@ -3366,8 +3368,8 @@ function idleMark(W, now) { const gone = [], days = core.IDLE_D; for (const [u, 
     if (ls && now - ls >= days * 864e5) { if (!n.idle) { n.idle = ls; const d = S.docs['nations/' + u]; if (d && d !== n) d.idle = ls; gone.push(n.name); } } }
   if (!gone.length) return; persist(); publicCache = null; SW = null;
   const list = gone.length > 8 ? gone.slice(0, 8).join(', ') + ` and ${gone.length - 8} more` : gone.length > 1 ? gone.slice(0, -1).join(', ') + ' and ' + gone[gone.length - 1] : gone[0];
-  if (false) systemMessage(`💤 ${list} ${gone.length > 1 ? 'have' : 'has'} been inactive for ${days} days. ${gone.length > 1 ? 'They are' : 'It is'} fair game: attacking ${gone.length > 1 ? 'them' : 'it'} adds no aggression until ${gone.length > 1 ? 'their leaders return' : 'its leader returns'}.`); }
-function idleBack(uid) { const n = S.docs['nations/' + uid]; if (!n || !n.idle) return; delete n.idle; persist(); publicCache = null; SW = null; try { if (false) systemMessage(`👋 ${n.name} is back after a long absence. Attacking ${n.name} adds aggression again.`); addNote(uid, 'event', `👋 Welcome back! While you were away for ${core.IDLE_D}+ days, other nations could attack you without gaining aggression. That protection rule is back on now.`); } catch (e) {} }
+  systemMessage(`💤 ${list} ${gone.length > 1 ? 'have' : 'has'} been inactive for ${days} days and ${gone.length > 1 ? 'are' : 'is'} now open for conquest: no last stand, no aggression for attacking, and attacks on ${gone.length > 1 ? 'them' : 'it'} come three times as fast. ${gone.length > 1 ? 'They show' : 'It shows'} on everyone\'s War page until taken or ${gone.length > 1 ? 'their leaders return' : 'its leader returns'}.`); }
+function idleBack(uid) { const n = S.docs['nations/' + uid]; if (!n || !n.idle) return; delete n.idle; persist(); publicCache = null; SW = null; try { systemMessage(`👋 ${n.name}\'s leader is back, so it is no longer inactive: its last stand, normal attack speed and aggression rules are restored.`); addNote(uid, 'event', `👋 Welcome back! While you were away for ${core.IDLE_D}+ days your nation was marked 💤 inactive (no last stand, attacks three times as fast). That is over now.`); } catch (e) {} }
 function worldLoop() {
   const t0 = process.hrtime.bigint();
   try {
@@ -4067,7 +4069,7 @@ function idleTaxRun(W) { const over = +S.config.idleOver || 0, pct = +S.config.i
 // IDLE RELEASE (Dec 5): a player nation with only 1–3 provinces whose leader has been away for more than 7 days is released, so its land opens up for new players.
 // Nothing else is lost: the treasury, research, army and titles are kept on the account and come back when the player founds a nation again. Admin switch: config.idleRelease.
 const IDLE_KEEP = ['cash', 'res', 'tech', 'xp', 'train', 'infra', 'fort', 'troops', 'spies', 'air', 'ships', 'titles', 'badges', 'ach', 'prestige'], IDLE_MAXP = 3, IDLE_DAYS = 7;
-function releaseIdle() { try { if (S.fresh || S.config.idleRelease === false) return []; const now = Date.now(), D = 864e5, W = mkWorld(), out = [];
+function releaseIdle() { try { if (S.fresh || S.config.idleRelease === false || S.config.idleRelease !== true) return []; /* Dec 13 (owner): inactive nations are no longer released; they stay on the map marked 💤 until someone conquers them (admin can switch the old release back on with config.idleRelease = true) */ const now = Date.now(), D = 864e5, W = mkWorld(), out = [];
   for (const [u, n] of Object.entries(W.A)) { if (!n || n.ai || BOTS.isBot(u) || !S.users[u]) continue; const pc = Object.keys(n.hexes || {}).length; if (n.vac > now) continue; /* Dec 12 (owner): every inactive nation is released on day 7, whatever its size (it used to be only nations of 3 provinces or fewer) */
     const seen = (S.meta[u] || {}).lastSeen || n.created || 0; if (now - seen < IDLE_DAYS * D || now - (n.created || 0) < IDLE_DAYS * D) continue; if ([...clients].some(c => c.uid === u)) continue;
     const d = { t: now, name: n.name }; for (const k of IDLE_KEEP) if (n[k] != null) d[k] = JSON.parse(JSON.stringify(n[k])); meta(u).dormant = d;
@@ -4087,7 +4089,7 @@ const FADE = { warnD: 5, startD: 7, pct: .35, everyH: 1 }; // Dec 12 (owner): fa
 function fadeIdle() { try { if (S.fresh || S.config.idleFade === false) return; const now = Date.now(), D = 864e5, W = mkWorld(); let ch = false; const hit = [];
   for (const [u, n] of Object.entries(W.A)) { if (!n || n.ai || BOTS.isBot(u) || !S.users[u] || !n.hexes) continue; if ([...clients].some(c => c.uid === u)) continue; if (n.vac > now) continue;
     const m = meta(u), seen = m.lastSeen || n.created || 0, away = now - seen; if (away < FADE.warnD * D) continue;
-    if (m.fadeWarn !== seen) { m.fadeWarn = seen; addNote(u, 'attack', `⚠ You have been away ${Math.floor(away / D)} days. On day ${FADE.startD} your nation will be released and all its land goes back to the map. Log in before then to keep it, and turn on vacation mode (Account page) before your next long break.`); }
+    if (m.fadeWarn !== seen) { m.fadeWarn = seen; addNote(u, 'attack', `⚠ You have been away ${Math.floor(away / D)} days. On day ${FADE.startD} your nation is marked 💤 inactive: it shows on every player\'s War page, gets no last stand, attacking it adds no aggression, and attacks on it come three times as fast. Log in before then, and turn on vacation mode (Account page) before your next long break.`); }
     continue; /* Dec 12 (owner): no hourly fade any more: the whole nation is released on day 7 (releaseIdle) */
     if (away < FADE.startD * D || now - (m.fadeAt || 0) < FADE.everyH * HOUR - 10 * 60e3) continue;
     const cap = n.cap, hs = Object.keys(n.hexes).map(Number).filter(h => h != cap); if (!hs.length) continue;
@@ -5715,6 +5717,10 @@ async function handle(req, res) {
       S.cmedia = S.cmedia || {}; S.cmedia[id] = { u: me.id, t: Date.now(), ext, k: kk, b: buf.length }; cmediaSweep(); persist(); stat('chatmedia');
       return send(res, 200, { ok: true, tok: `[[${kk}:${id}]]` });
     }
+    /* Dec 13 (owner): when a nation's leader was last in the game, for the profile (exact time). Online-now and vacation are shown instead when they apply; incognito leaders show nothing. */
+    if (p === '/api/seen' && req.method === 'GET') { if (limited('seen:' + me.id, 120, 60e3)) return send(res, 429, { error: 'Slow down a little.' }); let id = ''; try { id = String(new URL(req.url, 'http://x').searchParams.get('id') || '').slice(0, 40); } catch (e) {}
+      const uu = S.users[id], n = S.docs['nations/' + id]; if (!uu || !n || n.ai) return send(res, 200, {}); if (uu.incog) return send(res, 200, {});
+      const on = [...clients].some(c => c.uid === id); return send(res, 200, { t: on ? null : ((S.meta[id] || {}).lastSeen || null), on, vac: !!(n.vac > Date.now()), idle: !!n.idle }); }
     { const mm = p.match(/^\/api\/media\/([vgp][0-9a-f]{16})$/); if (mm && req.method === 'GET') { const x = (S.cmedia || {})[mm[1]]; const f = x && path.join(MEDIA_DIR, mm[1] + '.' + x.ext); if (!x || !fs.existsSync(f)) return send(res, 404, { error: 'This clip has expired.' });
       res.writeHead(200, { 'Content-Type': CMEDIA_TYPE[x.ext] || 'application/octet-stream', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Length': x.b || fs.statSync(f).size }); return fs.createReadStream(f).pipe(res); } }
     if (p === '/api/bug' && req.method === 'POST') {
