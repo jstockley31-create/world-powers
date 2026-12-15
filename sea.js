@@ -148,7 +148,7 @@ module.exports = function makeSea(H) {
   let OUT = 0;
   function wsSend(c, str) { if (!c.open) return; try { const p = Buffer.from(str), n = p.length, h = n < 126 ? Buffer.from([0x81, n]) : n < 65536 ? Buffer.from([0x81, 126, n >> 8, n & 255]) : (() => { const b = Buffer.alloc(10); b[0] = 0x81; b[1] = 127; b.writeBigUInt64BE(BigInt(n), 2); return b; })(); c.out += n + h.length; OUT += n + h.length; c.sock.write(Buffer.concat([h, p])); } catch (e) { wsClose(c); } }
   function wsClose(c) { if (!c.open) return; c.open = false; try { c.sock.end(Buffer.from([0x88, 0])); } catch (e) {} try { c.sock.destroy(); } catch (e) {} onClose(c); }
-  function upgrade(req, sock, head) { let u; try { u = new URL(req.url, 'http://x'); } catch (e) { return sock.destroy(); } if (u.pathname !== '/ws/sea') return false;
+  function upgrade(req, sock, head) { let u; try { u = new URL(req.url, 'http://x'); } catch (e) { return sock.destroy(); } if (u.pathname === '/ws/seaw') { const me0 = auth(req); if (!req.headers['sec-websocket-key'] || String(req.headers.upgrade || '').toLowerCase() !== 'websocket' || !sameOrigin(req) || !me0) { try { sock.end('HTTP/1.1 403 Forbidden\r\n\r\n'); } catch (e) {} return true; } return owUpgrade(req, sock, head, u, me0); } if (u.pathname !== '/ws/sea') return false;
     const key = req.headers['sec-websocket-key'], me = auth(req); if (!key || String(req.headers.upgrade || '').toLowerCase() !== 'websocket' || !sameOrigin(req) || !me) { try { sock.end('HTTP/1.1 403 Forbidden\r\n\r\n'); } catch (e) {} return true; }
     const m = matches.get(u.searchParams.get('m') || ''), watch = u.searchParams.get('role') === 'watch'; if (!m) { try { sock.end('HTTP/1.1 404 Not Found\r\n\r\n'); } catch (e) {} return true; }
     const sid = m.byU[me.id]; if (!watch && sid == null) { try { sock.end('HTTP/1.1 403 Forbidden\r\n\r\n'); } catch (e) {} return true; }
@@ -163,13 +163,13 @@ module.exports = function makeSea(H) {
       if (len === 126) { if (c.buf.length < 4) return; len = c.buf.readUInt16BE(2); o = 4; } else if (len === 127) return wsClose(c); if (!masked || len > 2048) return wsClose(c);
       if (c.buf.length < o + 4 + len) return; const mk = c.buf.slice(o, o + 4), p = Buffer.from(c.buf.slice(o + 4, o + 4 + len)); for (let i = 0; i < p.length; i++) p[i] ^= mk[i & 3]; c.buf = c.buf.slice(o + 4 + len); c.seen = now_();
       if (op === 8) return wsClose(c); if (op === 9) { try { c.sock.write(Buffer.concat([Buffer.from([0x8A, p.length]), p])); } catch (e) {} continue; } if (op !== 1) continue;
-      const t = now_(); if (t - c.win > 1000) { c.win = t; c.msgs = 0; } if (++c.msgs > 30) continue; let a; try { a = JSON.parse(p.toString()); } catch (e) { continue; } if (!Array.isArray(a)) continue; onMsg(c, a); } }
+      const t = now_(); if (t - c.win > 1000) { c.win = t; c.msgs = 0; } if (++c.msgs > 30) continue; let a; try { a = JSON.parse(p.toString()); } catch (e) { continue; } if (!Array.isArray(a)) continue; if (c.ow) { try { owMsg(c, a); } catch (e) { logErr('ow msg: ' + (e.stack || e)); } } else onMsg(c, a); } }
   const CHEERS = ['👏', '🔥', '😂', '😱', '💀', '🎯', '⚓', '🏆', 'GG'];
   function onMsg(c, a) { const m = c.m, t = now_();
     if (a[0] === 'i' && c.sid != null) { const s = m.ships[c.sid]; if (!s || s.sunk) return; s.thr = clamp(+a[1] || 0, -.3, 1); s.rud = clamp(+a[2] || 0, -1, 1); s.lastIn = t; const f = a[3] | 0; if (f & 1) fire(m, s, -1, t); if (f & 2) fire(m, s, 1, t); if (f & 4) special(m, s, t); }
     else if (a[0] === 'c') { if (t - c.cheerAt < 1800) return; const e = CHEERS[a[1] | 0]; if (!e) return; c.cheerAt = t; m.ev.push(['c', e, c.sid != null ? m.ships[c.sid].name : nm(c.uid), c.sid == null ? 1 : 0]); }
     else if (a[0] === 'p') wsSend(c, JSON.stringify(['p', a[1] | 0, t])); }
-  function onClose(c) { const m = c.m; if (!m) return; m.conns.delete(c); m.watch.delete(c); if (c.sid != null && ![...m.conns].some(o => o.sid === c.sid)) { const s = m.ships[c.sid]; if (s) s.conn = false; } }
+  function onClose(c) { if (c.ow) return owClose(c); const m = c.m; if (!m) return; m.conns.delete(c); m.watch.delete(c); if (c.sid != null && ![...m.conns].some(o => o.sid === c.sid)) { const s = m.ships[c.sid]; if (s) s.conn = false; } }
   setInterval(() => { const t = now_(); for (const m of matches.values()) { for (const c of m.conns) if (t - c.seen > 75e3) wsClose(c); else if (m.state === 'over') { try { c.sock.write(Buffer.from([0x89, 0])); } catch (e) {} } } }, 25e3).unref();
 
   /* ---------- the clock ---------- */
@@ -189,7 +189,7 @@ module.exports = function makeSea(H) {
       ffa: { n: ffaQ.size, names: [...ffaQ.keys()].slice(0, 20).map(nm), at: ffaAt },
       clashes: [...clashes.values()].map(c => ({ id: c.id, name: c.name, host: c.host, hostName: nm(c.host), size: c.size, ally: c.ally, a: c.a.map(x => ({ u: x.u, name: nm(x.u) })), b: c.b.map(x => ({ u: x.u, name: nm(x.u) })) })),
       live: [...matches.values()].filter(x => x.state !== 'over').map(x => ({ id: x.id, mode: x.mode, n: x.ships.length, names: x.ships.map(s => s.name).slice(0, 6), alive: x.ships.filter(s => !s.sunk).length, t0: x.live, watch: x.watch.size, wager: x.wager })),
-      ladder, hist: S.sea.hist.filter(h => (h.us || []).includes(u)).slice(0, 10).map(({ us, ...h }) => h), recent: S.sea.hist.slice(0, 8).map(({ us, ...h }) => h), busy: liveCount() >= C.maxMatches }; }
+      ow: owView(u), ladder, hist: S.sea.hist.filter(h => (h.us || []).includes(u)).slice(0, 10).map(({ us, ...h }) => h), recent: S.sea.hist.slice(0, 8).map(({ us, ...h }) => h), busy: liveCount() >= C.maxMatches }; }
   function api(u, b) { const op = String(b.op || ''), C = CFG(), t = now_(); const no = canPlay(u);
     if (op === 'cos') { const c = Object.assign({}, S.sea.cos[u] || {}), w = wins(u); for (const k of Object.keys(COS)) if (b[k] != null) { const it = COS[k].find(x => x[0] === b[k]); if (!it) return { error: 'Unknown choice.' }; if (it[2] > w) return { error: `Win ${it[2]} sea battle${it[2] === 1 ? '' : 's'} to unlock ${it[1]}.` }; c[k] = it[0]; } if (b.cls && CLS[b.cls]) S.sea.cls[u] = b.cls; S.sea.cos[u] = c; persist(); return { ok: 1 }; }
     if (no) return { error: no };
@@ -218,11 +218,134 @@ module.exports = function makeSea(H) {
     return { error: 'Unknown action.' }; }
 
   /* ---------- admin ---------- */
-  function adminView() { const C = CFG(); return { cfg: C, live: [...matches.values()].filter(x => x.state !== 'over').map(x => ({ id: x.id, mode: x.mode, names: x.ships.map(s => s.name), alive: x.ships.filter(s => !s.sunk).length, watch: x.watch.size, wager: x.wager, t0: x.live, out: Math.round([...x.conns].reduce((a, c) => a + c.out, 0) / 1024) })), hist: S.sea.hist.slice(0, 15).map(({ us, ...h }) => h), queue: ffaQ.size, lobbies: clashes.size, players: Object.keys(S.sea.r).length }; }
+  function adminView() { const C = CFG(); return { cfg: C, live: [...matches.values()].filter(x => x.state !== 'over').map(x => ({ id: x.id, mode: x.mode, names: x.ships.map(s => s.name), alive: x.ships.filter(s => !s.sunk).length, watch: x.watch.size, wager: x.wager, t0: x.live, out: Math.round([...x.conns].reduce((a, c) => a + c.out, 0) / 1024) })), hist: S.sea.hist.slice(0, 15).map(({ us, ...h }) => h), queue: ffaQ.size, lobbies: clashes.size, ow: { on: owOn(), sailors: OWC.size, chases: chases.size, races: races.size, flots: flots.size, out: Math.round([...OWC.values()].reduce((a, c) => a + c.out, 0) / 1024) }, players: Object.keys(S.sea.r).length }; }
   function admin(me, b) { const op = String(b.op || ''), c = Object.assign({}, S.config.sea || {});
-    if (op === 'cfg') { if (b.on != null) c.on = !!b.on; if (b.wagers != null) c.wagers = !!b.wagers; if (b.fee != null) c.fee = clamp(+b.fee || 0, 0, .25); if (b.maxWagerDays != null) c.maxWagerDays = clamp(+b.maxWagerDays || 0, 0, 3); if (b.duelPr != null) c.duelPr = clamp(b.duelPr | 0, 0, 50); if (b.clashPr != null) c.clashPr = clamp(b.clashPr | 0, 0, 50);
+    if (op === 'cfg') { if (b.on != null) c.on = !!b.on; if (b.ow != null) { c.ow = !!b.ow; if (!c.ow) for (const oc of [...OWC.values()]) { owSend(oc, ['bye', 'The open sea has been closed for now.']); wsClose(oc); } } if (b.wagers != null) c.wagers = !!b.wagers; if (b.fee != null) c.fee = clamp(+b.fee || 0, 0, .25); if (b.maxWagerDays != null) c.maxWagerDays = clamp(+b.maxWagerDays || 0, 0, 3); if (b.duelPr != null) c.duelPr = clamp(b.duelPr | 0, 0, 50); if (b.clashPr != null) c.clashPr = clamp(b.clashPr | 0, 0, 50);
       if (Array.isArray(b.ffaPr)) c.ffaPr = b.ffaPr.slice(0, 3).map(x => clamp(x | 0, 0, 100)); if (b.maxMatches != null) c.maxMatches = clamp(b.maxMatches | 0, 1, 20); if (b.spect != null) c.spect = clamp(b.spect | 0, 0, 200); S.config.sea = c; persist(); audit(me.name, 'Sea battles settings changed', null, JSON.stringify(c).slice(0, 300)); pushLobby(); return { ok: 1, msg: 'Saved.' }; }
     if (op === 'end') { const m = matches.get(String(b.id || '')); if (!m || m.state === 'over') return { error: 'That battle has already ended.' }; finish(m, null); audit(me.name, 'Ended a sea battle', null, m.id); return { ok: 1, msg: 'Battle ended (decided by the health left).' }; }
     return { error: 'Unknown action.' }; }
-  return { upgrade, view, api, admin, adminView, CLS, matches, refundAll, bytesOut: () => OUT, conns: () => [...matches.values()].reduce((a, m) => a + m.conns.size, 0), _test: { createMatch, step, finish } };
+  /* ===================================================================================================================
+     THE OPEN SEA (Dec 15, owner). One huge shared ocean where players sail freely and may run into each other.
+     The world itself (islands, ships, storms, creatures) comes from public/seaw-world.js, which every browser runs too,
+     so the server only passes real players' positions to the players near enough to see them (4 times a second),
+     sends a coarse list of sails on the horizon every 2 seconds, and referees the meetings: hails, salutes, races,
+     sailing together, and attacks (which turn into a normal ladder duel). Nothing at stake but pride and ladder points.
+     =================================================================================================================== */
+  const SW = require('./public/seaw-world.js');
+  S.seaw = S.seaw || {}; for (const k of ['pos', 'log']) S.seaw[k] = S.seaw[k] || {};
+  const OWC = new Map(); let owK = 0; const owByK = new Map(); // uid -> connection; short id -> connection
+  const OW_NEAR = 2600, OW_FAR = 9000, OW_MAXV = 34, PHRASES = ['Ahoy! 👋', 'Fair winds! ⛵', 'Race you! 🏁', 'Follow me!', 'Nice ship!', 'Stay back! ⚠️', 'Truce? 🏳️', 'Where are you headed?', 'Storm ahead! ⛈', 'Look over there! 👀', 'GG 🤝', 'Ha! 😂'];
+  const owOn = () => !!(S.config.sea && S.config.sea.ow);
+  const owLog = u => S.seaw.log[u] || (S.seaw.log[u] = { d: [], b: 0, rw: 0, rl: 0, esc: 0, met: 0, mu: [], h: 0, nm: 0, bl: [] });
+  const owRank = u => { const r = S.sea.r[u]; return r ? rankOf(r.elo) : 'Deckhand'; };
+  const owBloc = u => { const d = S.docs['nations/' + u]; const b = d && d.bloc && S.blocs && S.blocs[d.bloc]; return b ? String(b.name || '').slice(0, 30) : ''; };
+  const owWho = c => ['who', c.k, c.uid, c.name, c.col, c.cls, c.cos, owRank(c.uid), owBloc(c.uid), c.flot || ''];
+  const owSend = (c, a) => wsSend(c, JSON.stringify(a));
+  const owDist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  const flots = new Map(), races = new Map(), chases = new Map(), invites = new Map(); let owSeq = 0;
+  const truce = new Map(); // "a|b" -> until
+  const pairK = (a, b) => a < b ? a + '|' + b : b + '|' + a;
+  function owUpgrade(req, sock, head, u, me) {
+    const key = req.headers['sec-websocket-key']; if (!owOn() && !me.admin) { try { sock.end('HTTP/1.1 403 Forbidden\r\n\r\n'); } catch (e) {} return true; }
+    const no = (() => { const d = S.docs['nations/' + me.id]; if (!d || d.ai) return 1; const j = H.hcJail(me.id); return j ? 1 : 0; })(); if (no || inMatch(me.id)) { try { sock.end('HTTP/1.1 403 Forbidden\r\n\r\n'); } catch (e) {} return true; }
+    if (OWC.size >= 300 && !OWC.has(me.id)) { try { sock.end('HTTP/1.1 429 Too Many Requests\r\n\r\n'); } catch (e) {} return true; }
+    const acc = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+    sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + acc + '\r\n\r\n'); sock.setNoDelay(true); sock.setTimeout(0);
+    const old = OWC.get(me.id); if (old) { owSend(old, ['bye', 'You opened the open sea somewhere else.']); wsClose(old); }
+    const d = S.docs['nations/' + me.id], from = u.searchParams.get('from'), saved = S.seaw.pos[me.id]; let x, z, yaw;
+    if (from && /^\d$/.test(from) && SW.ports[+from]) { const p = SW.portSpawn(+from, Math.floor(Math.random() * 1e6)); x = p.x; z = p.z; yaw = p.yaw; }
+    else if (saved && !SW.landAt(saved[0], saved[1], 8)) { x = saved[0]; z = saved[1]; yaw = saved[2]; }
+    else { const p = SW.portSpawn(0, Math.floor(Math.random() * 1e6)); x = p.x; z = p.z; yaw = p.yaw; }
+    const c = { ow: true, sock, open: true, buf: Buffer.alloc(0), uid: me.id, k: ++owK, name: nm(me.id), col: (d && d.color) || '#8b98a5', cls: S.sea.cls[me.id] || 'frigate', cos: cosOf(me.id),
+      x, z, yaw, v: 0, st: 0, t: now_(), seen: now_(), msgs: 0, win: now_(), out: 0, known: new Set(), met: new Set(), act: 0, salAt: 0, hailAt: {}, lastMv: now_(), flot: null, savedAt: now_(), disc: new Set(owLog(me.id).d), joined: now_() };
+    OWC.set(me.id, c); owByK.set(c.k, c);
+    sock.on('data', dd => { c.buf = c.buf.length ? Buffer.concat([c.buf, dd]) : dd; if (c.buf.length > 16384) return wsClose(c); parse(c); }); sock.on('close', () => { c.open = false; onClose(c); }); sock.on('error', () => wsClose(c));
+    const L = owLog(me.id); for (const [fid, f] of flots) if (f.has(me.id)) c.flot = fid;
+    owSend(c, ['init', { you: c.k, uid: me.id, now: now_(), x, z, yaw, cls: c.cls, cos: c.cos, name: c.name, phrases: PHRASES, battles: !!CFG().on, log: { d: L.d, b: L.b, bl: L.bl || [], rw: L.rw, rl: L.rl, esc: L.esc, met: L.met, nm: Math.round(L.nm * 10) / 10 }, flot: c.flot ? [...flots.get(c.flot)].map(x => (OWC.get(x) || {}).k).filter(Boolean) : [] }]);
+    if (head && head.length) { c.buf = head; parse(c); } return true; }
+  function owSave(c) { S.seaw.pos[c.uid] = [Math.round(c.x), Math.round(c.z), Math.round(c.yaw * 100) / 100, now_()]; c.savedAt = now_(); }
+  function owClose(c) { if (OWC.get(c.uid) !== c) return; OWC.delete(c.uid); owByK.delete(c.k); owSave(c); persist();
+    for (const o of OWC.values()) if (o.known.has(c.k)) { o.known.delete(c.k); owSend(o, ['gone', c.k]); }
+    for (const [id, ch] of chases) if (ch.a === c.uid || ch.b === c.uid) { chases.delete(id); const o = OWC.get(ch.a === c.uid ? ch.b : ch.a); if (o) owSend(o, ['ev', 'chasex', id, 'left']); }
+    for (const [id, r] of races) if (r.a === c.uid || r.b === c.uid) { races.delete(id); const o = OWC.get(r.a === c.uid ? r.b : r.a); if (o) owSend(o, ['ev', 'racex', id, -1, 'left']); } }
+  const owTarget = (c, k, maxD) => { const o = owByK.get(k | 0); if (!o || o === c || !o.open) return null; if (maxD && owDist(c, o) > maxD) return null; return o; };
+  const owNote = (c, text, kind) => owSend(c, ['note', text, kind || '']);
+  function owFlotSync(fid) { const f = flots.get(fid); if (!f) return; const ks = [...f].map(u => OWC.get(u)).filter(Boolean); for (const m of ks) { m.flot = fid; owSend(m, ['flot', ks.map(x => x.k)]); }
+    for (const o of OWC.values()) for (const m of ks) if (o.known.has(m.k)) owSend(o, owWho(m)); }
+  function owLeaveFlot(c) { if (!c.flot) return; const f = flots.get(c.flot); const fid = c.flot; c.flot = null; if (f) { f.delete(c.uid); if (f.size < 2) { for (const u of f) { const m = OWC.get(u); if (m) { m.flot = null; owSend(m, ['flot', []]); owNote(m, 'Your flotilla has broken up.'); } } flots.delete(fid); } else owFlotSync(fid); } owSend(c, ['flot', []]); for (const o of OWC.values()) if (o.known.has(c.k)) owSend(o, owWho(c)); }
+  function owBusy(u) { return !!inMatch(u) || [...chases.values()].some(x => x.a === u || x.b === u); }
+  function owStartDuel(ch) { chases.delete(ch.id); const A = OWC.get(ch.a), B = OWC.get(ch.b); if (!A || !B) return;
+    if (!CFG().on) { for (const c of [A, B]) owNote(c, 'Sea battles are closed right now, so the fight is off.'); return; }
+    if (liveCount() >= CFG().maxMatches) { for (const c of [A, B]) owNote(c, 'Every battle arena is busy. The fight is off for now.'); return; }
+    if (inMatch(A.uid) || inMatch(B.uid)) return;
+    for (const c of [A, B]) { owSave(c); owSend(c, ['ev', 'battle', ch.id, c === A ? B.k : A.k]); }
+    setTimeout(() => { try { createMatch('duel', [{ u: A.uid, cls: S.sea.cls[A.uid] || 'frigate' }, { u: B.uid, cls: S.sea.cls[B.uid] || 'frigate' }], { name: 'Open sea' }); } catch (e) { logErr('ow duel: ' + (e.stack || e)); } }, 2500);
+    audit('system', 'Open sea attack became a duel', null, `${A.name} attacked ${B.name}`); }
+  function owMsg(c, a) { const t = now_(), op = a[0];
+    if (op === 'p') { const x = +a[1], z = +a[2], yaw = +a[3], v = +a[4]; if (![x, z, yaw, v].every(Number.isFinite)) return; const d = Math.hypot(x - c.x, z - c.z);
+      /* speed check against where the ship was about a second ago, so two updates that arrive close together are not mistaken for a jump */
+      if (c.at == null || t - c.at > 1000) { c.ax = c.x; c.az = c.z; c.at = c.t; } const dA = Math.hypot(x - c.ax, z - c.az), dtA = Math.max(.25, (t - c.at) / 1000);
+      if (dA > OW_MAXV * dtA * 1.5 + 20) { owSend(c, ['fix', Math.round(c.x * 10) / 10, Math.round(c.z * 10) / 10]); c.ax = c.x; c.az = c.z; c.at = t; c.t = t; return; }
+      const nx = clamp(x, -SW.H, SW.H), nz = clamp(z, -SW.H, SW.H); if (d > .5) { owLog(c.uid).nm += d / 1852; c.lastMv = t; }
+      c.x = nx; c.z = nz; c.yaw = yaw; c.v = clamp(v, -12, OW_MAXV); c.st = (a[5] | 0) & 7; c.t = t; return; }
+    if (op === 'ping') { owSend(c, ['pong', a[1] | 0, t]); return; }
+    if (t - c.act < 700 && op !== 'd') return; c.act = t;
+    if (op === 'h') { const o = owTarget(c, a[1], 1500), i = a[2] | 0; if (!PHRASES[i]) return; const key = o ? o.k : 0; if (t - (c.hailAt[key] || 0) < 3500) return; c.hailAt[key] = t; owLog(c.uid).h++;
+      for (const w of OWC.values()) if (w === c || owDist(w, c) < 1500) owSend(w, ['ev', 'hail', c.k, i, o ? o.k : 0]); return; }
+    if (op === 's') { if (t - c.salAt < 15e3) return owNote(c, 'Your gunners are reloading the fireworks.'); c.salAt = t; for (const w of OWC.values()) if (w === c || owDist(w, c) < OW_NEAR) owSend(w, ['ev', 'salute', c.k]); return; }
+    if (op === 'f' || op === 'r') { const o = owTarget(c, a[1], op === 'f' ? 1500 : 1200); if (!o) return owNote(c, 'They are too far away.'); if (o.st & 1) return owNote(c, `${o.name}'s captain is below deck at the laptop.`);
+      if (op === 'f') { if (c.flot && o.flot === c.flot) return owNote(c, 'You already sail together.'); const f = c.flot && flots.get(c.flot); if (f && f.size >= 6) return owNote(c, 'A flotilla holds up to 6 ships.'); }
+      if (op === 'r' && ([...races.values()].some(r => [r.a, r.b].includes(c.uid) || [r.a, r.b].includes(o.uid)))) return owNote(c, 'One of you is already racing.');
+      const id = (++owSeq).toString(36); invites.set(id, { id, kind: op, from: c.uid, to: o.uid, exp: t + 30e3 }); owSend(o, ['ev', op === 'f' ? 'finv' : 'rinv', c.k, id]); owNote(c, op === 'f' ? `You asked ${o.name} to sail together.` : `You challenged ${o.name} to a race.`); return; }
+    if (op === 'fa' || op === 'ra') { const iv = invites.get(String(a[1] || '')); if (!iv || iv.to !== c.uid || iv.kind !== op[0]) return; invites.delete(iv.id); const o = OWC.get(iv.from); if (!o) return owNote(c, 'They have sailed away.');
+      if (!a[2]) { owNote(o, `${c.name} said no thanks.`); return; }
+      if (op === 'fa') { if (c.flot && c.flot !== o.flot) owLeaveFlot(c); let fid = o.flot; if (!fid) { fid = (++owSeq).toString(36); flots.set(fid, new Set([o.uid])); o.flot = fid; } const f = flots.get(fid); if (f.size >= 6) return owNote(c, 'That flotilla is full.'); f.add(c.uid); owFlotSync(fid); for (const m of f) { const mc = OWC.get(m); if (mc) owNote(mc, `🤝 ${c.name} joined the flotilla. You can see each other anywhere on the sea.`, 'good'); } return; }
+      // race: a buoy about 1.5 km ahead of the challenger, somewhere with open water
+      let bx = 0, bz = 0, okB = false; for (let k = 0; k < 24 && !okB; k++) { const ang = o.yaw + (k ? (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .26 : 0), dd = 1500; bx = o.x - Math.sin(ang) * dd; bz = o.z - Math.cos(ang) * dd; okB = !SW.landAt(bx, bz, 60) && Math.abs(bx) < SW.H - 200 && Math.abs(bz) < SW.H - 200; }
+      if (!okB) return owNote(c, 'No clear water for a race course here. Try again further out.');
+      const id = (++owSeq).toString(36), r = { id, a: o.uid, b: c.uid, x: Math.round(bx), z: Math.round(bz), t0: t + 5000, exp: t + 6 * 60e3 }; races.set(id, r);
+      for (const [m, oth] of [[o, c], [c, o]]) owSend(m, ['race', { id, x: r.x, z: r.z, t0: r.t0, other: oth.k }]); return; }
+    if (op === 'fl') { owLeaveFlot(c); return; }
+    if (op === 'a') { const o = owTarget(c, a[1], 750); if (!o) return owNote(c, 'Get within 750 m to attack.'); if (!CFG().on) return owNote(c, 'Sea battles are closed right now.');
+      if (c.st & 1) return owNote(c, 'Come back to the helm first.'); if (o.st & 1) return owNote(c, `${o.name}'s captain is below deck at the laptop. Ships at anchor cannot be attacked.`);
+      if (t - c.joined < 20e3) return owNote(c, 'Your crew is still settling in. Try again in a few seconds.');
+      if (owBusy(c.uid) || owBusy(o.uid)) return owNote(c, 'One of you is already in a fight.'); const tk = pairK(c.uid, o.uid); if ((truce.get(tk) || 0) > t) return owNote(c, `You agreed a truce with ${o.name}. It lasts ${Math.ceil((truce.get(tk) - t) / 60e3)} more minute(s).`);
+      if (c.flot && c.flot === o.flot) return owNote(c, 'You cannot attack your own flotilla. Leave it first.');
+      const id = (++owSeq).toString(36); chases.set(id, { id, a: c.uid, b: o.uid, st: 'ask', ends: t + 20e3 }); owSend(o, ['ev', 'atk', c.k, id, 20]); owSend(c, ['ev', 'atking', o.k, id, 20]); return; }
+    if (op === 'ar') { const ch = chases.get(String(a[1] || '')); if (!ch || ch.b !== c.uid || ch.st !== 'ask') return; const A = OWC.get(ch.a); const ans = String(a[2] || '');
+      if (ans === 'fight') { owStartDuel(ch); return; }
+      if (ans === 'parley') { ch.st = 'parley'; ch.ends = t + 15e3; if (A) owSend(A, ['ev', 'parley', c.k, ch.id]); owNote(c, 'You raised the white flag and asked for a truce. Waiting for their answer…'); return; }
+      ch.st = 'chase'; ch.ends = t + 45e3; for (const m of [A, c]) if (m) owSend(m, ['ev', 'chase', ch.id, m === c ? A.k : c.k, 45, m === c ? 'flee' : 'hunt']); return; }
+    if (op === 'ap') { const ch = chases.get(String(a[1] || '')); if (!ch || ch.a !== c.uid || ch.st !== 'parley') return; const B = OWC.get(ch.b);
+      if (a[2]) { chases.delete(ch.id); truce.set(pairK(ch.a, ch.b), t + 10 * 60e3); for (const m of [c, B]) if (m) owSend(m, ['ev', 'truce', ch.id, m === c ? (B || {}).k : c.k]); return; }
+      ch.st = 'chase'; ch.ends = t + 45e3; for (const m of [c, B]) if (m) owSend(m, ['ev', 'chase', ch.id, m === c ? (B || {}).k : c.k, 45, m === c ? 'hunt' : 'flee', 'refused']); return; }
+    if (op === 'ax') { const ch = chases.get(String(a[1] || '')); if (!ch || ch.a !== c.uid) return; chases.delete(ch.id); const B = OWC.get(ch.b); if (B) owSend(B, ['ev', 'chasex', ch.id, 'off']); owSend(c, ['ev', 'chasex', ch.id, 'off']); return; }
+    if (op === 'd') { const id = String(a[1] || '').slice(0, 24); if (c.disc.has(id)) return; if (!SW.canClaim(id, c.x, c.z, t)) return; const L = owLog(c.uid); c.disc.add(id);
+      if (id[0] === 'b') { L.b++; L.bl = [id, ...(L.bl || [])].slice(0, 80); } else { L.d.push(id); }
+      persist(); owSend(c, ['disc', id, L.d.length, L.b]); return; } }
+  // the open sea's clock: 4 updates a second to each sailor about the ships near them
+  let owTick = 0;
+  setInterval(() => { if (!OWC.size) return; const t = now_(); owTick++; const all = [...OWC.values()];
+    for (const c of all) { if (!c.open) continue; const near = []; for (const o of all) { if (o === c) continue; const d = owDist(c, o); if (d < OW_NEAR) near.push(o);
+        if (d < 600 && !c.met.has(o.uid)) { c.met.add(o.uid); const L = owLog(c.uid); if (!L.mu.includes(o.uid)) { L.mu = [o.uid, ...L.mu].slice(0, 60); L.met++; } } }
+      for (const o of near) if (!c.known.has(o.k)) { c.known.add(o.k); owSend(c, owWho(o)); }
+      /* to save data: a ship that has not moved is only resent every 2 seconds, and ships more than 900 m away are sent twice a second instead of four times */
+      const flat = []; c.sent = c.sent || new Map(); for (const o of near) { const sig = Math.round(o.x * 2) + ',' + Math.round(o.z * 2) + ',' + Math.round(o.yaw * 30) + ',' + o.st, pv = c.sent.get(o.k), age = pv ? owTick - pv[0] : 99;
+        if (pv && ((pv[1] === sig && age < 8) || (owDist(c, o) > 900 && age < 2))) continue; c.sent.set(o.k, [owTick, sig]); flat.push(o.k, Math.round(o.x * 10), Math.round(o.z * 10), Math.round(o.yaw * 100), Math.round(o.v * 10), o.st); }
+      if (flat.length || owTick % 8 === 0) owSend(c, ['n', t, flat]);
+      if (owTick % 8 === (c.k % 8)) { const far = []; for (const o of all) { if (o === c) continue; const d = owDist(c, o), mate = c.flot && o.flot === c.flot; if ((d >= OW_NEAR && d < OW_FAR) || (mate && d >= OW_NEAR)) { if (!c.known.has(o.k)) { c.known.add(o.k); owSend(c, owWho(o)); } far.push(o.k, Math.round(o.x / 10), Math.round(o.z / 10)); } } owSend(c, ['far', far]); }
+      if (owTick % 120 === (c.k % 120)) { const rum = []; for (const o of all) { if (o === c || owDist(c, o) < OW_FAR || (c.flot && o.flot === c.flot)) continue; const gx = Math.round(o.x / 1500) * 1500 + (SW.hash(o.k, Math.floor(t / 6e5)) - .5) * 900, gz = Math.round(o.z / 1500) * 1500 + (SW.hash(Math.floor(t / 6e5), o.k) - .5) * 900; rum.push([o.name, Math.round(gx), Math.round(gz), o.col]); } owSend(c, ['rum', rum.slice(0, 40)]); }
+      if (t - c.savedAt > 60e3) { owSave(c); const L = owLog(c.uid); owSend(c, ['log', { b: L.b, rw: L.rw, rl: L.rl, esc: L.esc, met: L.met, nm: Math.round(L.nm * 10) / 10 }]); }
+      if (t - c.seen > 75e3) wsClose(c); }
+    // races
+    for (const [id, r] of races) { const A = OWC.get(r.a), B = OWC.get(r.b); if (!A || !B) { races.delete(id); continue; } if (t < r.t0) continue;
+      if (t > r.exp) { races.delete(id); for (const m of [A, B]) owSend(m, ['ev', 'racex', id, 0, 'time']); continue; }
+      const da = Math.hypot(A.x - r.x, A.z - r.z), db = Math.hypot(B.x - r.x, B.z - r.z); if (da < 45 || db < 45) { const w = da <= db ? A : B, l = w === A ? B : A; races.delete(id); owLog(w.uid).rw++; owLog(l.uid).rl++; persist(); for (const m of [A, B]) owSend(m, ['ev', 'racex', id, w.k, 'won']); } }
+    // attacks and chases
+    for (const [id, ch] of chases) { const A = OWC.get(ch.a), B = OWC.get(ch.b); if (!A || !B) { chases.delete(id); continue; }
+      if (ch.st === 'chase') { const d = owDist(A, B); if (d > 1000) { chases.delete(id); owLog(B.uid).esc++; persist(); for (const m of [A, B]) owSend(m, ['ev', 'escaped', id, m === A ? B.k : A.k]); continue; } if (t > ch.ends) owStartDuel(ch); continue; }
+      if (t > ch.ends) { if (ch.st === 'ask') { ch.st = 'chase'; ch.ends = t + 30e3; for (const m of [A, B]) owSend(m, ['ev', 'chase', id, m === A ? B.k : A.k, 30, m === A ? 'hunt' : 'flee', 'noanswer']); } else if (ch.st === 'parley') { ch.st = 'chase'; ch.ends = t + 45e3; for (const m of [A, B]) owSend(m, ['ev', 'chase', id, m === A ? B.k : A.k, 45, m === A ? 'hunt' : 'flee', 'refused']); } } }
+    if (owTick % 40 === 0) { for (const [id, iv] of invites) if (t > iv.exp) invites.delete(id); for (const [k, v] of truce) if (v < t) truce.delete(k); } }, 250).unref();
+  function owView(u) { const L = S.seaw.log[u], p = S.seaw.pos[u]; return { on: owOn(), sailors: OWC.size, me: L ? { d: L.d.length, b: L.b, rw: L.rw, rl: L.rl, esc: L.esc, met: L.met, nm: Math.round(L.nm * 10) / 10 } : null, pos: p ? { x: p[0], z: p[1], port: SW.nearestPort(p[0], p[1]).name } : null, ports: SW.ports.map(p => ({ i: p.i, name: p.name })), disc: Object.keys(SW.DISC).length, discList: L ? L.d : [] }; }
+  return { owView, owSailors: () => OWC.size, upgrade, view, api, admin, adminView, CLS, matches, refundAll, bytesOut: () => OUT, conns: () => [...matches.values()].reduce((a, m) => a + m.conns.size, 0) + OWC.size, _test: { createMatch, step, finish } };
 };

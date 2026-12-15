@@ -1,0 +1,133 @@
+/* World Powers: THE OPEN SEA, shared world (Dec 15, owner).
+   Everything in the open sea that is not another player is worked out from the clock and a fixed seed: islands, harbours, shipping
+   lanes and the cargo ships on them, storms and fog banks, wind, day and night, whales, krakens, the ghost ship, bottles and wrecks.
+   The server and every browser run this same file, so everyone sees the same storm in the same place and the same freighter passing,
+   and the server never has to send any of it. The server also uses it to check discoveries (that a player really was at the wreck). */
+(function (root, make) { const m = make(); if (typeof module === 'object' && module.exports) module.exports = m; else root.SEAW = m; })(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  const H = 16000;                     // the sea runs from -H to +H on both axes (32 km across)
+  const SEED = 20261215;
+  const DAY_MS = 48 * 60e3;            // one day and night at sea lasts 48 real minutes
+  const TAU = Math.PI * 2;
+  const rng = s => { s = (s >>> 0) || 1; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
+  const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, k) => a + (b - a) * k, sst = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
+  const segD = (px, pz, ax, az, bx, bz) => { const vx = bx - ax, vz = bz - az, w = vx * vx + vz * vz, t = w ? clamp(((px - ax) * vx + (pz - az) * vz) / w, 0, 1) : 0; return Math.hypot(px - ax - vx * t, pz - az - vz * t); };
+
+  /* ---------- harbours ---------- */
+  const R = rng(SEED);
+  const PORT_N = ['Crossroads', 'Saltmere', 'Port Haven', 'Coral Reach', 'Iron Bay', 'Gull Rock', 'Amber Cove', 'Northwatch', 'Tidefall'];
+  const ports = [{ i: 0, name: PORT_N[0], x: 0, z: 0, r: 230 }];
+  for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + .2 + (R() - .5) * .3, d = 8600 + R() * 2200; ports.push({ i: i + 1, name: PORT_N[i + 1], x: Math.round(Math.cos(a) * d), z: Math.round(Math.sin(a) * d), r: 200 + Math.round(R() * 60) }); }
+  // Northwatch is the one furthest north (smallest z) so its name fits the icy waters
+  { const nIdx = ports.slice(1).reduce((b, p) => p.z < b.z ? p : b).i; const nw = ports.find(p => p.name === 'Northwatch'); if (nw && nw.i !== nIdx) { const o = ports[nIdx]; [nw.name, o.name] = [o.name, nw.name]; } }
+
+  /* ---------- shipping lanes: every harbour to the Crossroads and to its two neighbours ---------- */
+  const lanes = [];
+  for (let i = 1; i <= 8; i++) { lanes.push([0, i]); lanes.push([i, i % 8 + 1]); }
+  const laneGeo = lanes.map(([a, b]) => { const A = ports[a], B = ports[b], L = dist(A.x, A.z, B.x, B.z), dx = (B.x - A.x) / L, dz = (B.z - A.z) / L, ax = A.x + dx * (A.r + 120), az = A.z + dz * (A.r + 120), bx = B.x - dx * (B.r + 120), bz = B.z - dz * (B.r + 120); return { a, b, ax, az, bx, bz, dx, dz, L: dist(ax, az, bx, bz) }; });
+  const nearLane = (x, z, m) => laneGeo.some(l => segD(x, z, l.ax, l.az, l.bx, l.bz) < m);
+
+  /* ---------- islands ---------- */
+  // k: palm (warm south), forest, rock, ice (far north), volcano, ruins, statue
+  const islands = [];
+  const fits = (x, z, r, pad) => Math.abs(x) < H - 600 && Math.abs(z) < H - 600 && !ports.some(p => dist(x, z, p.x, p.z) < p.r + r + 700) && !islands.some(s => dist(x, z, s.x, s.z) < s.r + r + pad) && !nearLane(x, z, r + 230);
+  const place = (k, n, rmin, rmax, zone) => { let tries = 0, made = 0; while (made < n && tries++ < 4000) { const r = rmin + R() * (rmax - rmin), x = (R() * 2 - 1) * (H - 900), z = zone ? zone(R) : (R() * 2 - 1) * (H - 900); if (!fits(x, z, r, 260)) continue; islands.push({ id: islands.length, k, x: Math.round(x), z: Math.round(z), r: Math.round(r), s: Math.floor(R() * 1e6) }); made++; } };
+  place('volcano', 2, 230, 300); place('statue', 1, 120, 130); place('ruins', 4, 110, 170);
+  place('ice', 14, 50, 160, r => -H + 700 + r() * 4300);
+  place('palm', 46, 26, 150, r => 2000 + r() * (H - 2900));
+  place('forest', 34, 40, 190); place('rock', 46, 18, 90);
+  for (const s of islands) if (s.k === 'forest' && s.z > 5000 && hash(s.id, 3) < .5) s.k = 'palm';
+  // a grid of islands for quick "what is near me" lookups
+  const GC = 1000, grid = new Map(), gk = (cx, cz) => cx * 100003 + cz;
+  for (const s of islands) { const c0 = Math.floor((s.x - s.r) / GC), c1 = Math.floor((s.x + s.r) / GC), d0 = Math.floor((s.z - s.r) / GC), d1 = Math.floor((s.z + s.r) / GC); for (let a = c0; a <= c1; a++) for (let b = d0; b <= d1; b++) { const k = gk(a, b); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(s); } }
+  function islandsNear(x, z, rad) { const out = new Set(), c0 = Math.floor((x - rad) / GC), c1 = Math.floor((x + rad) / GC), d0 = Math.floor((z - rad) / GC), d1 = Math.floor((z + rad) / GC); for (let a = c0; a <= c1; a++) for (let b = d0; b <= d1; b++) { const L = grid.get(gk(a, b)); if (L) for (const s of L) if (dist(x, z, s.x, s.z) < rad + s.r) out.add(s); } return [...out]; }
+  function landAt(x, z, pad = 0) { for (const s of islandsNear(x, z, 40)) if (dist(x, z, s.x, s.z) < s.r * .95 + pad) return s; for (const p of ports) if (dist(x, z, p.x, p.z) < p.r * .9 + pad) return p; return null; }
+  const freeSpot = (r, tries, pad) => { for (let i = 0; i < tries; i++) { const x = (r() * 2 - 1) * (H - 1200), z = (r() * 2 - 1) * (H - 1200); if (!landAt(x, z, pad)) return [Math.round(x), Math.round(z)]; } return [0, 600]; };
+
+  /* ---------- fixed wonders ---------- */
+  const wrecks = []; for (let i = 0; i < 14; i++) { const s = islands[Math.floor(R() * islands.length)], a = R() * TAU, d = s.r + 50 + R() * 90; wrecks.push({ id: 'w' + i, x: Math.round(s.x + Math.cos(a) * d), z: Math.round(s.z + Math.sin(a) * d), yaw: R() * TAU, tilt: .2 + R() * .35, k: i % 3 }); }
+  const pools = []; for (let i = 0; i < 5; i++) { const [x, z] = freeSpot(R, 200, 500); pools.push({ id: 'p' + i, x, z, r: 150 + Math.round(R() * 60), cw: R() < .5 ? 1 : -1 }); }
+  const glows = []; for (let i = 0; i < 3; i++) { const [x, z] = freeSpot(R, 200, 300); glows.push({ id: 'l' + i, x, z, r: 420 + Math.round(R() * 200) }); }
+  const krakenLair = []; for (let i = 0; i < 3; i++) { const [x, z] = freeSpot(R, 200, 600); krakenLair.push({ id: 'k' + i, x, z, ph: R() }); }
+  const ghostC = (() => { const [x, z] = freeSpot(R, 200, 400); return { x, z, r: 2300, ph: R() }; })();
+  const whaleC = []; for (let i = 0; i < 8; i++) { const [x, z] = freeSpot(R, 200, 300); whaleC.push({ id: 'h' + i, x, z, r: 500 + R() * 900, sp: (.12 + R() * .1) * (R() < .5 ? 1 : -1), ph: R() * TAU }); }
+  const volcanoes = islands.filter(s => s.k === 'volcano'), ruins = islands.filter(s => s.k === 'ruins'), statue = islands.find(s => s.k === 'statue');
+
+  /* ---------- the clock ---------- */
+  function day(t) { // a 48-minute day: about 30 minutes of daylight, a 3-minute sunrise and sunset, and a shorter night
+    const p = ((t + DAY_MS * .3) % DAY_MS) / DAY_MS, s0 = .2, s1 = .84, span = s1 - s0, u = clamp((p - s0) / span, 0, 1);
+    const inDay = sst(s0 - .025, s0 + .025, p) * sst(s1 + .025, s1 - .025, p), tri = c => clamp(1 - Math.abs(p - c) / .04, 0, 1), duskW = Math.max(tri(s0), tri(s1));
+    const dayW = inDay * (1 - duskW), nightW = (1 - inDay) * (1 - duskW), sum = dayW + duskW + nightW || 1;
+    const el = p > s0 && p < s1 ? Math.sin(Math.PI * u) : -.3, hour = p >= s0 && p <= s1 ? 6 + 14 * u : (20 + 10 * (((p - s1) % 1 + 1) % 1) / (1 - span)) % 24;
+    return { p, el, day: dayW / sum, dusk: duskW / sum, night: nightW / sum, az: -70 + 150 * u, rising: u < .5, hour }; }
+
+  /* ---------- weather: moving storms and fog banks, wind that shifts through the day ---------- */
+  const storms = []; for (let i = 0; i < 12; i++) storms.push({ x0: (R() * 2 - 1) * H, z0: (R() * 2 - 1) * H, a: R() * TAU, v: 3.5 + R() * 3.5, r: 2300 + R() * 2200, st: .75 + R() * .25, life: 40 + R() * 40, ph: R() });
+  const fogs = []; for (let i = 0; i < 12; i++) fogs.push({ x0: (R() * 2 - 1) * H, z0: (R() * 2 - 1) * H, a: R() * TAU, v: 1 + R() * 1.5, r: 1900 + R() * 1600, ph: R() });
+  const wrap = v => ((v + H * 1.25) % (H * 2.5) + H * 2.5) % (H * 2.5) - H * 1.25;
+  function stormList(t) { const m = t / 60e3; return storms.map((s, i) => { const k = ((m / s.life + s.ph) % 1), grow = sst(0, .15, k) * sst(1, .82, k), d = t / 1000 * s.v; return { i, x: wrap(s.x0 + Math.cos(s.a) * d), z: wrap(s.z0 + Math.sin(s.a) * d), r: s.r, st: s.st * grow, a: s.a, v: s.v }; }); }
+  function fogList(t) { return fogs.map((f, i) => { const d = t / 1000 * f.v, k = Math.sin((t / 60e3 / 37 + f.ph) * TAU) * .5 + .5; return { i, x: wrap(f.x0 + Math.cos(f.a) * d), z: wrap(f.z0 + Math.sin(f.a) * d), r: f.r, st: sst(.2, .7, k) }; }); }
+  function weatherAt(x, z, t) {
+    let storm = 0, sx = 0, sz = 0, fog = 0; for (const s of stormList(t)) { const d = dist(x, z, s.x, s.z), k = sst(s.r, s.r * .3, d) * s.st; if (k > storm) { storm = k; sx = s.x; sz = s.z; } }
+    for (const f of fogList(t)) { const k = sst(f.r, f.r * .35, dist(x, z, f.x, f.z)) * f.st; if (k > fog) fog = k; }
+    // morning mist on the water at dawn
+    const D = day(t); fog = Math.max(fog * (1 - storm), D.rising ? D.dusk * .35 : 0);
+    const wa = 2.1 + Math.sin(t / 3.7e6) * .8 + Math.sin(t / 1.1e6) * .25, ws = .75 + Math.sin(t / 2.3e6 + 1) * .2 + storm * .7;
+    return { storm, fog, sx, sz, wind: { a: wa, s: ws, kn: Math.round(8 + ws * 12) }, D }; }
+
+  /* ---------- traffic: freighters, tankers, fishing boats, schooners and ferries on the lanes ---------- */
+  const NPC_K = [['freighter', 8.5, 150], ['tanker', 7, 170], ['fishing', 4.5, 22], ['schooner', 7.5, 34], ['ferry', 10, 60]];
+  const npcs = []; laneGeo.forEach((l, li) => { const n = l.a === 0 ? 5 : 3; for (let j = 0; j < n; j++) { const r = R(), k = r < .32 ? 0 : r < .52 ? 1 : r < .7 ? 2 : r < .86 ? 3 : 4; npcs.push({ i: npcs.length, lane: li, k: NPC_K[k][0], v: NPC_K[k][1] * (.9 + R() * .2), L: NPC_K[k][2], ph: R(), col: Math.floor(R() * 6) }); } });
+  function npcAt(n, t) { const l = laneGeo[n.lane], len = l.L, s = ((t / 1000 * n.v / len + n.ph * 2) % 2 + 2) % 2, fwd = s < 1, u = fwd ? s : 2 - s, side = fwd ? 1 : -1, off = 70;
+    // slow down near the harbours, as if coming in to dock
+    const x = lerp(l.ax, l.bx, u) + -l.dz * off * side, z = lerp(l.az, l.bz, u) + l.dx * off * side, yaw = Math.atan2(-(l.dx * side), -(l.dz * side));
+    return { x, z, yaw, v: n.v * sst(0, .02, Math.min(u, 1 - u)) }; }
+
+  /* ---------- creatures and the uncanny ---------- */
+  function krakens(t) { return krakenLair.map(k => { const cyc = ((t / 60e3 / 20 + k.ph) % 1), up = cyc < .2, rise = up ? sst(0, .02, cyc) * sst(.2, .18, cyc) : 0; const a = t / 1000 * .02 + k.ph * TAU; return { id: k.id, x: k.x + Math.cos(a) * 300, z: k.z + Math.sin(a) * 300, up, rise, next: up ? 0 : (1 - cyc) * 20 * 60e3 }; }); }
+  function ghost(t) { const D = day(t), a = t / 1000 * .0045 + ghostC.ph * TAU; return { id: 'g0', x: ghostC.x + Math.cos(a) * ghostC.r, z: ghostC.z + Math.sin(a) * ghostC.r, yaw: Math.PI - a, vis: D.night > .55 }; }
+  function whales(t) { return whaleC.map(w => { const a = w.ph + t / 1000 * w.sp * .02; return { id: w.id, x: w.x + Math.cos(a) * w.r, z: w.z + Math.sin(a) * w.r, yaw: Math.atan2(Math.sign(w.sp) * Math.sin(a), -Math.sign(w.sp) * Math.cos(a)) }; }); }
+  // volcanoes rumble all the time and erupt for 2 minutes every 15
+  const erupting = (v, t) => ((t / 60e3 / 15 + hash(v.id, 9)) % 1) < 2 / 15;
+  // bottles: a fresh set every hour, drifting
+  const SLOT = 60 * 60e3;
+  function bottles(slot) { const r = rng(SEED + slot * 7919), out = []; for (let i = 0; i < 36; i++) { const [x, z] = freeSpot(r, 30, 60); out.push({ id: 'b' + slot + '_' + i, x, z, f: Math.floor(r() * 1e6) }); } return out; }
+  const bottleAt = (b, t) => ({ x: b.x + Math.sin(t / 9e4 + b.f) * 40, z: b.z + Math.cos(t / 11e4 + b.f) * 40 });
+  const FORTUNES = ['Fair winds favour the bold, but the patient arrive in one piece.', 'The map is not the sea. Trust your eyes.', 'Somewhere to the south, the water glows at night. Go and see.', 'A captain who waves first rarely fires first.', 'The kraken sleeps for twenty minutes and wakes for four.', 'Three wrecks lie near the warm islands. One still has its gold.', 'When the sky turns green, the ghost ship sails.', 'Gulls follow fishing boats. Fishing boats follow the fish.', 'The Crossroads sees every ship, sooner or later.', 'Storms move. Wait, and the sea will change its mind.', 'Never trust a calm sea next to a volcano.', 'The ice in the far north hides a strange light.', 'Ask a stranger to race. You may make a friend.', 'Whales breathe out before they dive. Look for the spray.', 'A full sail into the wind gets you nowhere fast.', 'The old statue faces the harbour it was built to guard.', 'Fortune: you will meet a nation that flies colours you do not know.', 'Fortune: a good trade is a gift that comes back.', 'Fortune: today, the sea is on your side.', 'Fortune: the wind will turn in your favour before dusk.', 'Whoever reads this owes the sea a song.', 'Do not sail into the whirlpool. Or do, and tell us what you saw.', 'Tankers turn slowly. Freighters even slower. Steer clear.', 'Every harbour has a lighthouse, and every lighthouse a keeper who waves.', 'Lost? Head for the lighthouse beams after dark.', 'The ruins are older than any nation on the map.', 'If you find this, you are exactly where you need to be.', 'Smoke on the horizon is a volcano or a battle. Either way, look closer.', 'Two ships that sail together see twice as far.', 'The sea remembers every captain who waves back.'];
+
+  /* ---------- discoveries the server checks ---------- */
+  const DISC = {};
+  ports.forEach(p => DISC['P' + p.i] = { n: `Harbour: ${p.name}`, e: '⚓', x: p.x, z: p.z, r: p.r + 500 });
+  wrecks.forEach((w, i) => DISC[w.id] = { n: `Shipwreck ${i + 1}`, e: '🪦', x: w.x, z: w.z, r: 140 });
+  pools.forEach((p, i) => DISC[p.id] = { n: `Whirlpool ${i + 1}`, e: '🌀', x: p.x, z: p.z, r: p.r + 250 });
+  glows.forEach((g, i) => DISC[g.id] = { n: `Glowing waters ${i + 1}`, e: '✨', x: g.x, z: g.z, r: g.r, night: 1 });
+  volcanoes.forEach((v, i) => DISC['v' + i] = { n: `Volcano ${i + 1}`, e: '🌋', x: v.x, z: v.z, r: v.r + 600 });
+  ruins.forEach((v, i) => DISC['r' + i] = { n: `Ancient ruins ${i + 1}`, e: '🏛', x: v.x, z: v.z, r: v.r + 400 });
+  if (statue) DISC.c0 = { n: 'The Colossus', e: '🗿', x: statue.x, z: statue.z, r: statue.r + 500 };
+  krakenLair.forEach((k, i) => DISC[k.id] = { n: `Kraken ${i + 1}`, e: '🦑', moving: 1, r: 260, kraken: 1 });
+  whaleC.forEach((w, i) => DISC[w.id] = { n: `Whale pod ${i + 1}`, e: '🐋', moving: 1, r: 300 });
+  DISC.g0 = { n: 'The ghost ship', e: '👻', moving: 1, r: 320, night: 1 };
+  DISC.n0 = { n: 'The frozen north', e: '🧊', north: 1 };
+  DISC.s0 = { n: 'Sailed through a great storm', e: '⛈', storm: 1 };
+  function discWhere(id, t) { const d = DISC[id]; if (!d) return null;
+    if (d.kraken) { const k = krakens(t).find(x => x.id === id); return k && k.rise > .3 ? { x: k.x, z: k.z, r: d.r } : null; }
+    if (id[0] === 'h') { const w = whales(t).find(x => x.id === id); return w ? { x: w.x, z: w.z, r: d.r } : null; }
+    if (id === 'g0') { const g = ghost(t); return g.vis ? { x: g.x, z: g.z, r: d.r } : null; }
+    if (d.night && day(t).night < .5) return null;
+    return { x: d.x, z: d.z, r: d.r }; }
+  // is (x, z) at time t close enough to claim discovery `id`? (bottles: "b<slot>_<i>")
+  function canClaim(id, x, z, t) { id = String(id || '');
+    if (id[0] === 'b') { const m = /^b(\d+)_(\d+)$/.exec(id); if (!m) return false; const slot = +m[1], cur = Math.floor(t / SLOT); if (slot !== cur && slot !== cur - 1) return false; const b = bottles(slot)[+m[2]]; if (!b) return false; const p = bottleAt(b, t); return dist(x, z, p.x, p.z) < 70; }
+    const d = DISC[id]; if (!d) return false; if (d.north) return z < -11000; if (d.storm) return weatherAt(x, z, t).storm > .75;
+    const w = discWhere(id, t); return !!w && dist(x, z, w.x, w.z) < w.r + 40; }
+
+  // the closest harbour to a point
+  const nearestPort = (x, z) => ports.reduce((b, p) => dist(x, z, p.x, p.z) < dist(x, z, b.x, b.z) ? p : b);
+  // where a ship starts when it leaves a harbour (just outside the breakwater, pointing out to sea)
+  function portSpawn(i, k) { const p = ports[i] || ports[0], a = (p.i === 0 ? 0 : Math.atan2(-p.z, -p.x)) + (hash(k | 0, p.i) - .5) * 1.2; const d = p.r + 160 + hash(k | 0, 7) * 60; return { x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d, yaw: Math.atan2(-Math.cos(a), -Math.sin(a)) }; }
+
+  return { H, SEED, DAY_MS, SLOT, ports, lanes: laneGeo, islands, islandsNear, landAt, wrecks, pools, glows, volcanoes, ruins, statue, krakens, ghost, whales, erupting, bottles, bottleAt, FORTUNES,
+    npcs, npcAt, stormList, fogList, weatherAt, day, DISC, discWhere, canClaim, nearestPort, portSpawn, hash, rng, clamp, lerp, sst, dist };
+});

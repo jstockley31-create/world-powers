@@ -343,7 +343,7 @@ STATIC['/hof'] = loadFile('hof.html', HTML, 'no-cache'); STATIC['/donate'] = loa
 STATIC['/vendor/d3.min.js'] = loadFile('vendor/d3.min.js', JS, 'public, max-age=604800');
 STATIC['/vendor/three-170.min.js'] = loadFile('vendor/three-170.min.js', JS, 'public, max-age=31536000, immutable');
 STATIC['/vendor/three-addons-170.min.js'] = loadFile('vendor/three-addons-170.min.js', JS, 'public, max-age=31536000, immutable'); // Dec 14: the 3D engine for the world boss battle, only downloaded when someone opens the battle
-try { STATIC['/boss3d.js'] = loadFile('boss3d.js', JS, 'no-cache'); } catch (e) {} try { STATIC['/pvp3d.js'] = loadFile('pvp3d.js', JS, 'no-cache'); } catch (e) {}
+try { STATIC['/boss3d.js'] = loadFile('boss3d.js', JS, 'no-cache'); } catch (e) {} try { STATIC['/pvp3d.js'] = loadFile('pvp3d.js', JS, 'no-cache'); } catch (e) {} try { STATIC['/seaworld.js'] = loadFile('seaworld.js', JS, 'no-cache'); } catch (e) {} try { STATIC['/seaw-world.js'] = loadFile('seaw-world.js', JS, 'no-cache'); } catch (e) {}
 STATIC['/core.js'] = loadFile('core.js', JS, 'no-cache'); STATIC['/scenarios.js'] = loadFile('scenarios.js', JS, 'no-cache');
 STATIC['/sw.js'] = loadFile('sw.js', JS, 'no-cache');
 STATIC['/landing-land.js'] = loadFile('landing-land.js', JS, 'public, max-age=604800');
