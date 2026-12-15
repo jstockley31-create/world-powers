@@ -10,7 +10,7 @@ let R = null;
 export function open(ctx, opts) { if (R) return R; try { R = seaworld(ctx, opts || {}); } catch (e) { console.error(e); R = null; throw e; } return R; }
 export function isOpen() { return !!R; }
 export function close(silent) { if (R) R.close(silent); }
-function loadWorld() { return new Promise((res, rej) => { if (window.SEAW) return res(window.SEAW); const s = document.createElement('script'); s.src = '/seaw-world.js?v=1'; s.onload = () => window.SEAW ? res(window.SEAW) : rej(new Error('world')); s.onerror = () => rej(new Error('world')); document.head.appendChild(s); }); }
+function loadWorld() { return new Promise((res, rej) => { if (window.SEAW) return res(window.SEAW); const s = document.createElement('script'); s.src = '/seaw-world.js?v=2'; s.onload = () => window.SEAW ? res(window.SEAW) : rej(new Error('world')); s.onerror = () => rej(new Error('world')); document.head.appendChild(s); }); }
 // weather (same as the boss battle, with the horizon pushed further out for a bigger, more open sea)
 const WX = {
   clear: { n: '☀️ Clear', el: 38, az: -30, zen: '#2f6fc4', hor: '#b9d6ee', gnd: '#5f7f96', sun: '#fff4e0', si: 3.2, amb: .85, cov: .32, cd: '#8a97a8', cl: '#ffffff', fog: '#a9c4da', fn: 420, ff: 2300, deep: '#062a44', shal: '#13627a', amp: 1, wind: 7, rain: 0, bolt: 0, stars: 0, exp: 1 },
@@ -168,11 +168,12 @@ function seaworld(ctx, opts) {
     uRefl: { value: null }, uUseRefl: { value: 0 }, uTM: { value: new THREE.Matrix4() }, uDeep: { value: C(W0.deep) }, uShal: { value: C(W0.shal) }, uSunD: { value: sunDir }, uSunC: { value: C(W0.sun).multiplyScalar(W0.si / 2.6) }, uHor: { value: C(W0.hor) },
     uFogC: { value: C(W0.fog) }, uFN: { value: W0.fn }, uFF: { value: W0.ff }, uShips: { value: shipU }, uChop: { value: W0.amp }, uAmp: { value: AMPSUM }, uIsl: { value: Array.from({ length: 14 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uArc: { value: new THREE.Vector4(0, 0, 0, 0) }, uArcS: { value: new THREE.Vector4(0, 0, 0, 0) }, uSpec: { value: 1 }, uFlash: { value: 0 }, uPool: { value: new THREE.Vector4(0, 0, 0, 0) }, uGlow: { value: new THREE.Vector4(0, 0, 0, 0) } };
   const WAVE_GLSL = `uniform float uT;uniform vec4 uPool;uniform vec4 uW[8];uniform vec2 uWc[8];
-   vec3 gerst(vec2 p,out vec3 N){vec3 o=vec3(p.x,0.,p.y);vec3 t=vec3(1,0,0),b=vec3(0,0,1);for(int i=0;i<8;i++){vec4 w=uW[i];float f=w.z*(dot(w.xy,p))-w.z*uWc[i].x*uT*.6+uWc[i].y;float s=sin(f),c=cos(f);float qa=w.w;
+   vec3 gerstD(vec2 p,out vec3 N,float cd);vec3 gerst(vec2 p,out vec3 N){return gerstD(p,N,0.);}
+   vec3 gerstD(vec2 p,out vec3 N,float cd){vec3 o=vec3(p.x,0.,p.y);vec3 t=vec3(1,0,0),b=vec3(0,0,1);for(int i=0;i<8;i++){vec4 w=uW[i];float f=w.z*(dot(w.xy,p))-w.z*uWc[i].x*uT*.6+uWc[i].y;float s=sin(f),c=cos(f);float Lw=6.2832/w.z;float qa=w.w*(1.-smoothstep(Lw*11.,Lw*28.,cd));
     o.x+=w.x*qa*c*.85;o.z+=w.y*qa*c*.85;o.y+=qa*s;float wa=w.z*qa;t+=vec3(-w.x*w.x*wa*s*.85,w.x*wa*c,-w.x*w.y*wa*s*.85);b+=vec3(-w.x*w.y*wa*s*.85,w.y*wa*c,-w.y*w.y*wa*s*.85);}N=normalize(cross(b,t));return o;}`;
   const seaMat = new THREE.ShaderMaterial({ uniforms: seaU, fog: false,
     vertexShader: WAVE_GLSL + `uniform mat4 uTM;varying vec3 vW;varying vec3 vN;varying float vH;varying vec4 vR;
-     void main(){vec4 w0=modelMatrix*vec4(position,1.);vec3 N;vec3 w=gerst(w0.xz,N);float pd=length(w.xz-uPool.xy);if(uPool.z>0.&&pd<uPool.z){float pk=1.-pd/uPool.z;w.y-=pk*pk*pk*16.;}vW=w;vN=N;vH=w.y;vR=uTM*vec4(w,1.);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
+     void main(){vec4 w0=modelMatrix*vec4(position,1.);vec3 N;vec3 w=gerstD(w0.xz,N,length(w0.xz-cameraPosition.xz));float pd=length(w.xz-uPool.xy);if(uPool.z>0.&&pd<uPool.z){float pk=1.-pd/uPool.z;w.y-=pk*pk*pk*16.;}vW=w;vN=N;vH=w.y;vR=uTM*vec4(w,1.);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
     fragmentShader: `uniform float uT;uniform sampler2D uN,uRefl;uniform samplerCube uEnv;uniform float uHasEnv,uUseRefl,uFN,uFF,uChop,uFlash,uAmp,uSpec;uniform vec3 uDeep,uShal,uSunD,uSunC,uHor,uFogC;uniform vec4 uShips[${MAXS}];uniform vec4 uIsl[14];uniform vec4 uArc,uArcS,uGlow,uPool;
      varying vec3 vW;varying vec3 vN;varying float vH;varying vec4 vR;
      void main(){vec2 p=vW.xz;float dist=length(cameraPosition-vW);
@@ -287,7 +288,7 @@ function seaworld(ctx, opts) {
   let composer = null, bloomP = null, AddOns = null; const ft = []; let autoT = performance.now() + 5000;
   async function setQuality(name) { qName = name; Q = QUAL[name]; if (!renderer) return; renderer.setPixelRatio(Math.min(dpr, Q.pr) * (coarse && name === 'low' ? .85 : 1)); size(); buildSea(); setRefl(Q.refl);
     if (Q.bloom && !composer) { try { AddOns = AddOns || await import('/vendor/three-addons-170.min.js'); const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 }); composer = new AddOns.EffectComposer(renderer, rt); composer.addPass(new AddOns.RenderPass(scene, cam));
-      bloomP = new AddOns.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .42, .5, .95); composer.addPass(bloomP); const outP = new AddOns.OutputPass(); composer.addPass(outP); cleanPasses(bloomP, outP); size(); } catch (e) { console.warn('bloom off', e); composer = null; } }
+      bloomP = new AddOns.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .42, .5, .95); composer.addPass(bloomP); const outP = new AddOns.OutputPass(); composer.addPass(outP); /* Dec 15: a pixel too bright for the glow buffers would turn into infinity and spread as black; drop it */ try { const hp = bloomP.materialHighPassFilter, t1 = 'vec4 texel = texture2D( tDiffuse, vUv );'; if (hp.fragmentShader.includes(t1)) { hp.fragmentShader = hp.fragmentShader.replace(t1, t1 + ' if (any(isnan(texel)) || any(isinf(texel))) texel = vec4(0.); texel.rgb = min(texel.rgb, vec3(48.));'); hp.needsUpdate = true; } const t2 = 'gl_FragColor = texture2D( tDiffuse, vUv );'; if (outP.material.fragmentShader.includes(t2)) { outP.material.fragmentShader = outP.material.fragmentShader.replace(t2, 'gl_FragColor = clamp( texture2D( tDiffuse, vUv ), 0., 500. );'); outP.material.needsUpdate = true; } } catch (e) {} size(); } catch (e) { console.warn('bloom off', e); composer = null; } }
     if (!Q.bloom && composer) { composer.dispose && composer.dispose(); composer = null; } }
   function size() { const w = innerWidth, h = innerHeight; cam.aspect = w / h; cam.fov = w < h ? 66 : 50; cam.updateProjectionMatrix(); if (renderer) { renderer.setSize(w, h, false); if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); } }
     const s = h * (renderer ? renderer.getPixelRatio() : 1) * .5 / Math.tan(cam.fov * Math.PI / 360); FX.m.uniforms.uS.value = SM.m.uniforms.uS.value = s; rainM.uniforms.uS.value = s; }
@@ -381,7 +382,7 @@ function seaworld(ctx, opts) {
     if (bloomP) bloomP.strength = .42 + (wxInfo ? wxInfo.D.night * .1 : 0);
     if (AC && BED.sea) { const tt = AC.currentTime; BED.sea.gain.setTargetAtTime(.05 + c.amp * .035, tt, .8); BED.rain.gain.setTargetAtTime(.06 * c.rain, tt, .8); BED.wind.gain.setTargetAtTime(.05 * clamp((c.wind - 8) / 8, 0, 1), tt, .8); }
     // relight the ships and water from the new sky now and then (a few milliseconds each time)
-    const sig = Math.round(c.el / 3) + Math.round(c.cov * 10) * 100 + Math.round(c.exp * 10) * 10000 + Math.round((wxInfo ? wxInfo.D.night : 0) * 6) * 1e6; const n = performance.now();
+    const sig = Math.round(c.el / 6) + Math.round(c.cov * 10) * 100 + Math.round(c.exp * 10) * 10000 + Math.round((wxInfo ? wxInfo.D.night : 0) * 6) * 1e6; const n = performance.now();
     if (sig !== envSig && n - envAt > 6000 && localStorage.getItem('owenv') !== '0') { envSig = sig; envAt = n; updEnv(); scene.environmentIntensity = .55 + .45 * (1 - (wxInfo ? wxInfo.D.night : 0)) - st * .25; } }
 
   /* ================================================================= THE OPEN SEA: things in the world */
@@ -567,7 +568,7 @@ function seaworld(ctx, opts) {
   const shipY = (x, z, t) => { let h = waveH(x, z, t); const p = poolNear; if (p) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.r) { const k = 1 - d / p.r; h -= k * k * k * 16; } } return h; };
   let poolNear = null, glowNear = null;
   function stepMe(dt) { const S = ME, c = MYC; if (anchored) { S.v *= Math.pow(.2, dt); } else {
-      const wf = windFactor(S.yaw), want = thr >= 0 ? c.spd * thr * wf : c.spd * thr * .6; const a = want > S.v ? c.acc * (.6 + .4 * thr) : c.acc * 1.4; S.v += clamp(want - S.v, -a * dt, a * dt);
+      const wf = windFactor(S.yaw), want = (thr >= 0 ? c.spd * thr * wf : c.spd * thr * .6) * hullF(); const a = want > S.v ? c.acc * (.6 + .4 * thr) : c.acc * 1.4; S.v += clamp(want - S.v, -a * dt, a * dt);
       const steer = c.turn * rud * (.35 + .65 * Math.min(1, Math.abs(S.v) / (c.spd * .45))); S.yaw += steer * dt * (S.v < 0 ? -1 : 1) * .62; }
     S.yaw += spinV * dt; spinV *= Math.pow(.3, dt);
     let nx = S.x - Math.sin(S.yaw) * S.v * dt, nz = S.z - Math.cos(S.yaw) * S.v * dt;
@@ -597,7 +598,7 @@ function seaworld(ctx, opts) {
   const keys = {};
   const kd = e => { if (e.target && /input|textarea|select/i.test(e.target.tagName)) return; const k = e.key.toLowerCase(); if (laptop) return; const first = !keys[k]; keys[k] = true; if (!first) return;
     if (k === 'w' || k === 'arrowup') { setSail(sailI + 1); if (anchored) setAnchor(false); e.preventDefault(); } if (k === 's' || k === 'arrowdown') { setSail(sailI - 1); e.preventDefault(); }
-    if (k === 'm') panel('chart'); if (k === 'l') panel('log'); if (k === 'escape') panel(null); if (k === 'c') camMode = camMode ? 0 : 1; if (k === 'z') spy = true; if (k === 'x') setAnchor(!anchored); if (k === 'h' && target) openHail(); if (k === 'tab') { e.preventDefault(); cycleTarget(); } };
+    if (k === 'm') panel('chart'); if (k === 'l') panel('log'); if (k === 'escape') panel(null); if (k === 'c') camMode = camMode ? 0 : 1; if (k === 'z') spy = true; if (k === 'x') setAnchor(!anchored); if (k === 'h' && target) openHail(); if (k === 'tab') { e.preventDefault(); cycleTarget(); } if (k === 'f') startFishing(); if (k === 'b') fireAtPirate(); if (k === 'n') horn(); if (k === 'p') photo(!root.classList.contains('owphoto')); };
   const ku = e => { const k = e.key.toLowerCase(); keys[k] = false; if (k === 'z') spy = false; };
   window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
   let lookEnd = 0, stick = null, look = null, orbit = 0, pitch = 0, zoom = 1, camMode = 0, spy = false; const stk = () => root.querySelector('#svstick');
@@ -634,10 +635,12 @@ function seaworld(ctx, opts) {
       else { found.add(id); const d = SEAW.DISC[id]; big(`${d.e} Discovered: <span>${ctx.esc(d.n)}</span><small>${found.size} of ${Object.keys(SEAW.DISC).length} wonders found</small>`, 'gold', 3600); snd('horn', .4); if (ctx.onDiscover) ctx.onDiscover(id); } return; }
     if (op === 'race') { race = a[1]; buildRaceBuoy(); renderCard(); big(`🏁 Race against <span>${ctx.esc(nameK(race.other))}</span>!<small>First to the buoy wins. Starting…</small>`, 'gold', 2600); return; }
     if (op === 'log') { LOG = Object.assign(LOG, a[1]); return; }
+    if (op === 'fish') { gotFish(a); return; } if (op === 'chest') { gotChest(a); return; } if (op === 'pk') { LOG.pk = a[2]; return; }
     if (op === 'pong') return;
     if (op === 'ev') onEv(a); }
   const hashS = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; };
   function onEv(a) { const k = a[1];
+    if (k === 'horn') { const d = a[3] || 1000, S = OT.get(a[2]), f = FAR.find(f => f.k === a[2]), p = S && S.buf.length ? S : f; snd('horn', clamp(900 / d, .15, .8)); feed(`📯 <b>${ctx.esc(nameK(a[2]))}</b> sounded their horn${p ? ` ${fmtD(d)} to the ${bearingTxt(p.x - ME.x, p.z - ME.z)}` : ''}`); if (S) say(S, '📯'); return; }
     if (k === 'hail') { const [, , from, i, to] = a; const S = from === you ? ME : OT.get(from); const txt = PH[i] || ''; if (S) say(S, txt); feed(`<b>${ctx.esc(nameK(from))}</b>${to && to !== from ? ` → ${ctx.esc(nameK(to))}` : ''}: ${ctx.esc(txt)}`); if (from !== you) { snd('blip', .5); if (laptop) lapAlert(`📣 ${nameK(from)}: ${txt}`); } return; }
     if (k === 'salute') { const S = a[2] === you ? ME : OT.get(a[2]); if (S) fireworks(S); if (a[2] !== you) feed(`🎆 <b>${ctx.esc(nameK(a[2]))}</b> fired a salute`); return; }
     if (k === 'finv' || k === 'rinv') { invite.push({ kind: k, from: a[2], id: a[3], exp: performance.now() + 30000 }); renderMods(); snd('blip', .8); if (laptop) lapAlert(`${k === 'finv' ? '🤝' : '🏁'} ${nameK(a[2])} ${k === 'finv' ? 'wants to sail together' : 'challenged you to a race'}. Go back to the helm to answer.`); return; }
@@ -652,17 +655,173 @@ function seaworld(ctx, opts) {
     if (k === 'battle') { chase = null; renderMods(); big(`⚔️ BATTLE STATIONS!<small>Against ${ctx.esc(nameK(a[3]))}. Opening the battle…</small>`, 'bad', 3000); snd('horn', 1); setTimeout(() => { if (ctx.onBattle) ctx.onBattle(); close(true); }, 2200); return; }
     if (k === 'racex') { const [, , id, w, why] = a; if (race && race.id === id) { const won = w === you; big(why === 'won' ? (won ? '🏆 You won the race!' : `${ctx.esc(nameK(w))} won the race`) : why === 'time' ? 'The race timed out' : 'The race was called off', won ? 'gold' : 'bad', 3000); if (won) confetti(); race = null; dropRaceBuoy(); renderCard(); } return; } }
 
+  /* ================================================================= Dec 15: more life on the open sea
+     pirates, sea serpents, the sunken city, treasure chests, fishing, the ship's horn, photo mode,
+     dolphins, flying fish, gulls, sharks, rainbows, the northern lights and shooting stars.
+     All of it is worked out on the player's own screen from the shared world, so it costs the server nothing
+     (only fishing, treasure and sinking a pirate are checked by the server, because they go in the logbook). */
+  const OPT = k => { try { return localStorage.getItem(k) !== '0'; } catch (e) { return true; } };
+  let pirOn = OPT('owpir'), lifeOn = OPT('owlife');
+  // ---------- your hull: pirate hits slow you down until a harbour patches you up
+  ME.hp = 100; try { const h = +localStorage.getItem('owhp'); if (h >= 0 && h <= 100 && localStorage.getItem('owhp') != null) ME.hp = h; } catch (e) {}
+  function hullF() { return ME.hp >= 60 ? 1 : ME.hp <= 0 ? .35 : .5 + .5 * ME.hp / 60; }
+  let hpSaveT = 0, repairT = 0; const saveHp = () => { try { localStorage.setItem('owhp', String(Math.round(ME.hp))); } catch (e) {} };
+  function hurt(n) { const was = ME.hp; ME.hp = Math.max(0, ME.hp - n); saveHp(); shake(.5); if (was > 0 && ME.hp <= 0) { big('⛵ Dismasted!<small>Your rigging is in pieces. Limp to a harbour for repairs.</small>', 'bad', 3600); for (const P of PS) if (P.mode === 'chase') { P.mode = 'home'; } }
+    else if (was >= 60 && ME.hp < 60) msg('🔨 Your hull is damaged and the ship is slower. Any harbour can repair it.', 'bad', 3200); }
+
+  // ---------- cannonballs (yours and the pirates')
+  const ballG = new THREE.SphereGeometry(.45, 10, 8), ballM = M_({ color: 0x1b1b1b, roughness: .5, metalness: .4 }), BALLS = [];
+  function lob(from, to, spread, who, i) { const tf = Math.max(.8, Math.hypot(to.x - from.x, to.z - from.z) / 95), m = new THREE.Mesh(ballG, ballM); m.position.copy(from); scene.add(m);
+    const tx = to.x + rnd(-spread, spread), tz = to.z + rnd(-spread, spread); BALLS.push({ m, v: new THREE.Vector3((tx - from.x) / tf, (9.8 * tf) / 2 - from.y / tf, (tz - from.z) / tf), who, i, life: tf + 1 }); }
+  function stepBalls(dt) { for (let n = BALLS.length - 1; n >= 0; n--) { const b = BALLS[n]; b.life -= dt; b.v.y -= 9.8 * dt; b.m.position.addScaledVector(b.v, dt); if (Math.random() < dt * 30 * PQ()) SM.add(b.m.position.x, b.m.position.y, b.m.position.z, 0, .3, 0, .6, .6, 1.6, .5, .5, .52, .35, 0, .5, 0);
+      if (b.m.position.y > 0 && b.life > 0) continue; const p = b.m.position; scene.remove(b.m); BALLS.splice(n, 1);
+      if (b.who === 'pir') { if (Math.hypot(p.x - ME.x, p.z - ME.z) < ME.L * .55 + 2) { boom(new THREE.Vector3(p.x, 2, p.z), .9, true, true); debris(new THREE.Vector3(p.x, 2, p.z), 5); hurt(rnd(7, 13)); } else splash(p.clone(), .7, Math.hypot(p.x - ME.x, p.z - ME.z) < 600); }
+      else { const P = PS[b.i]; if (P && P.m && P.hp > 0 && Math.hypot(p.x - P.x, p.z - P.z) < 9) { boom(new THREE.Vector3(p.x, 2, p.z), 1, true, true); debris(new THREE.Vector3(p.x, 2, p.z), 6); P.hp--; if (P.hp <= 0) sinkPirate(P); else msg(`💥 Hit! The pirates have ${P.hp} hit${P.hp === 1 ? '' : 's'} left in them.`, 'gold', 1600); } else splash(p.clone(), .7); } } }
+
+  // ---------- pirates: black-sailed raiders that patrol between the islands and come after ships that stray close
+  const pirFlag = (() => { const c = mkCanvas(96, 64), g = c.getContext('2d'); g.fillStyle = '#111'; g.fillRect(0, 0, 96, 64); drawSkull(g, 48, 30, 30, '#eee'); return tex(c); })();
+  const PS = SEAW.pirates(sNow()).map(p => ({ i: p.i, mode: 'patrol', x: p.x, z: p.z, yaw: p.yaw, hp: 6, back: 0, fireAt: 0, m: null, sinkT: 0, warned: 0 }));
+  try { const s = JSON.parse(localStorage.getItem('owpsunk') || '{}'); for (const P of PS) if (s[P.i] > Date.now()) { P.mode = 'gone'; P.back = s[P.i]; } } catch (e) {}
+  function pirModel() { const sh = makeShip({ L: 14, hullTex: hullFor('pirate', '#2b1f18', '#151515', '#9a7a3a'), mainTex: clothTex(null, { torn: true, base: '#2e2b28' }), sailTex: clothTex(null, { torn: true, base: '#3b3733' }), flagTex: pirFlag, masts: 2, guns: 4 });
+    const g = new THREE.Group(); g.add(sh); const lab = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTex('🏴‍☠️ Pirates', '#ff8a7a'), depthWrite: false, transparent: true })); lab.scale.set(24, 5.2, 1); lab.position.y = 26; g.add(lab); g.userData = { sh, lab }; scene.add(g); return g; }
+  const nearPort = (x, z, pad) => SEAW.ports.some(p => Math.hypot(p.x - x, p.z - z) < p.r + pad);
+  function sinkPirate(P) { P.mode = 'sink'; P.sinkT = 0; big('🏴‍☠️ Pirate ship sunk!<small>Their crew swims for the nearest island.</small>', 'gold', 3200); snd('boom', 1); wsend(['pk', P.i]); P.back = Date.now() + 9 * 60e3;
+    try { const s = JSON.parse(localStorage.getItem('owpsunk') || '{}'); s[P.i] = P.back; localStorage.setItem('owpsunk', JSON.stringify(s)); } catch (e) {} }
+  let fireT = 0; const nearPir = () => { let b = null, bd = 480; for (const P of PS) { if (P.hp <= 0 || !P.m || !P.m.visible || P.mode === 'gone' || P.mode === 'sink') continue; const d = Math.hypot(P.x - ME.x, P.z - ME.z); if (d < bd) { bd = d; b = P; } } return b; };
+  function fireAtPirate() { const P = nearPir(); if (!P) return msg('No pirates in range (450 m).', '', 1600); if (performance.now() < fireT) return msg('Reloading…', '', 900); fireT = performance.now() + 3200;
+    const dx = P.x - ME.x, dz = P.z - ME.z, d = Math.hypot(dx, dz), acc = clamp(d / 18, 3, 22); for (let k = 0; k < 3; k++) setTimeout(() => { if (!alive) return; const from = new THREE.Vector3(ME.x + dx / d * 6, 3, ME.z + dz / d * 6); muzzle(from, new THREE.Vector3(dx / d, 0, dz / d), 1); snd('cannon', .8); lob(from, { x: P.x - Math.sin(P.yaw) * 6, z: P.z - Math.cos(P.yaw) * 6 }, acc, 'me', PS.indexOf(P)); }, k * 160); }
+  function stepPirates(t, dt) { const L = SEAW.pirates(t), safe = nearPort(ME.x, ME.z, 900), busy = !!chase || !!race || laptop;
+    for (const P of PS) { const pp = L[P.i];
+      if (P.mode === 'gone') { if (Date.now() > P.back) { P.mode = 'patrol'; P.hp = 6; } else { if (P.m) P.m.visible = false; continue; } }
+      if (P.mode === 'patrol') { P.x = pp.x; P.z = pp.z; P.yaw = pp.yaw; }
+      const d = Math.hypot(P.x - ME.x, P.z - ME.z);
+      if (P.mode === 'patrol' && pirOn && !busy && !safe && ME.hp > 0 && d < 620) { P.mode = 'chase'; if (performance.now() - P.warned > 60e3) { P.warned = performance.now(); big('🏴‍☠️ PIRATES!<small>Run with the wind, or turn and fight with 💥 Fire.</small>', 'bad', 3200); snd('horn', .8); } }
+      if (P.mode === 'chase' && (d > 1300 || safe || busy || !pirOn || ME.hp <= 0)) { P.mode = 'home'; if (d > 1300) msg('💨 You outran the pirates.', 'gold', 2400); else if (safe) msg('⚓ The pirates will not follow you into a harbour.', 'gold', 2400); }
+      if (P.mode === 'chase' || P.mode === 'home') { const tx = P.mode === 'chase' ? ME.x + Math.cos(ME.yaw) * (d < 260 ? 120 : 0) : pp.x, tz = P.mode === 'chase' ? ME.z - Math.sin(ME.yaw) * (d < 260 ? 120 : 0) : pp.z;
+        const want = Math.atan2(-(tx - P.x), -(tz - P.z)); let dy = ((want - P.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI; P.yaw += clamp(dy, -.55 * dt, .55 * dt);
+        const sp = P.mode === 'chase' ? Math.min(MYC.spd * .8, 9) : 8, nx = P.x - Math.sin(P.yaw) * sp * dt, nz = P.z - Math.cos(P.yaw) * sp * dt; if (!SEAW.landAt(nx, nz, 25)) { P.x = nx; P.z = nz; } else P.yaw += dt * .8;
+        if (P.mode === 'home' && Math.hypot(pp.x - P.x, pp.z - P.z) < 40) P.mode = 'patrol';
+        if (P.mode === 'chase' && d < 330 && performance.now() > P.fireAt && P.m) { P.fireAt = performance.now() + rnd(3800, 6000); const dx = ME.x - P.x, dz = ME.z - P.z; for (let k = 0; k < 2; k++) setTimeout(() => { if (!alive) return; const from = new THREE.Vector3(P.x + dx / d * 6, 3, P.z + dz / d * 6); muzzle(from, new THREE.Vector3(dx / d, 0, dz / d), 1); snd('cannon', clamp(200 / d, .3, .9)); lob(from, { x: ME.x - Math.sin(ME.yaw) * ME.v * 1.2, z: ME.z - Math.cos(ME.yaw) * ME.v * 1.2 }, clamp(d / 14, 4, 20), 'pir', P.i); }, k * 220); } }
+      const vis = d < 3200; if (vis && !P.m) P.m = pirModel(); if (!P.m) continue; P.m.visible = vis; if (!vis) continue;
+      let y = waveH(P.x, P.z, T) - .3, rx = 0, rz = Math.sin(T * .7 + P.i) * .04;
+      if (P.mode === 'sink') { P.sinkT += dt; y -= P.sinkT * P.sinkT * .45; rz = P.sinkT * .12; rx = P.sinkT * .05; if (Math.random() < dt * 20 * PQ()) SM.add(P.x + rnd(-5, 5), 2, P.z + rnd(-5, 5), 0, rnd(2, 4), 0, rnd(3, 5), 4, 12, .2, .2, .22, .6, -.3, .15, 0); if (P.sinkT > 7) { P.mode = 'gone'; P.m.visible = false; } }
+      P.m.position.set(P.x, y, P.z); P.m.rotation.set(rx, P.yaw, rz, 'YXZ'); P.m.userData.lab.visible = d < 1500 && P.mode !== 'sink'; waveFlag(P.m.userData.sh.userData.flag, T + P.i, .8); } }
+
+  // ---------- sea serpents
+  const serpG = new THREE.SphereGeometry(1, 14, 10), serpM = M_({ color: 0x2f5a46, roughness: .35, metalness: .15, emissive: 0x0a2a1a, emissiveIntensity: .4 }), SERP = new Map();
+  function buildSerpent() { const im = new THREE.InstancedMesh(serpG, serpM, 46); im.frustumCulled = false; const head = new THREE.Group(), sk = new THREE.Mesh(serpG, serpM); sk.scale.set(3.2, 2.6, 5.4); head.add(sk);
+    for (const s of [1, -1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.7, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe24a })); e.position.set(s * 2.1, 1.2, -3.4); head.add(e); const fr = cyl(.1, .5, 4, serpM, 6); fr.position.set(s * 1.6, 2.4, 1.5); fr.rotation.x = -.8; head.add(fr); }
+    const g = new THREE.Group(), inner = new THREE.Group(); inner.add(im, head); inner.scale.setScalar(2.4); g.add(inner); scene.add(g); return { g, im, head }; }
+  const m4s = new THREE.Matrix4(), qs = new THREE.Quaternion(), ss = new THREE.Vector3(), vs = new THREE.Vector3(), es = new THREE.Euler();
+  let serpScare = 0;
+  function stepSerpents(t) { for (const z of SEAW.serpents(t)) { const d = Math.hypot(z.x - ME.x, z.z - ME.z); let S = SERP.get(z.id); if (z.up < .02 || d > 3000) { if (S) S.g.visible = false; continue; } if (!S) { S = buildSerpent(); SERP.set(z.id, S); } S.g.visible = true;
+      S.g.position.set(z.x, 0, z.z); S.g.rotation.y = z.yaw; const up = z.up;
+      for (let j = 0; j < 46; j++) { const f = j / 45, zz = 5 + j * 3.3, y = Math.sin(j * .3 - T * 1.6) * 7 * up - 5 + (1 - up) * -8, r = (2.9 - f * 2.3); vs.set(0, Math.cos(j * .3 - T * 1.6) * 7 * up * .3, 3.3).normalize(); es.set(-Math.atan2(vs.y, vs.z), 0, 0); qs.setFromEuler(es); ss.set(r, r, r * 2.3); m4s.compose(new THREE.Vector3(Math.sin(j * .15 - T) * 2, y, zz), qs, ss); S.im.setMatrixAt(j, m4s); }
+      S.im.instanceMatrix.needsUpdate = true; S.head.position.set(0, -6 + up * 15 + Math.sin(T * 1.2) * 1.5, -2); S.head.rotation.x = Math.sin(T * .8) * .15 - .1;
+      if (up > .4 && Math.random() < .04 * PQ()) SM.add(z.x + rnd(-10, 10), .5, z.z + rnd(-10, 10), rnd(-2, 2), rnd(2, 5), rnd(-2, 2), 1, 2, 5, 1, 1, 1, .5, 9, .3, 3);
+      if (d < 260 && up > .5 && T - serpScare > 20) { serpScare = T; big('🐉 A SEA SERPENT!<small>It rises right beside your ship…</small>', 'bad', 3000); snd('thunder', .7); shake(.3); } } }
+
+  // ---------- the sunken city
+  let CITY = null;
+  function buildCity() { const c = SEAW.sunken, g = new THREE.Group(), rn = SEAW.rng(4242), st = M_({ color: 0x9fb2a6, roughness: .92 }), moss = M_({ color: 0x5f7f62, roughness: 1 }), gold = M_({ color: 0xc9a04a, roughness: .35, metalness: .7 }); g.position.set(c.x, 0, c.z);
+    for (let i = 0; i < 26; i++) { const a = rn() * 6.283, r = 40 + rn() * c.r, h = 6 + rn() * 30, col = cyl(2.2, 2.6, h, rn() < .4 ? moss : st, 10); col.position.set(Math.cos(a) * r, h / 2 - 9, Math.sin(a) * r); col.rotation.z = (rn() - .5) * .3; g.add(col); if (rn() < .5) { const cap = box(6, 1.4, 6, st); cap.position.set(col.position.x, h - 9, col.position.z); cap.rotation.z = col.rotation.z; g.add(cap); } }
+    for (let i = 0; i < 3; i++) { const a = i * 2.1 + .4, r = i ? 120 : 0, dm = new THREE.Mesh(new THREE.SphereGeometry(i ? 22 : 34, 24, 12, 0, 6.283, 0, Math.PI / 2), i ? st : gold); dm.position.set(Math.cos(a) * r, i ? -12 : -24, Math.sin(a) * r); g.add(dm); const sp = cyl(.6, 1.2, 18, gold, 8); sp.position.set(dm.position.x, dm.position.y + (i ? 30 : 42), dm.position.z); g.add(sp); }
+    for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283, arch = new THREE.Mesh(new THREE.TorusGeometry(10, 1.6, 8, 20, Math.PI), st); arch.position.set(Math.cos(a) * 170, -3, Math.sin(a) * 170); arch.rotation.y = -a + Math.PI / 2; g.add(arch); }
+    const glows = []; for (let i = 0; i < 7; i++) { const gl = glowSprite('#4ff0ff', 34 + rn() * 26, false); const a = rn() * 6.283, r = rn() * c.r; gl.position.set(Math.cos(a) * r, .5, Math.sin(a) * r); g.add(gl); glows.push(gl); }
+    g.userData.glows = glows; scene.add(g); return g; }
+
+  // ---------- treasure chests that float near the wrecks (a new one every hour)
+  const CH = new Map(), chestTaken = new Set(LOG.tl || []); let chestSlot = -1, CHL = [];
+  const chWood = M_({ color: 0x6b4527, roughness: .8 }), chGold = M_({ color: 0xd8b04a, roughness: .3, metalness: .8 });
+  function buildChest() { const g = new THREE.Group(), b = box(2.4, 1.3, 1.6, chWood); g.add(b); const lid = new THREE.Mesh(new THREE.CylinderGeometry(.8, .8, 2.4, 12, 1, false, 0, Math.PI), chWood); lid.rotation.z = Math.PI / 2; lid.position.y = .65; g.add(lid);
+    for (const x of [-.8, .8]) { const band = box(.18, 1.36, 1.66, chGold); band.position.x = x; g.add(band); } const sp = glowSprite('#ffd36b', 12, false); sp.position.y = 2; g.add(sp); g.userData.sp = sp; g.scale.setScalar(1.7); scene.add(g); return g; }
+  const LOOT = ['a bag of old silver coins', 'a brass spyglass', 'a pearl necklace', 'a jewelled dagger', "a drowned captain's journal", 'a torn treasure map', 'a golden pocket watch', 'a carved whale-bone compass', 'a crate of fine tea', 'a ruby the size of a walnut'];
+
+  // ---------- fishing
+  let fishing = null; const bob = (() => { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.SphereGeometry(.35, 10, 8), M_({ color: 0xe8402a, roughness: .4 })); g.add(m); const sp = glowSprite('#ffffff', 4, false); sp.position.y = .5; g.add(sp); g.visible = false; scene.add(g); return g; })();
+  function startFishing() { if (fishing) return msg('Your line is already in the water.', '', 1400); if (Math.abs(ME.v) > 1.6) return msg('🎣 Slow down or drop anchor (X) to fish.', '', 2000);
+    const side = Math.random() < .5 ? 1 : -1, x = ME.x + Math.cos(ME.yaw) * 14 * side, z = ME.z - Math.sin(ME.yaw) * 14 * side; if (SEAW.landAt(x, z, 4)) return msg('Too close to the shore to cast.', '', 1600);
+    fishing = { x, z, t: 0, wait: rnd(3.5, 7), sent: false }; bob.visible = true; splash(new THREE.Vector3(x, .2, z), .25, false); msg(SEAW.groundAt(ME.x, ME.z) ? '🎣 Line out… these look like rich fishing grounds!' : '🎣 Line out… wait for a bite.', '', 2400); }
+  function stepFishing(dt) { if (!fishing) return; fishing.t += dt; const f = fishing, bite = f.t > f.wait; bob.position.set(f.x, waveH(f.x, f.z, T) + (bite ? -.25 + Math.sin(T * 18) * .2 : .05), f.z);
+    if (Math.abs(ME.v) > 2.2) { fishing = null; bob.visible = false; msg('You pulled your line in to sail on.', '', 1400); return; }
+    if (bite && !f.sent) { f.sent = true; splash(new THREE.Vector3(f.x, .2, f.z), .35, false); snd('blip', .8); wsend(['fi']); }
+    if (f.t > f.wait + 6) { fishing = null; bob.visible = false; } }
+  function gotFish(a) { const [, n, kg, e, best, cnt] = a; fishing = null; bob.visible = false; if (kg) { LOG.fish = cnt; if (best) LOG.fb = [n, kg, e]; }
+    modal(`<div class="owbottle"><b>${e} ${kg ? `You caught ${kg >= 100 ? 'a monster' : kg >= 20 ? 'a big' : 'a'} ${ctx.esc(n)}!` : `You reeled in ${n === 'Old boot' ? 'an old boot' : 'a tangle of seaweed'}.`}</b>${kg ? `<p>${kg} kg${best ? ' · <b style="font-size:inherit">your best catch yet!</b>' : ''}</p><small>Fish caught: ${cnt}</small>` : '<p>Better luck next cast.</p>'}<button type="button" data-ow="fishagain">🎣 Cast again</button> <button type="button" data-ow="mclose">Done</button></div>`); }
+
+  // ---------- photo mode
+  function photo(on) { root.classList.toggle('owphoto', on); if (on) { panel(null); msg('📷 Photo mode: drag to frame your shot', '', 2200); } }
+  function savePhoto() { try { if (composer) composer.render(); else renderer.render(scene, cam); const url = renderer.domElement.toDataURL('image/jpeg', .92), a = document.createElement('a'); a.href = url; a.download = `open-sea-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.jpg`; document.body.appendChild(a); a.click(); a.remove(); msg('📸 Picture saved', 'gold', 1600); snd('blip', .8); } catch (e) { msg('Could not save the picture on this device.', 'bad', 2000); } }
+
+  // ---------- dolphins, flying fish, gulls and sharks
+  const dolM = M_({ color: 0x6f8796, roughness: .35, metalness: .1 }), dolG = (() => { const pts = []; for (let i = 0; i <= 14; i++) { const t = i / 14, r = Math.sin(Math.pow(t, .6) * Math.PI) * .55 * (1 - t * .3); pts.push(new THREE.Vector2(Math.max(.03, r), (t - .5) * 3.6)); } const g = new THREE.LatheGeometry(pts, 12); g.rotateX(-Math.PI / 2); return g; })();
+  const DOL = []; let pod = null, podNext = 25;
+  function dolphin() { const g = new THREE.Group(), b = new THREE.Mesh(dolG, dolM); g.add(b); const fin = new THREE.Mesh(new THREE.ConeGeometry(.3, .8, 4), dolM); fin.scale.z = .3; fin.position.set(0, .55, .2); fin.rotation.x = -.5; g.add(fin); const tl = box(1.4, .08, .5, dolM); tl.position.z = 1.9; g.add(tl); g.visible = false; scene.add(g); return g; }
+  function stepPod(dt) { if (!lifeOn) { if (pod) { for (const d of DOL) d.visible = false; pod = null; } return; } podNext -= dt;
+    if (!pod && podNext < 0 && ME.v > 3.5 && !SEAW.landAt(ME.x, ME.z, 250)) { podNext = rnd(50, 110); pod = { t: 0, life: rnd(22, 32), side: Math.random() < .5 ? 1 : -1 }; while (DOL.length < 5) DOL.push(dolphin()); DOL.forEach((d, i) => { d.userData = { o: (i - 2) * 6 + rnd(-2, 2), b: 14 + i * 3, ph: rnd(0, 6), sp: 0 }; d.visible = true; }); feed('🐬 Dolphins are riding your bow wave'); }
+    if (!pod) return; pod.t += dt; const out = pod.t > pod.life ? (pod.t - pod.life) * 12 : 0, fx = -Math.sin(ME.yaw), fz = -Math.cos(ME.yaw), sx = Math.cos(ME.yaw), sz = -Math.sin(ME.yaw), fade = clamp(pod.t / 2, 0, 1);
+    for (const d of DOL) { const u = d.userData, ph = (T * 1.7 + u.ph) % 6.283, leap = Math.max(0, Math.sin(ph)), lat = pod.side * (7 + Math.abs(u.o) * .6 + out), fwd = u.b + u.o * .3 + Math.sin(T * .7 + u.ph) * 2;
+      d.position.set(ME.x + fx * fwd + sx * lat, -1.5 + leap * 3.2 * fade - (1 - fade) * 2, ME.z + fz * fwd + sz * lat); d.rotation.set(-Math.cos(ph) * .7 * (leap > 0 ? 1 : .2), ME.yaw, 0, 'YXZ');
+      if (leap > .05 && !u.sp) { u.sp = 1; } if (u.sp && leap === 0) { u.sp = 0; splash(d.position.clone().setY(.2), .22, false); } }
+    if (pod.t > pod.life + 5) { for (const d of DOL) d.visible = false; pod = null; } }
+  let flyNext = 12; function stepFlyingFish(dt) { if (!lifeOn) return; flyNext -= dt; if (flyNext > 0 || ME.v < 3) return; flyNext = rnd(14, 30); const fx = -Math.sin(ME.yaw), fz = -Math.cos(ME.yaw), side = Math.random() < .5 ? 1 : -1, bx = ME.x + fx * 30 + Math.cos(ME.yaw) * 12 * side, bz = ME.z + fz * 30 - Math.sin(ME.yaw) * 12 * side;
+    for (let i = 0; i < 9 * PQ() + 3; i++) FX.add(bx + rnd(-4, 4), .6, bz + rnd(-4, 4), fx * rnd(11, 16) + Math.cos(ME.yaw) * side * rnd(2, 6), rnd(2.5, 4), fz * rnd(11, 16) - Math.sin(ME.yaw) * side * rnd(2, 6), rnd(1.2, 1.9), .7, .6, .75, .85, 1, .95, 3.2, .1, 1); }
+  const gullM = new THREE.MeshBasicMaterial({ color: 0xf2f4f6, side: THREE.DoubleSide }), gullG = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -.3, 1.8, .2, .2, 0, 0, .5], 3)); g.computeVertexNormals(); return g; })(), GULL = [];
+  function gull() { const g = new THREE.Group(), L = new THREE.Mesh(gullG, gullM), R = new THREE.Mesh(gullG, gullM); R.scale.x = -1; const b = box(.3, .3, 1.1, gullM); g.add(L, R, b); g.scale.setScalar(1.8); g.userData = { L, R }; scene.add(g); return g; }
+  let gullC = null, gullT = 0;
+  function stepGulls(t, dt) { if (!lifeOn || night > .55) { for (const g of GULL) g.visible = false; return; } gullT -= dt; if (gullT < 0) { gullT = 2; const p = SEAW.ports.find(p => Math.hypot(p.x - ME.x, p.z - ME.z) < p.r + 900), s = p ? null : SEAW.islandsNear(ME.x, ME.z, 700)[0]; gullC = p ? { x: p.x, z: p.z, r: p.r * .8 } : s ? { x: s.x, z: s.z, r: s.r + 30 } : null; }
+    while (GULL.length < 7) GULL.push(gull()); GULL.forEach((g, i) => { g.visible = !!gullC; if (!gullC) return; const a = T * (.25 + i * .02) * (i % 2 ? 1 : -1) + i * .9, r = gullC.r * (.6 + (i % 3) * .25); g.position.set(gullC.x + Math.cos(a) * r, 26 + i * 3 + Math.sin(T * .6 + i) * 3, gullC.z + Math.sin(a) * r); g.rotation.set(0, -a + (i % 2 ? 0 : Math.PI), (i % 2 ? .3 : -.3));
+      const fl = Math.sin(T * 7 + i * 2) * .5; g.userData.L.rotation.z = fl; g.userData.R.rotation.z = -fl; }); }
+  const finG = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -1, 0, 1.6, .6, 0, 0, 1.1], 3)); g.computeVertexNormals(); return g; })(), finM = new THREE.MeshStandardMaterial({ color: 0x55606a, roughness: .5, side: THREE.DoubleSide }), FINS = [];
+  function stepSharks(t) { let n = 0; if (lifeOn) for (const w of SEAW.wrecks) { if (n >= 3) break; const d = Math.hypot(w.x - ME.x, w.z - ME.z); if (d > 1100) continue; const f = FINS[n] || (FINS[n] = (() => { const m = new THREE.Mesh(finG, finM); m.scale.setScalar(1.3); scene.add(m); return m; })()); f.visible = true; const a = T * .35 + n * 2, r = 38 + n * 6; f.position.set(w.x + Math.cos(a) * r, waveH(w.x, w.z, T) - .3, w.z + Math.sin(a) * r); f.rotation.y = -a; n++; } for (; n < FINS.length; n++) FINS[n].visible = false; }
+
+  // ---------- the sky: rainbows after storms, the northern lights, shooting stars
+  const rbM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uA: { value: 0 } }, vertexShader: 'varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: 'uniform float uA;varying vec2 vU;vec3 hue(float h){return clamp(abs(mod(h*6.+vec3(0.,4.,2.),6.)-3.)-1.,0.,1.);}void main(){float r=vU.y;vec3 c=hue(.8-r*.8);float e=smoothstep(0.,.15,r)*smoothstep(1.,.85,r);gl_FragColor=vec4(c*e*uA*.85,1.);}' });
+  const rainbow = new THREE.Mesh(new THREE.RingGeometry(1100, 1200, 96, 1, 0, Math.PI), rbM); rainbow.renderOrder = -5; rainbow.layers.set(1); rainbow.visible = false; scene.add(rainbow);
+  { const uv = rainbow.geometry.attributes.uv, p = rainbow.geometry.attributes.position; for (let i = 0; i < uv.count; i++) { const r = Math.hypot(p.getX(i), p.getY(i)); uv.setY(i, (r - 1100) / 100); } }
+  let rbUntil = 0, stormPeak = 0;
+  const auM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uT: { value: 0 }, uA: { value: 0 } }, vertexShader: 'varying vec2 vU;uniform float uT;void main(){vU=uv;vec3 p=position;p.z+=sin(p.x*.004+uT*.15)*180.+sin(p.x*.011-uT*.3)*60.;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}',
+    fragmentShader: NOISE_GLSL + 'uniform float uT,uA;varying vec2 vU;void main(){float n=fbm(vec2(vU.x*9.-uT*.05,uT*.08));float rays=fbm(vec2(vU.x*60.,uT*.3))*.6+.4;float y=vU.y;float band=smoothstep(0.,.25,y)*smoothstep(1.,.35,y);vec3 c=mix(vec3(.15,1.,.45),vec3(.6,.25,1.),smoothstep(.45,1.,y));gl_FragColor=vec4(c*band*rays*smoothstep(.3,.75,n)*uA*.9,1.);}' });
+  const aurora = new THREE.Mesh(new THREE.PlaneGeometry(4200, 700, 120, 1), auM); aurora.renderOrder = -4; aurora.layers.set(1); aurora.visible = false; scene.add(aurora);
+  let starNext = 6;
+  function stepSky(t, dt) { const st = wxInfo ? wxInfo.storm : 0, D = wxInfo ? wxInfo.D : null, sunUp = night < .35 && sunDir.y > .05;
+    stormPeak = Math.max(stormPeak * Math.pow(.97, dt), st); if (stormPeak > .45 && st < .12 && sunUp && T > rbUntil + 300 && lifeOn) { rbUntil = T + 120; stormPeak = 0; feed('🌈 A rainbow after the storm'); }
+    const rbA = clamp(Math.min(rbUntil - T, 120 - (rbUntil - T)) / 15, 0, 1) * (1 - st * 2); rainbow.visible = rbA > .01; if (rainbow.visible) { rbM.uniforms.uA.value = rbA; const ax = -sunDir.x, az = -sunDir.z, l = Math.hypot(ax, az) || 1; rainbow.position.set(cam.position.x + ax / l * 2200, -150, cam.position.z + az / l * 2200); rainbow.lookAt(cam.position.x, -150, cam.position.z); }
+    const north = clamp((-ME.z - 4500) / 4500, 0, 1), auA = north * clamp((night - .45) * 3, 0, 1) * (1 - clamp(st * 2 + (wxInfo ? wxInfo.fog : 0), 0, 1)); aurora.visible = auA > .01 && lifeOn; if (aurora.visible) { auM.uniforms.uT.value = T; auM.uniforms.uA.value = auA; aurora.position.set(cam.position.x, 950, cam.position.z - 2300); aurora.rotation.set(-.25, 0, 0); }
+    starNext -= dt; if (starNext < 0 && night > .6 && st < .2 && lifeOn) { starNext = rnd(5, 16); const a = rnd(0, 6.283), sx = cam.position.x + Math.cos(a) * 1900, sz = cam.position.z + Math.sin(a) * 1900, dir = rnd(0, 6.283), v = new THREE.Vector3(Math.cos(dir) * 700, -rnd(120, 260), Math.sin(dir) * 700);
+      for (let i = 0; i < 26; i++) { const k = i / 26; FX.add(sx + v.x * k * .5, 1250 + v.y * k * .5, sz + v.z * k * .5, v.x * .06, v.y * .06, v.z * .06, .25 + k * .5, 16 * (1 - k * .6), 2, .85, .9, 1, 1, 0, 0, 1); } } }
+
+  // ---------- repairs in harbour, smoke from a damaged hull
+  function stepHull(dt, now) { const p = SEAW.ports.find(p => Math.hypot(p.x - ME.x, p.z - ME.z) < p.r + 350);
+    if (p && ME.hp < 100 && Math.abs(ME.v) < 2.5) { const was = ME.hp; ME.hp = Math.min(100, ME.hp + dt * 9); if (now - repairT > 4000) { repairT = now; msg(`🔨 The shipwrights of ${p.name} are patching your hull… ${Math.round(ME.hp)}%`, 'gold', 2000); } if (was < 100 && ME.hp >= 100) { big('🔨 Ship repaired!<small>Good as new.</small>', 'gold', 2200); saveHp(); } if (now - hpSaveT > 3000) { hpSaveT = now; saveHp(); } }
+    else if (p && ME.hp < 100 && now - repairT > 6000) { repairT = now; msg('🔨 Slow down in the harbour and the shipwrights will repair you.', '', 2200); }
+    if (ME.hp < 55 && Math.random() < dt * (60 - ME.hp) * .25 * PQ()) SM.add(ME.x + rnd(-2, 2), 4, ME.z + rnd(-2, 2), rnd(-.5, .5), rnd(1.5, 3), rnd(-.5, .5), rnd(3, 5), 2, 7, .2, .2, .22, .5, -.3, .15, 0); }
+
+  // ---------- the parts that run from the main loop
+  let chT = 0;
+  function lodX(t) { const s = SEAW.sunken, d = Math.hypot(s.x - ME.x, s.z - ME.z); if (d < 3200 && !CITY) queue('city', s.x, s.z, () => { CITY = buildCity(); }); if (CITY) CITY.visible = d < 3600;
+    const slot = Math.floor(t / SEAW.SLOT); if (slot !== chestSlot) { chestSlot = slot; for (const g of CH.values()) scene.remove(g); CH.clear(); CHL = SEAW.chests(slot); }
+    for (const c of CHL) { const d = Math.hypot(c.x - ME.x, c.z - ME.z); if (chestTaken.has(c.id)) { const g = CH.get(c.id); if (g) { scene.remove(g); CH.delete(c.id); } continue; } if (d < 1000 && !CH.has(c.id)) CH.set(c.id, buildChest()); const g = CH.get(c.id); if (g) g.visible = d < 1200; } }
+  function extras(t, dt, now) { stepBalls(dt); stepPirates(t, dt); stepSerpents(t); stepFishing(dt); stepPod(dt); stepFlyingFish(dt); stepGulls(t, dt); stepSharks(t); stepSky(t, dt); stepHull(dt, now);
+    if (CITY && CITY.visible) for (const [i, gl] of CITY.userData.glows.entries()) gl.material.opacity = (.08 + night * .32) * (.7 + .3 * Math.sin(T * 1.3 + i));
+    for (const c of CHL) { const g = CH.get(c.id); if (!g || !g.visible) continue; g.position.set(c.x, waveH(c.x, c.z, T) + .1, c.z); g.rotation.set(Math.sin(T * 1.1 + c.f) * .12, T * .2 + c.f, Math.cos(T * .9) * .1); g.userData.sp.material.opacity = .45 + Math.max(0, Math.sin(T * 3 + c.f)) * .55; }
+    if (now - chT > 700) { chT = now; for (const c of CHL) { if (chestTaken.has(c.id)) continue; if (Math.hypot(c.x - ME.x, c.z - ME.z) < 60) { chestTaken.add(c.id); wsend(['d', c.id]); const g = CH.get(c.id); if (g) splash(g.position.clone(), .4); } } } }
+  function gotChest(a) { const [, id, n] = a; LOG.tr = n; LOG.tl = [id, ...(LOG.tl || [])]; const item = LOOT[Math.abs(hashS(id)) % LOOT.length]; big(`💰 Treasure!<small>The chest held ${ctx.esc(item)}. Chests found: ${n}</small>`, 'gold', 3600); snd('horn', .5); }
+  let hornT = 0; function horn() { if (performance.now() - hornT < 12000) return msg('📯 Let the horn rest a moment.', '', 1200); hornT = performance.now(); snd('horn', 1); say(ME, '📯'); wsend(['hn']); feed('📯 You sounded your horn. Ships within 9 km can hear it.'); }
+
   /* ================================================================= HUD */
   let shakeA = 0; const shake = a => { if (!reduced) shakeA = Math.max(shakeA, a); };
   const hud = document.createElement('div'); hud.className = 'svhud owhud'; hud.innerHTML = `
    <div class="svtl"><button class="svbtn" type="button" data-ow="leave">⚓ Leave the sea</button><button class="svbtn sq" type="button" data-ow="mute" aria-label="Sound on or off">${muted ? '🔇' : '🔊'}</button><button class="svbtn sq" type="button" data-ow="q" aria-label="Graphics quality">⚙</button>
-    <div class="svqm" id="svqm">${Object.entries(QN).map(([k, n]) => `<button type="button" data-ow="qset" data-q="${k}">${n}${k === 'auto' ? ' <small>(recommended)</small>' : k === 'high' ? ' <small>reflections + glow</small>' : k === 'low' ? ' <small>fastest</small>' : ''}</button>`).join('')}<label class="svopt"><input type="checkbox" id="owlab" checked> Ship names and flags</label></div></div>
-   <div class="owtools"><button class="svbtn" type="button" data-ow="lap" aria-label="Open the laptop to check on your nation">💻 <span>Laptop</span></button><button class="svbtn" type="button" data-ow="chart" aria-label="Sea chart">🗺 <span>Chart</span></button><button class="svbtn" type="button" data-ow="log" aria-label="Logbook">📜 <span>Logbook</span></button><button class="svbtn" type="button" data-ow="spy" aria-label="Spyglass">🔭 <span>Spyglass</span></button><button class="svbtn" type="button" data-ow="hailall" aria-label="Call out to nearby ships">📣 <span>Call out</span></button></div>
+    <div class="svqm" id="svqm">${Object.entries(QN).map(([k, n]) => `<button type="button" data-ow="qset" data-q="${k}">${n}${k === 'auto' ? ' <small>(recommended)</small>' : k === 'high' ? ' <small>reflections + glow</small>' : k === 'low' ? ' <small>fastest</small>' : ''}</button>`).join('')}<label class="svopt"><input type="checkbox" id="owlab" checked> Ship names and flags</label><label class="svopt"><input type="checkbox" id="owpiro" ${OPT('owpir') ? 'checked' : ''}> Pirates</label><label class="svopt"><input type="checkbox" id="owlifeo" ${OPT('owlife') ? 'checked' : ''}> Sea life and sky effects</label></div></div>
+   <div class="owtools"><button class="svbtn" type="button" data-ow="lap" aria-label="Open the laptop to check on your nation">💻 <span>Laptop</span></button><button class="svbtn" type="button" data-ow="chart" aria-label="Sea chart">🗺 <span>Chart</span></button><button class="svbtn" type="button" data-ow="log" aria-label="Logbook">📜 <span>Logbook</span></button><button class="svbtn" type="button" data-ow="fish" aria-label="Go fishing">🎣 <span>Fish</span></button><button class="svbtn owfire" type="button" data-ow="fire" aria-label="Fire your cannons at the pirates" id="owfire">💥 <span>Fire</span></button><button class="svbtn sq owmoreb" type="button" data-ow="more" aria-label="More tools" aria-expanded="false">⋯</button><div class="owmore" id="owmore"><button class="svbtn" type="button" data-ow="spy" aria-label="Spyglass">🔭 <span>Spyglass</span></button><button class="svbtn" type="button" data-ow="hailall" aria-label="Call out to nearby ships">📣 <span>Call out</span></button><button class="svbtn" type="button" data-ow="horn" aria-label="Sound your horn">📯 <span>Horn</span></button><button class="svbtn" type="button" data-ow="photo" aria-label="Photo mode">📷 <span>Photo</span></button></div></div>
+   <div class="owphotob"><button class="svbtn" type="button" data-ow="snap">📸 Save picture</button><button class="svbtn" type="button" data-ow="photox">✕ Done</button></div>
    <div class="owcomp"><canvas id="owcomp" width="640" height="56" aria-hidden="true"></canvas><div class="owwx" id="owwx"></div></div>
    <div class="svtr"><canvas id="owmap" width="300" height="300" aria-label="Map of the sea around you"></canvas><div class="svfeed" id="svfeed" aria-live="polite"></div></div>
    <div class="owsail" id="owsail"></div>
    <div class="owcard" id="owcard"></div><div class="owmods" id="owmods"></div><div class="owrace" id="owrace"></div>
-   <div class="svkeys">${coarse ? 'Left side: drag to steer and set sails · tap a ship to meet it' : 'W/S sails · A/D steer · X anchor · Tab next ship · M chart · L logbook · hold Z spyglass · drag to look'}</div>
+   <div class="svkeys">${coarse ? 'Left side: drag to steer and set sails · tap a ship to meet it' : 'W/S sails · A/D steer · X anchor · F fish · B fire · N horn · P photo · Tab next ship · M chart · L logbook · hold Z spyglass'}</div>
    <div class="svmsg" id="svmsg"></div><div class="svbig" id="svbig"></div><div class="svstick" id="svstick"><i></i></div>
    <div class="owpan svscroll" id="owpan"></div><div class="owmod" id="owmod"></div>`;
   root.appendChild(hud); root.querySelector('.svload').remove();
@@ -716,7 +875,7 @@ function seaworld(ctx, opts) {
   let panelK = null; function panel(k) { const el = $('owpan'); if (!k || panelK === k) { panelK = null; el.classList.remove('on'); el.innerHTML = ''; return; } panelK = k; el.classList.add('on');
     if (k === 'chart') { el.innerHTML = `<div class="owph2"><b>🗺 Sea chart</b><button type="button" class="owx" data-ow="pclose" aria-label="Close">✕</button></div><canvas id="owchart" width="900" height="900" aria-label="Chart of the whole sea"></canvas><div class="owleg"><span>⚓ harbours</span><span><i style="background:#ffd36b"></i>you</span><span><i style="background:#7cf0a0"></i>your flotilla</span><span><i style="background:#ffffff"></i>ships within 9 km</span><span>❔ rumoured sightings</span><span>⛈ storms (they move)</span><span>🌫 fog</span></div>`; drawChart(); }
     else { const ids = Object.keys(SEAW.DISC), got = ids.filter(i => found.has(i)).length; el.innerHTML = `<div class="owph2"><b>📜 Captain's logbook</b><button type="button" class="owx" data-ow="pclose" aria-label="Close">✕</button></div>
-      <div class="owstats"><div><b>${got}/${ids.length}</b><small>wonders found</small></div><div><b>${LOG.b || 0}</b><small>bottles</small></div><div><b>${LOG.rw || 0}</b><small>races won</small></div><div><b>${LOG.esc || 0}</b><small>escapes</small></div><div><b>${LOG.met || 0}</b><small>captains met</small></div><div><b>${LOG.nm || 0}</b><small>nautical miles</small></div></div>
+      <div class="owstats"><div><b>${got}/${ids.length}</b><small>wonders found</small></div><div><b>${LOG.b || 0}</b><small>bottles</small></div><div><b>${LOG.rw || 0}</b><small>races won</small></div><div><b>${LOG.esc || 0}</b><small>escapes</small></div><div><b>${LOG.met || 0}</b><small>captains met</small></div><div><b>${LOG.nm || 0}</b><small>nautical miles</small></div><div><b>${LOG.fish || 0}</b><small>fish caught</small></div><div><b>${LOG.fb ? LOG.fb[2] + ' ' + LOG.fb[1] + ' kg' : '–'}</b><small>${LOG.fb ? 'best catch: ' + ctx.esc(LOG.fb[0]) : 'best catch'}</small></div><div><b>${LOG.tr || 0}</b><small>treasure chests</small></div><div><b>${LOG.pk || 0}</b><small>pirate ships sunk</small></div><div><b>${Math.round(ME.hp)}%</b><small>hull</small></div></div>
       <div class="owdisc">${ids.map(i => { const d = SEAW.DISC[i], f = found.has(i); return `<div class="${f ? 'f' : ''}"><span>${f ? d.e : '❔'}</span><b>${f ? ctx.esc(d.n) : '???'}</b><small>${f ? 'Found' : d.e + ' ' + (i[0] === 'P' ? 'a harbour' : d.moving ? 'it moves around' : d.night ? 'only at night' : d.north ? 'far to the north' : d.storm ? 'deep in a storm' : 'somewhere out there')}</small></div>`; }).join('')}</div>
       <p class="owtip">Tips: krakens surface for 4 minutes every 20. The ghost ship and the glowing waters only appear at night. Bottles wash up every hour.</p>`; } }
   function drawChart() { const c = $('owchart'); if (!c) return; const g = c.getContext('2d'), S_ = c.width, H_ = SEAW.H, k = S_ / (H_ * 2), X = x => (x + H_) * k, Z = z => (z + H_) * k, t = sNow();
@@ -749,6 +908,10 @@ function seaworld(ctx, opts) {
     else if (k === 'hailall') { if (target != null && OT.get(target)) { openHail(); } else { const m = $('owmod'); modal(`<div class="owbottle"><b>📣 Call out to every ship within 1.5 km</b><div class="owph">${PH.map((p, i) => `<button type="button" data-ow="hail0" data-i="${i}">${ctx.esc(p)}</button>`).join('')}</div><button type="button" data-ow="mclose">Close</button></div>`); } }
     else if (k === 'hail0') { wsend(['h', 0, +b.dataset.i]); $('owmod').classList.remove('on'); }
     else if (k === 'mclose') $('owmod').classList.remove('on');
+    else if (k === 'fish') startFishing(); else if (k === 'fishagain') { $('owmod').classList.remove('on'); startFishing(); } else if (k === 'fire') fireAtPirate(); else if (k === 'horn') horn();
+    else if (k === 'photo') photo(true); else if (k === 'photox') photo(false); else if (k === 'snap') savePhoto();
+    else if (k === 'more') { const m = $('owmore'), on = !m.classList.contains('on'); m.classList.toggle('on', on); b.setAttribute('aria-expanded', on); }
+    else if (k === 'sup') { setSail(sailI + 1); if (anchored) setAnchor(false); } else if (k === 'sdn') setSail(sailI - 1);
     else if (k === 'untarget') { target = null; pinned = false; hailOpen = false; renderCard(); }
     else if (k === 'hailm') openHail(); else if (k === 'hail') { wsend(['h', target, +b.dataset.i]); hailOpen = false; renderCard(true); }
     else if (k === 'salute') wsend(['s']); else if (k === 'flot') wsend(['f', target]); else if (k === 'flotleave') wsend(['fl']); else if (k === 'race') wsend(['r', target]);
@@ -767,11 +930,11 @@ function seaworld(ctx, opts) {
   seaU.uIsl.value = islU; const KRS = new Map(); const tmpV = new THREE.Vector3();
   function lod(t) { const cx = ME.x, cz = ME.z;
     // islands: build the ones in sight, hide the far ones, and free memory if a lot have piled up
-    for (const s of SEAW.islandsNear(cx, cz, 3600)) if (!ISL.has(s.id)) { try { ISL.set(s.id, buildIsland(s)); } catch (e) { console.warn('island', e); ISL.set(s.id, new THREE.Group()); } }
+    for (const s of SEAW.islandsNear(cx, cz, 4300)) if (!ISL.has(s.id)) queue('i' + s.id, s.x, s.z, () => { try { ISL.set(s.id, buildIsland(s)); } catch (e) { console.warn('island', e); ISL.set(s.id, new THREE.Group()); } });
     for (const [id, g] of ISL) { const s = SEAW.islands[id], d = Math.hypot(s.x - cx, s.z - cz) - s.r; g.visible = d < 4200; if (d > 6500 && ISL.size > 50) { scene.remove(g); g.traverse(o => { if (o.geometry && !hullGeoC.has(o.geometry)) o.geometry.dispose(); }); ISL.delete(id); } }
-    for (const p of SEAW.ports) { const d = Math.hypot(p.x - cx, p.z - cz); if (d < 4800 && !PORTG.has(p.i)) PORTG.set(p.i, buildPort(p)); const g = PORTG.get(p.i); if (g) g.visible = d < 6000; }
-    for (const w of SEAW.wrecks) { const d = Math.hypot(w.x - cx, w.z - cz); if (d < 2600 && !WRG.has(w.id)) WRG.set(w.id, buildWreck(w)); const g = WRG.get(w.id); if (g) g.visible = d < 3200; }
-    for (const w of SEAW.whales(t)) { const d = Math.hypot(w.x - cx, w.z - cz); if (d < 2400 && !WHG.has(w.id)) WHG.set(w.id, buildWhalePod(w)); const g = WHG.get(w.id); if (g) g.g.visible = d < 3000; }
+    for (const p of SEAW.ports) { const d = Math.hypot(p.x - cx, p.z - cz); if (d < 5400 && !PORTG.has(p.i)) queue('p' + p.i, p.x, p.z, () => PORTG.set(p.i, buildPort(p))); const g = PORTG.get(p.i); if (g) g.visible = d < 6000; }
+    for (const w of SEAW.wrecks) { const d = Math.hypot(w.x - cx, w.z - cz); if (d < 3000 && !WRG.has(w.id)) queue(w.id, w.x, w.z, () => WRG.set(w.id, buildWreck(w))); const g = WRG.get(w.id); if (g) g.visible = d < 3200; }
+    for (const w of SEAW.whales(t)) { const d = Math.hypot(w.x - cx, w.z - cz); if (d < 2800 && !WHG.has(w.id)) queue(w.id, w.x, w.z, () => WHG.set(w.id, buildWhalePod(w))); const g = WHG.get(w.id); if (g) g.g.visible = d < 3000; }
     // the shallows around the nearest islands and harbours (the light green water and the surf)
     const near = [...SEAW.islandsNear(cx, cz, 2600).map(s => [s.x, s.z, s.r]), ...SEAW.ports.filter(p => Math.hypot(p.x - cx, p.z - cz) < 3000).map(p => [p.x, p.z, p.r * 1.1])].sort((a, b) => Math.hypot(a[0] - cx, a[1] - cz) - a[2] - (Math.hypot(b[0] - cx, b[1] - cz) - b[2])).slice(0, 14);
     for (let i = 0; i < 14; i++) { const s = near[i]; if (s) islU[i].set(s[0], s[1], s[2] * 1.2, 1); else islU[i].set(0, 0, 0, 0); }
@@ -781,6 +944,10 @@ function seaworld(ctx, opts) {
     // bottles of the current hour
     const slot = Math.floor(t / SEAW.SLOT); if (slot !== slotNow) { slotNow = slot; for (const g of BOT.values()) scene.remove(g); BOT.clear(); BOTS = SEAW.bottles(slot); }
     for (const b of BOTS) { if (claimedB.has(b.id)) { const g = BOT.get(b.id); if (g) { scene.remove(g); BOT.delete(b.id); } continue; } const p = SEAW.bottleAt(b, t), d = Math.hypot(p.x - cx, p.z - cz); if (d < 900 && !BOT.has(b.id)) BOT.set(b.id, buildBottle(b)); const g = BOT.get(b.id); if (g) g.visible = d < 1100; } }
+  /* building an island or a harbour takes a few milliseconds; doing several at once made the picture stutter. They now wait in a queue,
+     nearest first, and the game builds them a few at a time between frames (at most about 4 ms of work per frame) */
+  const BQ = new Map(); function queue(k, x, z, fn) { if (!BQ.has(k)) BQ.set(k, { x, z, fn }); }
+  function runQueue() { if (!BQ.size) return; const t0 = performance.now(); while (BQ.size && performance.now() - t0 < 4) { let bk = null, bd = 1e12; for (const [k, j] of BQ) { const d = (j.x - ME.x) ** 2 + (j.z - ME.z) ** 2; if (d < bd) { bd = d; bk = k; } } const j = BQ.get(bk); BQ.delete(bk); try { j.fn(); } catch (e) { console.warn(e); } } }
   function claims(t) { for (const id of Object.keys(SEAW.DISC)) { if (found.has(id) || (pend.get(id) || 0) > performance.now()) continue; if (SEAW.canClaim(id, ME.x, ME.z, t)) { pend.set(id, performance.now() + 5000); wsend(['d', id]); } }
     for (const b of BOTS) { if (claimedB.has(b.id)) continue; const p = SEAW.bottleAt(b, t); if (Math.hypot(p.x - ME.x, p.z - ME.z) < 40) { claimedB.add(b.id); wsend(['d', b.id]); const g = BOT.get(b.id); if (g) { splash(new THREE.Vector3(p.x, .5, p.z), .5); } } } }
   let last = performance.now();
@@ -806,7 +973,7 @@ function seaworld(ctx, opts) {
     // pick the nearest ship for the encounter card unless you picked one
     if (!pinned || target == null || !OT.get(target) || !OT.get(target).buf.length) { pinned = false; let best = null, bd = 900; for (const [k, S] of OT) { if (!S.buf.length) continue; const d = Math.hypot(S.x - ME.x, S.z - ME.z); if (d < bd) { bd = d; best = k; } } if (best !== target) { target = best; hailOpen = false; } }
     // the world around you
-    if (now - lodT > 500) { lodT = now; lod(t); } if (now - discT > 1500) { discT = now; claims(t); }
+    if (now - lodT > 500) { lodT = now; lod(t); lodX(t); } runQueue(); if (now - discT > 1500) { discT = now; claims(t); }
     // freighters, tankers, fishing boats, schooners and ferries
     let si = 0; const ships = [];
     for (const N of NPCS) { const p = SEAW.npcAt(N.n, t); N.x = p.x; N.z = p.z; N.yaw = p.yaw; N.v = p.v; const d = Math.hypot(p.x - ME.x, p.z - ME.z), vis = d < 3600;
@@ -839,7 +1006,7 @@ function seaworld(ctx, opts) {
     for (const s of ships) { if (si >= MAXS) break; shipU[si++].set(s[0], s[1], s[2], s[3]); } for (const f of foams) { f.t += dt; if (si < MAXS && f.t < 2.2) shipU[si++].set(f.x, f.z, f.r * (1 + f.t * .4), .8 * (1 - f.t / 2.2)); } for (let i = foams.length - 1; i >= 0; i--) if (foams[i].t > 2.2) foams.splice(i, 1); for (; si < MAXS; si++) shipU[si].set(0, 0, 0, 0);
     if (buoy) { buoy.position.y = waveH(race.x, race.z, T); buoy.children[2].scale.setScalar(1 + Math.sin(T * 3) * .05); }
     for (const l of flashL) if (l.intensity > 0) { l.intensity *= Math.pow(.0004, dt); if (l.intensity < 5) { l.intensity = 0; l.color.setHex(0xffa04a); } }
-    stepDebris(dt); weatherStep(dt); FX.step(dt, wind); SM.step(dt, wind);
+    extras(t, dt, now); stepDebris(dt); weatherStep(dt); FX.step(dt, wind); SM.step(dt, wind);
     // camera: behind your ship; Z for the spyglass; C for a view from above
     /* after you drag to look around, the camera swings back behind your ship by itself (2 seconds after you let go), so you never end up looking at your ship from the front */
     if (!look && !spy && now - lookEnd > 2000) { orbit = Math.atan2(Math.sin(orbit), Math.cos(orbit)); const k = 1 - Math.pow(.25, dt); orbit -= orbit * k; pitch -= pitch * k; if (Math.abs(orbit) < .002) orbit = 0; }
@@ -849,7 +1016,7 @@ function seaworld(ctx, opts) {
     else { const d = (portrait ? 48 : 38) * zoom * (ME.L / 11.5 * .5 + .5), hgt = (portrait ? 20 : 15) * zoom + pitch * 30; want = new THREE.Vector3(ME.x - fx * d, Math.max(4, hMe + hgt), ME.z - fz * d); lookAt = new THREE.Vector3(ME.x + fx * 24, 4 + pitch * -6, ME.z + fz * 24); }
     if (Math.abs(cam.fov - fov) > .1) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 6); cam.updateProjectionMatrix(); }
     if (intro > 0) intro = Math.max(0, intro - dt * .35); const kk = intro > 0 ? dt * 1.2 : spy ? 1 : Math.min(1, dt * 3); camPos.lerp(want, kk); camLook.lerp(lookAt, spy ? 1 : Math.min(1, dt * 4)); cam.position.copy(camPos); if (shakeA > .01) { cam.position.x += rnd(-1, 1) * shakeA; cam.position.y += rnd(-1, 1) * shakeA; shakeA *= Math.pow(.02, dt); } cam.lookAt(camLook);
-    sky.position.copy(cam.position); sea.position.set(Math.round(cam.position.x / 40) * 40, 0, Math.round(cam.position.z / 40) * 40);
+    sky.position.copy(cam.position); sea.position.set(cam.position.x, 0, cam.position.z); /* the water mesh glides with the camera (it used to jump every 40 m) */
     if (now - mapT > 120) { mapT = now; drawMini(t); drawCompass(); hudTick(t); }
     if (renderer) { renderRefl(); if (composer) composer.render(); else renderer.render(scene, cam); } }
   let S_spT = 0, raf = requestAnimationFrame(frame);
@@ -863,6 +1030,8 @@ function seaworld(ctx, opts) {
     if (poolNear) { const [x, y] = P_(poolNear.x, poolNear.z); g.strokeStyle = 'rgba(160,220,255,.7)'; g.lineWidth = 2; for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(x, y, poolNear.r * k * (1 - i * .3), T * 2 * poolNear.cw + i, T * 2 * poolNear.cw + i + 4); g.stroke(); } }
     g.fillStyle = 'rgba(190,195,200,.85)'; for (const N of NPCS) { if (!N.m || !N.m.visible) continue; const [x, y] = P_(N.x, N.z); g.save(); g.translate(x, y); g.rotate(-N.yaw); const L = Math.max(3, N.m.userData.L * k); g.fillRect(-1.6, -L / 2, 3.2, L); g.restore(); }
     for (const b of BOTS) { if (claimedB.has(b.id)) continue; const p = SEAW.bottleAt(b, t); if (Math.hypot(p.x - ME.x, p.z - ME.z) > 1200) continue; const [x, y] = P_(p.x, p.z); g.fillStyle = `rgba(190,250,255,${.5 + .5 * Math.sin(T * 5)})`; g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); }
+    for (const c of CHL) { if (chestTaken.has(c.id) || Math.hypot(c.x - ME.x, c.z - ME.z) > RR) continue; const [x, y] = P_(c.x, c.z); g.fillStyle = `rgba(255,211,107,${.55 + .45 * Math.sin(T * 4)})`; g.fillRect(x - 3, y - 2.5, 6, 5); }
+    for (const P of PS) { if (!P.m || !P.m.visible || P.mode === 'sink') continue; const [x, y] = P_(P.x, P.z); if (Math.hypot(x - c, y - c) > c) continue; g.fillStyle = P.mode === 'chase' ? '#ff4a3a' : 'rgba(255,110,90,.8)'; g.font = '14px sans-serif'; g.textAlign = 'center'; g.fillText('☠', x, y + 5); }
     if (race) { const [x, y] = P_(race.x, race.z); g.font = '18px sans-serif'; g.textAlign = 'center'; g.fillText('🏁', clamp(x, 12, Wd - 12), clamp(y, 18, Wd - 6)); }
     const arrow = (x, y, yaw, col, s = 1) => { g.save(); g.translate(x, y); g.rotate(-yaw); g.beginPath(); g.moveTo(0, -9 * s); g.lineTo(6 * s, 7 * s); g.lineTo(0, 3 * s); g.lineTo(-6 * s, 7 * s); g.closePath(); g.fillStyle = col; g.fill(); g.lineWidth = 2; g.strokeStyle = '#0a1220'; g.stroke(); g.restore(); };
     for (const [kk, S] of OT) { if (!S.buf.length) continue; const [x, y] = P_(S.x, S.z); arrow(clamp(x, 8, Wd - 8), clamp(y, 8, Wd - 8), S.yaw, FLOT.has(kk) ? '#7cf0a0' : kk === target ? '#ff9d5c' : '#ffffff', .9); }
@@ -874,26 +1043,29 @@ function seaworld(ctx, opts) {
     for (const p of SEAW.ports) { const d = Math.hypot(p.x - ME.x, p.z - ME.z); if (d < 9000 && d > p.r + 100) mark(p.x - ME.x, p.z - ME.z, `⚓ ${p.name} ${fmtD(d)}`, '#ffe2a0'); }
     for (const f of FAR) mark(f.x - ME.x, f.z - ME.z, `⛵ ${nameK(f.k)} ${fmtD(Math.hypot(f.x - ME.x, f.z - ME.z))}`, FLOT.has(f.k) ? '#7cf0a0' : '#ffffff');
     for (const [k, S] of OT) { if (!S.buf.length) continue; const d = Math.hypot(S.x - ME.x, S.z - ME.z); if (d > 400) mark(S.x - ME.x, S.z - ME.z, `⛵ ${S.name} ${fmtD(d)}`, FLOT.has(k) ? '#7cf0a0' : '#ffffff'); }
+    for (const P of PS) if (P.mode === 'chase') mark(P.x - ME.x, P.z - ME.z, `☠ Pirates ${fmtD(Math.hypot(P.x - ME.x, P.z - ME.z))}`, '#ff7a6a');
     if (race) mark(race.x - ME.x, race.z - ME.z, `🏁 ${fmtD(Math.hypot(race.x - ME.x, race.z - ME.z))}`, '#ffd36b');
     g.fillStyle = '#ffd36b'; g.beginPath(); g.moveTo(Wd / 2, 2); g.lineTo(Wd / 2 - 6, -4); g.lineTo(Wd / 2 + 6, -4); g.fill(); g.fillRect(Wd / 2 - 1, 0, 2, 18); }
   function hudTick(t) { const D = wxInfo ? wxInfo.D : null, hh = D ? Math.floor(D.hour) : 12, mm = D ? Math.floor((D.hour % 1) * 60) : 0, st = wxInfo ? wxInfo.storm : 0, fg = wxInfo ? wxInfo.fog : 0;
     const sky_ = st > .6 ? '⛈ Storm' : st > .3 ? '🌧 Squalls' : fg > .45 ? '🌫 Fog' : D && D.night > .6 ? (st > .15 ? '🌙 Cloudy night' : '🌙 Night') : D && D.dusk > .4 ? (D.rising ? '🌅 Dawn' : '🌅 Dusk') : '☀️ Clear';
     const wa = wxInfo ? wxInfo.wind.a : 0, from = bearingTxt(-Math.cos(wa), -Math.sin(wa)); $('owwx').innerHTML = `<span>${sky_}</span><span>🕰 ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}</span><span>💨 ${wxInfo ? wxInfo.wind.kn + 6 * Math.round(st * 3) : 0} kn from ${from}</span><span title="Real players sailing the open sea right now, you included">⛵ ${SAILORS} captain${SAILORS === 1 ? '' : 's'} at sea</span>`;
     const pos = pointOfSail(ME.yaw), kn = Math.round(Math.abs(ME.v) * 1.94); const rel = wa - Math.atan2(-Math.cos(ME.yaw), -Math.sin(ME.yaw));
-    const sb = $('owsail'); if (!sb.firstChild) { sb.innerHTML = `<div class="owspd"><b id="owkn">0</b><small>knots</small></div><div class="owsl"><div class="svsails" id="owpips"></div><div class="owpos" id="owpos"></div></div><div class="owwind" title="Wind direction"><i id="owwa">➜</i><small>wind</small></div><button type="button" class="svbtn sq" data-ow="anchor" id="owanc" aria-label="Drop or raise anchor">⚓</button>`; }
+    const sb = $('owsail'); if (!sb.firstChild) { sb.innerHTML = `<div class="owspd"><b id="owkn">0</b><small>knots</small></div><div class="owsl"><div class="svsails" id="owpips"></div><div class="owpos" id="owpos"></div></div><div class="owwind" title="Wind direction"><i id="owwa">➜</i><small>wind</small></div><button type="button" class="svbtn sq" data-ow="anchor" id="owanc" aria-label="Drop or raise anchor">⚓</button>${coarse ? '<div class="owsud"><button type="button" class="svbtn sq" data-ow="sup" aria-label="More sail">＋</button><button type="button" class="svbtn sq" data-ow="sdn" aria-label="Less sail">－</button></div>' : ''}`; }
     const setT = (id, v) => { const e = $(id); if (e && e.textContent !== String(v)) e.textContent = v; }; setT('owkn', kn);
     const pips = ['⏪', '⚓', '▮', '▮▮', '▮▮▮'].map((s_, i) => `<i class="${i === sailI && !anchored ? 'on' : ''}">${s_}</i>`).join(''); if ($('owpips').innerHTML !== pips) $('owpips').innerHTML = pips;
     const pt = anchored ? '⚓ At anchor (W to sail)' : sailI <= 1 ? 'Sails furled' : pos[0], pc = 'owpos ' + (anchored ? '' : pos[1]); setT('owpos', pt); if ($('owpos').className !== pc) $('owpos').className = pc;
     $('owwa').style.transform = `rotate(${(-(wa - (Math.atan2(-Math.sin(ME.yaw), -Math.cos(ME.yaw)))) * 180 / Math.PI + 90).toFixed(0)}deg)`; setT('owanc', anchored ? '⛵' : '⚓');
-    renderCard(); renderMods();
+    renderCard(); renderMods(); { const P = nearPir(), fb = $('owfire'), on = !!P && pirOn; if (fb.classList.contains('on') !== on) fb.classList.toggle('on', on); }
     if (race) { const left = Math.max(0, Math.ceil((race.t0 - sNow()) / 1000)), d = Math.hypot(race.x - ME.x, race.z - ME.z), O = OT.get(race.other), od = O && O.buf.length ? Math.hypot(race.x - O.x, race.z - O.z) : null; $('owrace').innerHTML = `<b>🏁 Race</b>${left > 0 ? `<span class="big">${left}</span>` : ''}<span>You: <b>${fmtD(d)}</b></span>${od != null ? `<span>${ctx.esc(O.name)}: <b>${fmtD(od)}</b></span>` : ''}`; $('owrace').classList.add('on'); } else $('owrace').classList.remove('on');
     if (panelK === 'chart' && (mapT | 0) % 2000 < 130) drawChart(); }
   function note(t) { msg(t, 'bad', 3000); }
   function dispose() { cancelAnimationFrame(raf); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); removeEventListener('resize', size); try { if (AC) AC.close(); } catch (e) {}
     try { scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { for (const k of ['map', 'emissiveMap']) if (m[k]) m[k].dispose(); m.dispose(); }); }); reflRT && reflRT.dispose(); envCube && envCube.dispose(); pmrem && pmrem.dispose(); composer && composer.dispose && composer.dispose(); renderer && renderer.dispose(); } catch (e) {} }
-  addEventListener('resize', size); setQuality(qName); wxTarget(ME.x, ME.z, sNow()); wxStep(1); wxApply(); updEnv(); lod(sNow());
-  if (!localStorage.getItem('owhelp')) { setTimeout(() => modal(`<div class="owbottle owhelp"><b>⛵ Welcome to the open sea</b><p>${coarse ? 'Drag on the left side of the screen to steer and set your sails.' : '<b>W</b>/<b>S</b> raise and lower the sails, <b>A</b>/<b>D</b> steer, <b>X</b> drops anchor. Drag to look around, hold <b>Z</b> for the spyglass.'}</p><p>The wind matters: sailing with it on your side is fastest, and you can barely move straight into it. Watch the compass for harbours and other ships.</p><p>When you meet another nation, tap their ship: hail them, salute, race, sail together, or attack (a ladder duel; they can run or ask for a truce).</p><p>💻 opens your laptop to check on your nation while your ship rides safely at anchor. 📜 tracks the wonders you find: wrecks, whirlpools, krakens, whales, a ghost ship and more.</p><button type="button" data-ow="mclose">Set sail!</button></div>`), 900); try { localStorage.setItem('owhelp', '1'); } catch (e) {} }
-  window.__owdbg = { view: (o, p, z) => { orbit = o; pitch = p; zoom = z; }, snap: () => { intro = 0; camPos.set(ME.x + Math.sin(ME.yaw + orbit) * 45, 20, ME.z + Math.cos(ME.yaw + orbit) * 45); camLook.set(ME.x, 2, ME.z); }, setT: v => { T = v; }, scene, cam, ME, THREE, renderer, OT, NPCS, ISL, PORTG, seaU, skyU, WXC, WXT, sunDir, sun, hemi, get composer() { return composer; }, get bloomP() { return bloomP; }, setQuality, setRefl, get reflRT() { return reflRT; }, lod: () => lod(sNow()), KRS, WRG, BOT, WHG, SPOUTS, get GH() { return GH; }, buildGhost };
+  $('owpiro').addEventListener('change', e => { pirOn = e.target.checked; try { localStorage.setItem('owpir', pirOn ? '1' : '0'); } catch (er) {} msg(pirOn ? '🏴‍☠️ Pirates are back on the sea' : 'Pirates turned off', '', 1600); });
+  $('owlifeo').addEventListener('change', e => { lifeOn = e.target.checked; try { localStorage.setItem('owlife', lifeOn ? '1' : '0'); } catch (er) {} });
+  addEventListener('resize', size); setQuality(qName); wxTarget(ME.x, ME.z, sNow()); wxStep(1); wxApply(); updEnv(); lod(sNow()); for (let i = 0; i < 40 && BQ.size; i++) runQueue();
+  if (!localStorage.getItem('owhelp')) { setTimeout(() => modal(`<div class="owbottle owhelp"><b>⛵ Welcome to the open sea</b><p>${coarse ? 'Drag on the left side of the screen to steer and set your sails.' : '<b>W</b>/<b>S</b> raise and lower the sails, <b>A</b>/<b>D</b> steer, <b>X</b> drops anchor. Drag to look around, hold <b>Z</b> for the spyglass.'}</p><p>The wind matters: sailing with it on your side is fastest, and you can barely move straight into it. Watch the compass for harbours and other ships.</p><p>Out here you can fish 🎣, find treasure chests near the wrecks, and meet pirates ☠ who will chase you. Outrun them or fire back 💥. A damaged hull slows you down until a harbour repairs it.</p><p>When you meet another nation, tap their ship: hail them, salute, race, sail together, or attack (a ladder duel; they can run or ask for a truce).</p><p>💻 opens your laptop to check on your nation while your ship rides safely at anchor. 📜 tracks the wonders you find: wrecks, whirlpools, krakens, whales, a ghost ship and more.</p><button type="button" data-ow="mclose">Set sail!</button></div>`), 900); try { localStorage.setItem('owhelp', '1'); } catch (e) {} }
+  window.__owdbg = { view: (o, p, z) => { orbit = o; pitch = p; zoom = z; }, snap: () => { intro = 0; camPos.set(ME.x + Math.sin(ME.yaw + orbit) * 45, 20, ME.z + Math.cos(ME.yaw + orbit) * 45); camLook.set(ME.x, 2, ME.z); }, setT: v => { T = v; }, scene, cam, ME, THREE, renderer, OT, NPCS, ISL, PORTG, seaU, skyU, WXC, WXT, sunDir, sun, hemi, get composer() { return composer; }, get bloomP() { return bloomP; }, setQuality, setRefl, get reflRT() { return reflRT; }, lod: () => lod(sNow()), KRS, WRG, BOT, WHG, SPOUTS, get GH() { return GH; }, buildGhost, PS, SERP, get CITY() { return CITY; }, CH, hurt, get pod() { return pod; }, startFishing, setRb: v => { rbUntil = T + v; }, forcePod: () => { podNext = -1; }, aurora, rainbow, photo };
   return { msg: onMsg, reinit: J => { you = J.you; battlesOn = !!J.battles; for (const S of OT.values()) dropShip(S); OT.clear(); FAR = []; target = null; renderCard(); msg('Reconnected', 'gold', 1400); }, note, dispose, laptop: on => setLaptop(on) };
   }
   return { close, laptop: on => { if (W) W.laptop(on); } };
@@ -1001,4 +1173,13 @@ body.owlap #owlapbar.flash{animation:owfl 1.2s 2}@keyframes owfl{50%{box-shadow:
  #svd .owcard{width:calc(100% - 20px);min-width:0;bottom:calc(92px + env(safe-area-inset-bottom));padding:12px}#svd .owacts button{height:34px;padding:0 9px;font-size:12.5px}#svd .owflag{width:52px;height:35px}
  #svd .owsail{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));justify-content:space-between;padding:8px 12px}#svd .owspd b{font-size:24px}
  #svd .owmods{top:calc(140px + env(safe-area-inset-top))}#svd .owrace{bottom:calc(170px + env(safe-area-inset-bottom))}body.owlap #owlapbar .owlb2{display:none}}
+
+#svd .svtl{z-index:8}#svd .svqm{z-index:9;top:50px;min-width:260px}#svd .owtools{z-index:4}
+#svd .owmore{display:contents}#svd .owmoreb{display:none}#svd .owfire{display:none;background:rgba(214,60,48,.6);border-color:#ff8a7a}#svd .owfire.on{display:block;animation:owfl 1.2s infinite}
+#svd .owphotob{display:none;position:absolute;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);gap:10px;z-index:7}
+#svd.owphoto .owphotob{display:flex}#svd.owphoto .svtl,#svd.owphoto .owtools,#svd.owphoto .owcomp,#svd.owphoto .svtr,#svd.owphoto .owsail,#svd.owphoto .owcard,#svd.owphoto .owmods,#svd.owphoto .svkeys,#svd.owphoto .owrace,#svd.owphoto .svmsg{display:none!important}
+#svd .owsud{display:flex;flex-direction:column;gap:6px}#svd .owsud .svbtn{width:44px;height:40px;font-size:20px;padding:0}
+@media (max-width:820px){#svd .owmoreb{display:block}#svd .owmore{display:none;flex-direction:column;gap:6px}#svd .owmore.on{display:flex}#svd .owtools .svbtn{height:42px;width:44px}
+ #svd .svqm{position:fixed;left:8px;right:8px;top:calc(56px + env(safe-area-inset-top));max-height:70vh;overflow:auto}}
+@media (pointer:coarse){#svd .owtools .svbtn{min-height:44px;min-width:44px}#svd .svtl .svbtn{min-height:42px}#svd .owacts button{min-height:40px}}
 `; document.head.appendChild(s); }

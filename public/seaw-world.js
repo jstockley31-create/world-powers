@@ -97,6 +97,19 @@
   const bottleAt = (b, t) => ({ x: b.x + Math.sin(t / 9e4 + b.f) * 40, z: b.z + Math.cos(t / 11e4 + b.f) * 40 });
   const FORTUNES = ['Fair winds favour the bold, but the patient arrive in one piece.', 'The map is not the sea. Trust your eyes.', 'Somewhere to the south, the water glows at night. Go and see.', 'A captain who waves first rarely fires first.', 'The kraken sleeps for twenty minutes and wakes for four.', 'Three wrecks lie near the warm islands. One still has its gold.', 'When the sky turns green, the ghost ship sails.', 'Gulls follow fishing boats. Fishing boats follow the fish.', 'The Crossroads sees every ship, sooner or later.', 'Storms move. Wait, and the sea will change its mind.', 'Never trust a calm sea next to a volcano.', 'The ice in the far north hides a strange light.', 'Ask a stranger to race. You may make a friend.', 'Whales breathe out before they dive. Look for the spray.', 'A full sail into the wind gets you nowhere fast.', 'The old statue faces the harbour it was built to guard.', 'Fortune: you will meet a nation that flies colours you do not know.', 'Fortune: a good trade is a gift that comes back.', 'Fortune: today, the sea is on your side.', 'Fortune: the wind will turn in your favour before dusk.', 'Whoever reads this owes the sea a song.', 'Do not sail into the whirlpool. Or do, and tell us what you saw.', 'Tankers turn slowly. Freighters even slower. Steer clear.', 'Every harbour has a lighthouse, and every lighthouse a keeper who waves.', 'Lost? Head for the lighthouse beams after dark.', 'The ruins are older than any nation on the map.', 'If you find this, you are exactly where you need to be.', 'Smoke on the horizon is a volcano or a battle. Either way, look closer.', 'Two ships that sail together see twice as far.', 'The sea remembers every captain who waves back.'];
 
+  /* ---------- Dec 15: more of the sea ---------- */
+  // two sea serpents that roam big loops, a sunken city whose towers break the surface, pirate raiders patrolling between the islands
+  const serpC = []; for (let i = 0; i < 2; i++) { const [x, z] = freeSpot(R, 300, 900); serpC.push({ id: 'z' + i, x, z, r: 1400 + R() * 1200, sp: (.006 + R() * .004) * (R() < .5 ? 1 : -1), ph: R() * TAU }); }
+  function serpents(t) { return serpC.map(c => { const a = c.ph + t / 1000 * c.sp, cyc = ((t / 60e3 / 12 + c.ph) % 1); return { id: c.id, x: c.x + Math.cos(a) * c.r, z: c.z + Math.sin(a) * c.r, yaw: Math.atan2(Math.sign(c.sp) * Math.sin(a), -Math.sign(c.sp) * Math.cos(a)), up: cyc < .45 ? sst(0, .04, cyc) * sst(.45, .41, cyc) : 0 }; }); }
+  const sunken = (() => { const [x, z] = freeSpot(R, 300, 600); return { id: 'u0', x, z, r: 260 }; })();
+  const pirC = []; for (let i = 0; i < 5; i++) { const [x, z] = freeSpot(R, 300, 500); pirC.push({ id: 'k' + (i + 10), x, z, r: 900 + R() * 900, sp: (.012 + R() * .006) * (R() < .5 ? 1 : -1), ph: R() * TAU }); }
+  function pirates(t) { return pirC.map((c, i) => { const a = c.ph + t / 1000 * c.sp; return { i, x: c.x + Math.cos(a) * c.r, z: c.z + Math.sin(a) * c.r, yaw: Math.atan2(Math.sign(c.sp) * Math.sin(a), -Math.sign(c.sp) * Math.cos(a)), hx: c.x, hz: c.z, hr: c.r }; }); }
+  // fishing grounds: richer water where the catches are better
+  const grounds = []; for (let i = 0; i < 10; i++) { const [x, z] = freeSpot(R, 300, 300); grounds.push({ x, z, r: 500 + R() * 400 }); }
+  const groundAt = (x, z) => grounds.some(g => dist(x, z, g.x, g.z) < g.r);
+  // treasure chests: one floats near each wreck every hour
+  function chests(slot) { const r = rng(SEED + slot * 4271 + 7); return wrecks.map((w, i) => { const a = r() * TAU, d = 60 + r() * 90; return { id: 'c' + slot + '_' + i, x: w.x + Math.cos(a) * d, z: w.z + Math.sin(a) * d, f: Math.floor(r() * 1e6) }; }); }
+
   /* ---------- discoveries the server checks ---------- */
   const DISC = {};
   ports.forEach(p => DISC['P' + p.i] = { n: `Harbour: ${p.name}`, e: '⚓', x: p.x, z: p.z, r: p.r + 500 });
@@ -109,16 +122,20 @@
   krakenLair.forEach((k, i) => DISC[k.id] = { n: `Kraken ${i + 1}`, e: '🦑', moving: 1, r: 260, kraken: 1 });
   whaleC.forEach((w, i) => DISC[w.id] = { n: `Whale pod ${i + 1}`, e: '🐋', moving: 1, r: 300 });
   DISC.g0 = { n: 'The ghost ship', e: '👻', moving: 1, r: 320, night: 1 };
+  serpC.forEach((c, i) => DISC[c.id] = { n: `Sea serpent ${i + 1}`, e: '🐉', moving: 1, r: 280 });
+  DISC.u0 = { n: 'The sunken city', e: '🔱', x: sunken.x, z: sunken.z, r: sunken.r + 60 };
   DISC.n0 = { n: 'The frozen north', e: '🧊', north: 1 };
   DISC.s0 = { n: 'Sailed through a great storm', e: '⛈', storm: 1 };
   function discWhere(id, t) { const d = DISC[id]; if (!d) return null;
     if (d.kraken) { const k = krakens(t).find(x => x.id === id); return k && k.rise > .3 ? { x: k.x, z: k.z, r: d.r } : null; }
     if (id[0] === 'h') { const w = whales(t).find(x => x.id === id); return w ? { x: w.x, z: w.z, r: d.r } : null; }
     if (id === 'g0') { const g = ghost(t); return g.vis ? { x: g.x, z: g.z, r: d.r } : null; }
+    if (id[0] === 'z') { const z = serpents(t).find(x => x.id === id); return z && z.up > .3 ? { x: z.x, z: z.z, r: d.r } : null; }
     if (d.night && day(t).night < .5) return null;
     return { x: d.x, z: d.z, r: d.r }; }
   // is (x, z) at time t close enough to claim discovery `id`? (bottles: "b<slot>_<i>")
   function canClaim(id, x, z, t) { id = String(id || '');
+    if (id[0] === 'c' && id !== 'c0') { const m = /^c(\d+)_(\d+)$/.exec(id); if (!m) return false; const slot = +m[1], cur = Math.floor(t / SLOT); if (slot !== cur && slot !== cur - 1) return false; const c = chests(slot)[+m[2]]; if (!c) return false; return dist(x, z, c.x, c.z) < 70; }
     if (id[0] === 'b') { const m = /^b(\d+)_(\d+)$/.exec(id); if (!m) return false; const slot = +m[1], cur = Math.floor(t / SLOT); if (slot !== cur && slot !== cur - 1) return false; const b = bottles(slot)[+m[2]]; if (!b) return false; const p = bottleAt(b, t); return dist(x, z, p.x, p.z) < 70; }
     const d = DISC[id]; if (!d) return false; if (d.north) return z < -11000; if (d.storm) return weatherAt(x, z, t).storm > .75;
     const w = discWhere(id, t); return !!w && dist(x, z, w.x, w.z) < w.r + 40; }
@@ -128,6 +145,6 @@
   // where a ship starts when it leaves a harbour (just outside the breakwater, pointing out to sea)
   function portSpawn(i, k) { const p = ports[i] || ports[0], a = (p.i === 0 ? 0 : Math.atan2(-p.z, -p.x)) + (hash(k | 0, p.i) - .5) * 1.2; const d = p.r + 160 + hash(k | 0, 7) * 60; return { x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d, yaw: Math.atan2(-Math.cos(a), -Math.sin(a)) }; }
 
-  return { H, SEED, DAY_MS, SLOT, ports, lanes: laneGeo, islands, islandsNear, landAt, wrecks, pools, glows, volcanoes, ruins, statue, krakens, ghost, whales, erupting, bottles, bottleAt, FORTUNES,
+  return { serpents, sunken, pirates, grounds, groundAt, chests, H, SEED, DAY_MS, SLOT, ports, lanes: laneGeo, islands, islandsNear, landAt, wrecks, pools, glows, volcanoes, ruins, statue, krakens, ghost, whales, erupting, bottles, bottleAt, FORTUNES,
     npcs, npcAt, stormList, fogList, weatherAt, day, DISC, discWhere, canClaim, nearestPort, portSpawn, hash, rng, clamp, lerp, sst, dist };
 });

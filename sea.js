@@ -236,6 +236,9 @@ module.exports = function makeSea(H) {
   const OWC = new Map(); let owK = 0; const owByK = new Map(); // uid -> connection; short id -> connection
   const OW_NEAR = 2600, OW_FAR = 9000, OW_MAXV = 34, PHRASES = ['Ahoy! 👋', 'Fair winds! ⛵', 'Race you! 🏁', 'Follow me!', 'Nice ship!', 'Stay back! ⚠️', 'Truce? 🏳️', 'Where are you headed?', 'Storm ahead! ⛈', 'Look over there! 👀', 'GG 🤝', 'Ha! 😂'];
   const owOn = () => !!(S.config.sea && S.config.sea.ow);
+  const OW_FISH = [{ n: 'Old boot', e: '🥾', w: 6 }, { n: 'Tangle of seaweed', e: '🌿', w: 7 }, { n: 'Mackerel', e: '🐟', w: 22, kg: [.3, 1.4] }, { n: 'Sea bass', e: '🐟', w: 16, kg: [1, 6] }, { n: 'Cod', e: '🐟', w: 14, kg: [2, 12] },
+    { n: 'Red snapper', e: '🐠', w: 9, kg: [1, 9] }, { n: 'Octopus', e: '🐙', w: 6, kg: [1, 7] }, { n: 'Lobster', e: '🦞', w: 5, kg: [.5, 4], rare: 1 }, { n: 'Tuna', e: '🐟', w: 4, kg: [20, 220], rare: 1 }, { n: 'Swordfish', e: '🗡️', w: 2.5, kg: [40, 300], rare: 1 },
+    { n: 'Lantern fish', e: '🏮', w: 5, kg: [.1, .4], night: 1 }, { n: 'Giant squid', e: '🦑', w: .8, kg: [60, 280], night: 1, rare: 1 }, { n: 'Golden carp', e: '✨', w: .4, kg: [3, 9], rich: 1, rare: 1 }];
   const owLog = u => S.seaw.log[u] || (S.seaw.log[u] = { d: [], b: 0, rw: 0, rl: 0, esc: 0, met: 0, mu: [], h: 0, nm: 0, bl: [] });
   const owRank = u => { const r = S.sea.r[u]; return r ? rankOf(r.elo) : 'Deckhand'; };
   const owBloc = u => { const d = S.docs['nations/' + u]; const b = d && d.bloc && S.blocs && S.blocs[d.bloc]; return b ? String(b.name || '').slice(0, 30) : ''; };
@@ -257,11 +260,11 @@ module.exports = function makeSea(H) {
     else if (saved && !SW.landAt(saved[0], saved[1], 8)) { x = saved[0]; z = saved[1]; yaw = saved[2]; }
     else { const p = SW.portSpawn(0, Math.floor(Math.random() * 1e6)); x = p.x; z = p.z; yaw = p.yaw; }
     const c = { ow: true, sock, open: true, buf: Buffer.alloc(0), uid: me.id, k: ++owK, name: nm(me.id), col: (d && d.color) || '#8b98a5', cls: S.sea.cls[me.id] || 'frigate', cos: cosOf(me.id),
-      x, z, yaw, v: 0, st: 0, t: now_(), seen: now_(), msgs: 0, win: now_(), out: 0, known: new Set(), met: new Set(), act: 0, salAt: 0, hailAt: {}, lastMv: now_(), flot: null, savedAt: now_(), disc: new Set(owLog(me.id).d), joined: now_() };
+      x, z, yaw, v: 0, st: 0, t: now_(), seen: now_(), msgs: 0, win: now_(), out: 0, known: new Set(), met: new Set(), act: 0, salAt: 0, hailAt: {}, lastMv: now_(), flot: null, savedAt: now_(), disc: new Set([...owLog(me.id).d, ...(owLog(me.id).tl || [])]), joined: now_() };
     OWC.set(me.id, c); owByK.set(c.k, c);
     sock.on('data', dd => { c.buf = c.buf.length ? Buffer.concat([c.buf, dd]) : dd; if (c.buf.length > 16384) return wsClose(c); parse(c); }); sock.on('close', () => { c.open = false; onClose(c); }); sock.on('error', () => wsClose(c));
     const L = owLog(me.id); for (const [fid, f] of flots) if (f.has(me.id)) c.flot = fid;
-    owSend(c, ['init', { sailors: OWC.size, you: c.k, uid: me.id, now: now_(), x, z, yaw, cls: c.cls, cos: c.cos, name: c.name, phrases: PHRASES, battles: !!CFG().on, log: { d: L.d, b: L.b, bl: L.bl || [], rw: L.rw, rl: L.rl, esc: L.esc, met: L.met, nm: Math.round(L.nm * 10) / 10 }, flot: c.flot ? [...flots.get(c.flot)].map(x => (OWC.get(x) || {}).k).filter(Boolean) : [] }]);
+    owSend(c, ['init', { sailors: OWC.size, you: c.k, uid: me.id, now: now_(), x, z, yaw, cls: c.cls, cos: c.cos, name: c.name, phrases: PHRASES, battles: !!CFG().on, log: { d: L.d, b: L.b, bl: L.bl || [], rw: L.rw, rl: L.rl, esc: L.esc, met: L.met, nm: Math.round(L.nm * 10) / 10, fish: L.fish || 0, fb: L.fb || null, tr: L.tr || 0, tl: L.tl || [], pk: L.pk || 0 }, flot: c.flot ? [...flots.get(c.flot)].map(x => (OWC.get(x) || {}).k).filter(Boolean) : [] }]);
     if (head && head.length) { c.buf = head; parse(c); } return true; }
   function owSave(c) { S.seaw.pos[c.uid] = [Math.round(c.x), Math.round(c.z), Math.round(c.yaw * 100) / 100, now_()]; c.savedAt = now_(); }
   function owClose(c) { if (OWC.get(c.uid) !== c) return; OWC.delete(c.uid); owByK.delete(c.k); owSave(c); persist();
@@ -320,7 +323,15 @@ module.exports = function makeSea(H) {
       if (a[2]) { chases.delete(ch.id); truce.set(pairK(ch.a, ch.b), t + 10 * 60e3); for (const m of [c, B]) if (m) owSend(m, ['ev', 'truce', ch.id, m === c ? (B || {}).k : c.k]); return; }
       ch.st = 'chase'; ch.ends = t + 45e3; for (const m of [c, B]) if (m) owSend(m, ['ev', 'chase', ch.id, m === c ? (B || {}).k : c.k, 45, m === c ? 'hunt' : 'flee', 'refused']); return; }
     if (op === 'ax') { const ch = chases.get(String(a[1] || '')); if (!ch || ch.a !== c.uid) return; chases.delete(ch.id); const B = OWC.get(ch.b); if (B) owSend(B, ['ev', 'chasex', ch.id, 'off']); owSend(c, ['ev', 'chasex', ch.id, 'off']); return; }
+    /* Dec 15: fishing, the ship's horn and pirates. The server checks where you are, so nothing can be faked from the browser */
+    if (op === 'fi') { const L = owLog(c.uid); if (Math.abs(c.v) > 1.6) return owNote(c, 'Slow down or drop anchor to fish.'); if (t - (c.fishAt || 0) < 40e3) return owNote(c, 'The line is still out. Give it a moment.'); if (SW.landAt(c.x, c.z, 15)) return; c.fishAt = t;
+      const rich = SW.groundAt(c.x, c.z), night = SW.day(t).night > .5, r = Math.random(); const pool = OW_FISH.filter(f => (!f.night || night) && (!f.rich || rich)); let w = pool.reduce((a, f) => a + f.w * (rich && f.rare ? 3 : 1), 0) * r, pick = pool[0];
+      for (const f of pool) { w -= f.w * (rich && f.rare ? 3 : 1); if (w <= 0) { pick = f; break; } } if (!pick.kg) { L.fx = (L.fx || 0) + 1; owSend(c, ['fish', pick.n, 0, pick.e, 0]); return; }
+      const kg = Math.round((pick.kg[0] + Math.random() ** 2 * (pick.kg[1] - pick.kg[0])) * 10) / 10; L.fish = (L.fish || 0) + 1; const best = !L.fb || kg > L.fb[1]; if (best) L.fb = [pick.n, kg, pick.e]; persist(); owSend(c, ['fish', pick.n, kg, pick.e, best ? 1 : 0, L.fish]); return; }
+    if (op === 'hn') { if (t - (c.hornAt || 0) < 12e3) return; c.hornAt = t; for (const w of OWC.values()) if (w !== c && owDist(w, c) < OW_FAR) owSend(w, ['ev', 'horn', c.k, Math.round(owDist(w, c))]); return; }
+    if (op === 'pk') { const i = a[1] | 0, P = SW.pirates(t)[i]; if (!P || Math.hypot(P.x - c.x, P.z - c.z) > 700) return; c.pk = c.pk || {}; if (t - (c.pk[i] || 0) < 9 * 60e3) return; c.pk[i] = t; const L = owLog(c.uid); L.pk = (L.pk || 0) + 1; persist(); owSend(c, ['pk', i, L.pk]); return; }
     if (op === 'd') { const id = String(a[1] || '').slice(0, 24); if (c.disc.has(id)) return; if (!SW.canClaim(id, c.x, c.z, t)) return; const L = owLog(c.uid); c.disc.add(id);
+      if (/^c\d+_\d+$/.test(id)) { L.tr = (L.tr || 0) + 1; L.tl = [id, ...(L.tl || [])].slice(0, 40); persist(); owSend(c, ['chest', id, L.tr]); return; }
       if (id[0] === 'b') { L.b++; L.bl = [id, ...(L.bl || [])].slice(0, 80); } else { L.d.push(id); }
       persist(); owSend(c, ['disc', id, L.d.length, L.b]); return; } }
   // the open sea's clock: 4 updates a second to each sailor about the ships near them
@@ -335,7 +346,7 @@ module.exports = function makeSea(H) {
       if (flat.length || owTick % 8 === 0) owSend(c, ['n', t, flat]);
       if (owTick % 8 === (c.k % 8)) { const far = []; for (const o of all) { if (o === c) continue; const d = owDist(c, o), mate = c.flot && o.flot === c.flot; if ((d >= OW_NEAR && d < OW_FAR) || (mate && d >= OW_NEAR)) { if (!c.known.has(o.k)) { c.known.add(o.k); owSend(c, owWho(o)); } far.push(o.k, Math.round(o.x / 10), Math.round(o.z / 10)); } } owSend(c, ['far', far, OWC.size]); }
       if (owTick % 120 === (c.k % 120)) { const rum = []; for (const o of all) { if (o === c || owDist(c, o) < OW_FAR || (c.flot && o.flot === c.flot)) continue; const gx = Math.round(o.x / 1500) * 1500 + (SW.hash(o.k, Math.floor(t / 6e5)) - .5) * 900, gz = Math.round(o.z / 1500) * 1500 + (SW.hash(Math.floor(t / 6e5), o.k) - .5) * 900; rum.push([o.name, Math.round(gx), Math.round(gz), o.col]); } owSend(c, ['rum', rum.slice(0, 40)]); }
-      if (t - c.savedAt > 60e3) { owSave(c); const L = owLog(c.uid); owSend(c, ['log', { b: L.b, rw: L.rw, rl: L.rl, esc: L.esc, met: L.met, nm: Math.round(L.nm * 10) / 10 }]); }
+      if (t - c.savedAt > 60e3) { owSave(c); const L = owLog(c.uid); owSend(c, ['log', { b: L.b, rw: L.rw, rl: L.rl, esc: L.esc, met: L.met, nm: Math.round(L.nm * 10) / 10, fish: L.fish || 0, fb: L.fb || null, tr: L.tr || 0, pk: L.pk || 0 }]); }
       if (t - c.seen > 75e3) wsClose(c); }
     // races
     for (const [id, r] of races) { const A = OWC.get(r.a), B = OWC.get(r.b); if (!A || !B) { races.delete(id); continue; } if (t < r.t0) continue;
@@ -346,6 +357,6 @@ module.exports = function makeSea(H) {
       if (ch.st === 'chase') { const d = owDist(A, B); if (d > 1000) { chases.delete(id); owLog(B.uid).esc++; persist(); for (const m of [A, B]) owSend(m, ['ev', 'escaped', id, m === A ? B.k : A.k]); continue; } if (t > ch.ends) owStartDuel(ch); continue; }
       if (t > ch.ends) { if (ch.st === 'ask') { ch.st = 'chase'; ch.ends = t + 30e3; for (const m of [A, B]) owSend(m, ['ev', 'chase', id, m === A ? B.k : A.k, 30, m === A ? 'hunt' : 'flee', 'noanswer']); } else if (ch.st === 'parley') { ch.st = 'chase'; ch.ends = t + 45e3; for (const m of [A, B]) owSend(m, ['ev', 'chase', id, m === A ? B.k : A.k, 45, m === A ? 'hunt' : 'flee', 'refused']); } } }
     if (owTick % 40 === 0) { for (const [id, iv] of invites) if (t > iv.exp) invites.delete(id); for (const [k, v] of truce) if (v < t) truce.delete(k); } }, 250).unref();
-  function owView(u) { const L = S.seaw.log[u], p = S.seaw.pos[u]; return { on: owOn(), sailors: OWC.size, me: L ? { d: L.d.length, b: L.b, rw: L.rw, rl: L.rl, esc: L.esc, met: L.met, nm: Math.round(L.nm * 10) / 10 } : null, pos: p ? { x: p[0], z: p[1], port: SW.nearestPort(p[0], p[1]).name } : null, ports: SW.ports.map(p => ({ i: p.i, name: p.name })), disc: Object.keys(SW.DISC).length, discList: L ? L.d : [] }; }
+  function owView(u) { const L = S.seaw.log[u], p = S.seaw.pos[u]; return { on: owOn(), sailors: OWC.size, me: L ? { d: L.d.length, b: L.b, rw: L.rw, rl: L.rl, esc: L.esc, met: L.met, nm: Math.round(L.nm * 10) / 10, fish: L.fish || 0, tr: L.tr || 0, pk: L.pk || 0 } : null, pos: p ? { x: p[0], z: p[1], port: SW.nearestPort(p[0], p[1]).name } : null, ports: SW.ports.map(p => ({ i: p.i, name: p.name })), disc: Object.keys(SW.DISC).length, discList: L ? L.d : [] }; }
   return { owView, owSailors: () => OWC.size, upgrade, view, api, admin, adminView, CLS, matches, refundAll, bytesOut: () => OUT, conns: () => [...matches.values()].reduce((a, m) => a + m.conns.size, 0) + OWC.size, _test: { createMatch, step, finish } };
 };
