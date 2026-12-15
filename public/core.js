@@ -5199,7 +5199,7 @@ function Core(PD, CARDS) {
     else if (k === 'tech') { n.tech = (n.tech || 0) + 1; t = `a research breakthrough: tech level ${n.tech}.`; }
     else { gainXP(W, u, 250); t = '250 bonus XP.'; }
     note(W, u, 'event', `🎁 Mystery prize for ${why}: ${t}`); log(n, `Mystery prize for ${why}: ${t}`, W); touch(W, u); return t; }
-  const GHOST = { pay: 10, prestige: 2, offerH: 4, leadH: 20, seenD: 2 }; // Dec 8: hosting the World Games
+  const GHOST = { pay: 10, prestige: 2, offerH: 8, /* Dec 15: was 4 hours */ leadH: 20, seenD: 2 }; // Dec 8: hosting the World Games
   function gamesEnd(W) {
     if (W.G && W.G.v2) { const G = W.G; G.over = W.now; G.cards = {}; G.results = {}; for (const ev of gOrd(G)) G.results[ev] = (((G.res || {})[ev] || {}).rows || []).filter(r => !r.dnf).slice(0, 3).map(r => ({ u: r.ind ? null : r.u, name: r.name, a: r.a, disp: r.disp }));
       const tb = gTable(G), ch = tb[0], same = x => ch && x.pts === ch.pts && x.g === ch.g && x.s === ch.s && x.b === ch.b, champs = ch ? tb.filter(x => same(x) && W.A[x.u]) : [], co = champs.length > 1;
