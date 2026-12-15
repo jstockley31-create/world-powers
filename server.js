@@ -5423,6 +5423,9 @@ async function adminRoute(p, req, res, me) {
       else if (op === 'idle') { const over = Math.max(0, Math.round(+b.over || 0)), pct = Math.round((+b.pct || 0) * 100) / 100; if (pct < 0 || pct > 10) return send(res, 400, { error: 'The tax can be 0% to 10% an hour.' }); if (pct > 0 && over < 1e6) return send(res, 400, { error: 'Set the amount above which money is taxed (at least $1M).' });
         const was = `${M(+S.config.idleOver || 0)} / ${+S.config.idlePct || 0}%`; S.config.idleOver = pct > 0 ? over : 0; S.config.idlePct = pct > 0 ? pct : 0; S.econ.idleT = Date.now(); audit(me.name, 'World economy', 'holding tax', `${was} → ${M(S.config.idleOver)} / ${S.config.idlePct}%`); persist();
         }
+      else if (op === 'richtax') { /* Dec 14 (owner): plain on/off for the rich-nation tax; off = income above the line counts in full; on = the share it had before (or 80%) */
+        const cur = S.config.richTaxF ?? core.RICHTAX.f; if (b.on) { S.config.richTaxF = S.config.richTaxPrev != null && S.config.richTaxPrev < 1 ? S.config.richTaxPrev : core.RICHTAX.f; } else { if (cur < 1) S.config.richTaxPrev = cur; S.config.richTaxF = 1; }
+        persist(); broadcast('config', effCfg()); audit(me.name, 'Rich-nation tax', null, b.on ? `on (above the line counts at ${Math.round(S.config.richTaxF * 100)}%)` : 'off'); }
       else if (op === 'big') { const nm = (x, lo, hi) => { const y = +x; return Number.isFinite(y) && y >= lo && y <= hi ? y : null; };
         const f = nm(b.bigFrom, 20, 2000), m = nm(b.bigMult, 1, 5), at = nm(b.richTaxAt, 1e9, 1e15), tf = nm(b.richTaxF, 0, 1), cx = nm(b.catchX, 0, 2);
         if ([f, m, at, tf, cx].some(x => x == null)) return send(res, 400, { error: 'Provinces from 20 to 2000, upkeep 1× to 5×, tax level at least $1B a day, tax share 0 to 1, catch-up 0 to 2.' });
