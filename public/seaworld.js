@@ -544,7 +544,7 @@ function seaworld(ctx, opts) {
   /* ================================================================= THE OPEN SEA: ships of real players */
   const CLS = { sloop: { n: 'Sloop', spd: 19, acc: 5, turn: 1.25 }, frigate: { n: 'Frigate', spd: 15, acc: 3.6, turn: .92 }, galleon: { n: 'Galleon', spd: 11, acc: 2.6, turn: .64 } };
   const OT = new Map(); // short id -> another captain's ship
-  let you = I.you, myUid = I.uid, PH = I.phrases || [], LOG = I.log || { d: [], b: 0 }, found = new Set(LOG.d || []), FLOT = new Set(I.flot || []), FAR = [], RUM = [], battlesOn = !!I.battles;
+  let SAILORS = I.sailors || 1, you = I.you, myUid = I.uid, PH = I.phrases || [], LOG = I.log || { d: [], b: 0 }, found = new Set(LOG.d || []), FLOT = new Set(I.flot || []), FAR = [], RUM = [], battlesOn = !!I.battles;
   function shipFor(u, name, col, cls, cos, isMe) { const n = ctx.nation(u) || { name, color: col }, colr = '#' + new THREE.Color(col || n.color || '#888').getHexString(), P = PAINT[cos && cos.paint] || null, D = SHIPS[cls] || SHIPS.frigate, fc = flagCanvas(u, n); cos = cos || { paint: 'nation', sail: 'flag', fig: 'none', trail: 'none' };
     const hullT = P ? hullFor(cos.paint, P[0], P[1], P[2]) : hullFor('n' + colr, '#6b4528', colr, '#d6ab52'), [mainT, sailT] = sailsFor(cos, colr, fc), flagT = tex(fc.c);
     const m = makeShip({ L: D.L, hullTex: hullT, mainTex: mainT, sailTex: sailT, flagTex: flagT, masts: D.masts, guns: D.guns }); scene.add(m);
@@ -600,14 +600,14 @@ function seaworld(ctx, opts) {
     if (k === 'm') panel('chart'); if (k === 'l') panel('log'); if (k === 'escape') panel(null); if (k === 'c') camMode = camMode ? 0 : 1; if (k === 'z') spy = true; if (k === 'x') setAnchor(!anchored); if (k === 'h' && target) openHail(); if (k === 'tab') { e.preventDefault(); cycleTarget(); } };
   const ku = e => { const k = e.key.toLowerCase(); keys[k] = false; if (k === 'z') spy = false; };
   window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
-  let stick = null, look = null, orbit = 0, pitch = 0, zoom = 1, camMode = 0, spy = false; const stk = () => root.querySelector('#svstick');
+  let lookEnd = 0, stick = null, look = null, orbit = 0, pitch = 0, zoom = 1, camMode = 0, spy = false; const stk = () => root.querySelector('#svstick');
   root.addEventListener('pointerdown', e => { audio(); if (e.target.closest('[data-ow],[data-sv],.owpan,.owcard,.owmod')) return; if (e.target !== cv) return;
     if (coarse && e.clientX < innerWidth * .5) { stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, thr0: thr }; const s = stk(); s.style.left = e.clientX + 'px'; s.style.top = e.clientY + 'px'; s.classList.add('on'); if (anchored) setAnchor(false); }
     else { look = { id: e.pointerId, x: e.clientX, y: e.clientY, o: orbit, p: pitch, t: performance.now() }; cv.setPointerCapture(e.pointerId); } });
   root.addEventListener('pointermove', e => { if (stick && e.pointerId === stick.id) { let dx = e.clientX - stick.x0, dy = e.clientY - stick.y0; const l = Math.hypot(dx, dy), m = 60; if (l > m) { dx *= m / l; dy *= m / l; } stick.dx = dx / m; stick.dy = dy / m; stk().firstChild.style.transform = `translate(${dx}px,${dy}px)`; }
     if (look && e.pointerId === look.id) { orbit = look.o - (e.clientX - look.x) * .006; pitch = clamp(look.p + (e.clientY - look.y) * .004, -.5, .9); } });
   const endP = e => { if (stick && e.pointerId === stick.id) { stick = null; stk().classList.remove('on'); stk().firstChild.style.transform = ''; rud = 0; }
-    if (look && e.pointerId === look.id) { const tap = performance.now() - look.t < 260 && Math.abs(orbit - look.o) < .03; look = null; if (tap) pickAt(e.clientX, e.clientY); } };
+    if (look && e.pointerId === look.id) { const tap = performance.now() - look.t < 260 && Math.abs(orbit - look.o) < .03; look = null; lookEnd = performance.now(); if (tap) pickAt(e.clientX, e.clientY); } };
   root.addEventListener('pointerup', endP); root.addEventListener('pointercancel', endP);
   root.addEventListener('wheel', e => { if (e.target.closest('.owpan')) return; zoom = clamp(zoom * (e.deltaY > 0 ? 1.1 : .9), .5, 3.2); }, { passive: true });
   // tap or click a ship (or its name) to pick it
@@ -625,7 +625,7 @@ function seaworld(ctx, opts) {
     if (op === 'who') { WHO.set(a[1], a); const [, k, u, name, col, cls, cos, rank, bloc, flot] = a; let S = OT.get(k); if (S && (S.cls !== cls || JSON.stringify(S.cos) !== JSON.stringify(cos))) { dropShip(S); OT.delete(k); S = null; }
       if (!S) { S = shipFor(u, name, col, cls, cos, false); S.k = k; OT.set(k, S); } S.rank = rank; S.bloc = bloc; S.flot = flot; S.lab.material.map.dispose(); S.lab.material.map = labelTex(name, FLOT.has(k) ? '#7cf0a0' : '#ffffff'); return; }
     if (op === 'gone') { const S = OT.get(a[1]); if (S) { dropShip(S); OT.delete(a[1]); if (target === a[1]) { target = null; renderCard(); } } return; }
-    if (op === 'far') { FAR = []; for (let i = 0; i < a[1].length; i += 3) FAR.push({ k: a[1][i], x: a[1][i + 1] * 10, z: a[1][i + 2] * 10 }); const tn = sNow(); for (const [k, S] of OT) if (tn - (S.seenAt || 0) > 4000 && !FAR.some(f => f.k === k)) { S.buf = []; } return; }
+    if (op === 'far') { if (a[2] != null) SAILORS = a[2]; FAR = []; for (let i = 0; i < a[1].length; i += 3) FAR.push({ k: a[1][i], x: a[1][i + 1] * 10, z: a[1][i + 2] * 10 }); const tn = sNow(); for (const [k, S] of OT) if (tn - (S.seenAt || 0) > 4000 && !FAR.some(f => f.k === k)) { S.buf = []; } return; }
     if (op === 'rum') { RUM = a[1]; return; }
     if (op === 'fix') { if (typeof FREE !== 'undefined' && FREE) return; ME.x = a[1]; ME.z = a[2]; return; }
     if (op === 'note') { msg(a[1], a[2] || '', 3200); return; }
@@ -841,6 +841,8 @@ function seaworld(ctx, opts) {
     for (const l of flashL) if (l.intensity > 0) { l.intensity *= Math.pow(.0004, dt); if (l.intensity < 5) { l.intensity = 0; l.color.setHex(0xffa04a); } }
     stepDebris(dt); weatherStep(dt); FX.step(dt, wind); SM.step(dt, wind);
     // camera: behind your ship; Z for the spyglass; C for a view from above
+    /* after you drag to look around, the camera swings back behind your ship by itself (2 seconds after you let go), so you never end up looking at your ship from the front */
+    if (!look && !spy && now - lookEnd > 2000) { orbit = Math.atan2(Math.sin(orbit), Math.cos(orbit)); const k = 1 - Math.pow(.25, dt); orbit -= orbit * k; pitch -= pitch * k; if (Math.abs(orbit) < .002) orbit = 0; }
     const fy = ME.yaw + orbit, fx = -Math.sin(fy), fz = -Math.cos(fy), portrait = innerWidth < innerHeight; let want, lookAt, fov = portrait ? 66 : 50;
     if (spy) { want = new THREE.Vector3(ME.x - fx * 2, hMe + 9, ME.z - fz * 2); lookAt = new THREE.Vector3(ME.x + fx * 400, hMe + 6 - pitch * 120, ME.z + fz * 400); fov = 13; }
     else if (camMode === 1) { want = new THREE.Vector3(ME.x - fx * 10, 220 * zoom, ME.z - fz * 10 + 1); lookAt = new THREE.Vector3(ME.x, 0, ME.z); }
@@ -876,7 +878,7 @@ function seaworld(ctx, opts) {
     g.fillStyle = '#ffd36b'; g.beginPath(); g.moveTo(Wd / 2, 2); g.lineTo(Wd / 2 - 6, -4); g.lineTo(Wd / 2 + 6, -4); g.fill(); g.fillRect(Wd / 2 - 1, 0, 2, 18); }
   function hudTick(t) { const D = wxInfo ? wxInfo.D : null, hh = D ? Math.floor(D.hour) : 12, mm = D ? Math.floor((D.hour % 1) * 60) : 0, st = wxInfo ? wxInfo.storm : 0, fg = wxInfo ? wxInfo.fog : 0;
     const sky_ = st > .6 ? '⛈ Storm' : st > .3 ? '🌧 Squalls' : fg > .45 ? '🌫 Fog' : D && D.night > .6 ? (st > .15 ? '🌙 Cloudy night' : '🌙 Night') : D && D.dusk > .4 ? (D.rising ? '🌅 Dawn' : '🌅 Dusk') : '☀️ Clear';
-    const wa = wxInfo ? wxInfo.wind.a : 0, from = bearingTxt(-Math.cos(wa), -Math.sin(wa)); $('owwx').innerHTML = `<span>${sky_}</span><span>🕰 ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}</span><span>💨 ${wxInfo ? wxInfo.wind.kn + 6 * Math.round(st * 3) : 0} kn from ${from}</span>`;
+    const wa = wxInfo ? wxInfo.wind.a : 0, from = bearingTxt(-Math.cos(wa), -Math.sin(wa)); $('owwx').innerHTML = `<span>${sky_}</span><span>🕰 ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}</span><span>💨 ${wxInfo ? wxInfo.wind.kn + 6 * Math.round(st * 3) : 0} kn from ${from}</span><span title="Real players sailing the open sea right now, you included">⛵ ${SAILORS} captain${SAILORS === 1 ? '' : 's'} at sea</span>`;
     const pos = pointOfSail(ME.yaw), kn = Math.round(Math.abs(ME.v) * 1.94); const rel = wa - Math.atan2(-Math.cos(ME.yaw), -Math.sin(ME.yaw));
     const sb = $('owsail'); if (!sb.firstChild) { sb.innerHTML = `<div class="owspd"><b id="owkn">0</b><small>knots</small></div><div class="owsl"><div class="svsails" id="owpips"></div><div class="owpos" id="owpos"></div></div><div class="owwind" title="Wind direction"><i id="owwa">➜</i><small>wind</small></div><button type="button" class="svbtn sq" data-ow="anchor" id="owanc" aria-label="Drop or raise anchor">⚓</button>`; }
     const setT = (id, v) => { const e = $(id); if (e && e.textContent !== String(v)) e.textContent = v; }; setT('owkn', kn);

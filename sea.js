@@ -261,7 +261,7 @@ module.exports = function makeSea(H) {
     OWC.set(me.id, c); owByK.set(c.k, c);
     sock.on('data', dd => { c.buf = c.buf.length ? Buffer.concat([c.buf, dd]) : dd; if (c.buf.length > 16384) return wsClose(c); parse(c); }); sock.on('close', () => { c.open = false; onClose(c); }); sock.on('error', () => wsClose(c));
     const L = owLog(me.id); for (const [fid, f] of flots) if (f.has(me.id)) c.flot = fid;
-    owSend(c, ['init', { you: c.k, uid: me.id, now: now_(), x, z, yaw, cls: c.cls, cos: c.cos, name: c.name, phrases: PHRASES, battles: !!CFG().on, log: { d: L.d, b: L.b, bl: L.bl || [], rw: L.rw, rl: L.rl, esc: L.esc, met: L.met, nm: Math.round(L.nm * 10) / 10 }, flot: c.flot ? [...flots.get(c.flot)].map(x => (OWC.get(x) || {}).k).filter(Boolean) : [] }]);
+    owSend(c, ['init', { sailors: OWC.size, you: c.k, uid: me.id, now: now_(), x, z, yaw, cls: c.cls, cos: c.cos, name: c.name, phrases: PHRASES, battles: !!CFG().on, log: { d: L.d, b: L.b, bl: L.bl || [], rw: L.rw, rl: L.rl, esc: L.esc, met: L.met, nm: Math.round(L.nm * 10) / 10 }, flot: c.flot ? [...flots.get(c.flot)].map(x => (OWC.get(x) || {}).k).filter(Boolean) : [] }]);
     if (head && head.length) { c.buf = head; parse(c); } return true; }
   function owSave(c) { S.seaw.pos[c.uid] = [Math.round(c.x), Math.round(c.z), Math.round(c.yaw * 100) / 100, now_()]; c.savedAt = now_(); }
   function owClose(c) { if (OWC.get(c.uid) !== c) return; OWC.delete(c.uid); owByK.delete(c.k); owSave(c); persist();
@@ -333,7 +333,7 @@ module.exports = function makeSea(H) {
       const flat = []; c.sent = c.sent || new Map(); for (const o of near) { const sig = Math.round(o.x * 2) + ',' + Math.round(o.z * 2) + ',' + Math.round(o.yaw * 30) + ',' + o.st, pv = c.sent.get(o.k), age = pv ? owTick - pv[0] : 99;
         if (pv && ((pv[1] === sig && age < 8) || (owDist(c, o) > 900 && age < 2))) continue; c.sent.set(o.k, [owTick, sig]); flat.push(o.k, Math.round(o.x * 10), Math.round(o.z * 10), Math.round(o.yaw * 100), Math.round(o.v * 10), o.st); }
       if (flat.length || owTick % 8 === 0) owSend(c, ['n', t, flat]);
-      if (owTick % 8 === (c.k % 8)) { const far = []; for (const o of all) { if (o === c) continue; const d = owDist(c, o), mate = c.flot && o.flot === c.flot; if ((d >= OW_NEAR && d < OW_FAR) || (mate && d >= OW_NEAR)) { if (!c.known.has(o.k)) { c.known.add(o.k); owSend(c, owWho(o)); } far.push(o.k, Math.round(o.x / 10), Math.round(o.z / 10)); } } owSend(c, ['far', far]); }
+      if (owTick % 8 === (c.k % 8)) { const far = []; for (const o of all) { if (o === c) continue; const d = owDist(c, o), mate = c.flot && o.flot === c.flot; if ((d >= OW_NEAR && d < OW_FAR) || (mate && d >= OW_NEAR)) { if (!c.known.has(o.k)) { c.known.add(o.k); owSend(c, owWho(o)); } far.push(o.k, Math.round(o.x / 10), Math.round(o.z / 10)); } } owSend(c, ['far', far, OWC.size]); }
       if (owTick % 120 === (c.k % 120)) { const rum = []; for (const o of all) { if (o === c || owDist(c, o) < OW_FAR || (c.flot && o.flot === c.flot)) continue; const gx = Math.round(o.x / 1500) * 1500 + (SW.hash(o.k, Math.floor(t / 6e5)) - .5) * 900, gz = Math.round(o.z / 1500) * 1500 + (SW.hash(Math.floor(t / 6e5), o.k) - .5) * 900; rum.push([o.name, Math.round(gx), Math.round(gz), o.col]); } owSend(c, ['rum', rum.slice(0, 40)]); }
       if (t - c.savedAt > 60e3) { owSave(c); const L = owLog(c.uid); owSend(c, ['log', { b: L.b, rw: L.rw, rl: L.rl, esc: L.esc, met: L.met, nm: Math.round(L.nm * 10) / 10 }]); }
       if (t - c.seen > 75e3) wsClose(c); }
