@@ -145,7 +145,8 @@ module.exports = function makeSea(H) {
     ships: m.ships.map(s => [s.sid, s.u, s.name, s.col, s.cls, s.team, s.cos, Math.round(s.max)]), cls: CLS, zone: m.zone, res: m.res || null }]); }
 
   /* ---------- WebSocket (RFC 6455, text frames only) ---------- */
-  function wsSend(c, str) { if (!c.open) return; try { const p = Buffer.from(str), n = p.length, h = n < 126 ? Buffer.from([0x81, n]) : n < 65536 ? Buffer.from([0x81, 126, n >> 8, n & 255]) : (() => { const b = Buffer.alloc(10); b[0] = 0x81; b[1] = 127; b.writeBigUInt64BE(BigInt(n), 2); return b; })(); c.out += n + h.length; c.sock.write(Buffer.concat([h, p])); } catch (e) { wsClose(c); } }
+  let OUT = 0;
+  function wsSend(c, str) { if (!c.open) return; try { const p = Buffer.from(str), n = p.length, h = n < 126 ? Buffer.from([0x81, n]) : n < 65536 ? Buffer.from([0x81, 126, n >> 8, n & 255]) : (() => { const b = Buffer.alloc(10); b[0] = 0x81; b[1] = 127; b.writeBigUInt64BE(BigInt(n), 2); return b; })(); c.out += n + h.length; OUT += n + h.length; c.sock.write(Buffer.concat([h, p])); } catch (e) { wsClose(c); } }
   function wsClose(c) { if (!c.open) return; c.open = false; try { c.sock.end(Buffer.from([0x88, 0])); } catch (e) {} try { c.sock.destroy(); } catch (e) {} onClose(c); }
   function upgrade(req, sock, head) { let u; try { u = new URL(req.url, 'http://x'); } catch (e) { return sock.destroy(); } if (u.pathname !== '/ws/sea') return false;
     const key = req.headers['sec-websocket-key'], me = auth(req); if (!key || String(req.headers.upgrade || '').toLowerCase() !== 'websocket' || !sameOrigin(req) || !me) { try { sock.end('HTTP/1.1 403 Forbidden\r\n\r\n'); } catch (e) {} return true; }
@@ -223,5 +224,5 @@ module.exports = function makeSea(H) {
       if (Array.isArray(b.ffaPr)) c.ffaPr = b.ffaPr.slice(0, 3).map(x => clamp(x | 0, 0, 100)); if (b.maxMatches != null) c.maxMatches = clamp(b.maxMatches | 0, 1, 20); if (b.spect != null) c.spect = clamp(b.spect | 0, 0, 200); S.config.sea = c; persist(); audit(me.name, 'Sea battles settings changed', null, JSON.stringify(c).slice(0, 300)); pushLobby(); return { ok: 1, msg: 'Saved.' }; }
     if (op === 'end') { const m = matches.get(String(b.id || '')); if (!m || m.state === 'over') return { error: 'That battle has already ended.' }; finish(m, null); audit(me.name, 'Ended a sea battle', null, m.id); return { ok: 1, msg: 'Battle ended (decided by the health left).' }; }
     return { error: 'Unknown action.' }; }
-  return { upgrade, view, api, admin, adminView, CLS, matches, refundAll, _test: { createMatch, step, finish } };
+  return { upgrade, view, api, admin, adminView, CLS, matches, refundAll, bytesOut: () => OUT, conns: () => [...matches.values()].reduce((a, m) => a + m.conns.size, 0), _test: { createMatch, step, finish } };
 };

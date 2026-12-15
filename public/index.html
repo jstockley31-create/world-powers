@@ -4914,7 +4914,19 @@ function fastFrame(){if(gHold())return;if(!st.baseOk||!st.el||!st.el.isConnected
   const sharp=!coarse&&(window.devicePixelRatio||1)<=1.5;
   if(idle){st.rot=[(st.rot[0]+(sharp?.3:.2))%360,st.rot[1],0];if(!sharp)moving();redraw()}spinT=setTimeout(spinTick,idle?(sharp?120:80):500)}
  function spin(on){st.spin=!!on;if(on&&!spinT)spinT=setTimeout(spinTick,400);if(!on&&spinT){clearTimeout(spinT);spinT=0}}
- return{moonArt,geo:()=>({w:st.w,h:st.h,r:radius(),mode:st.mode}),off:()=>gOff(),SEA,seaLane,berth,seaSpot,seaAt,spin,xy:c=>{try{return proj(c)}catch(e){return null}},fit:()=>{if(st.el&&st.el.isConnected){size();redraw()}},attach,redraw,mapChanged,softRedraw,nukeFlash,ripple,preview,cata,reveal,flyTo,flyToVis,missile,stopMissile,nukePhase,coarse,strike,burn,firesOut,ntest,kick,st,venueIcon:(c2,k,col)=>{try{const g=c2.getContext('2d');g.clearRect(0,0,c2.width,c2.height);gx=g;gdVenue(k,c2.width/2,c2.height/2+6,c2.width/30,col,performance.now(),false)}finally{gx=ctx}},zoom:f=>{st.scale=clamp(st.scale*f,minZ(),9);redraw()}}})();
+ /* Dec 14: the whole map painted flat once (longitude across, latitude down), for the sign-in page's globe, which the graphics chip spins */
+ function equi(TW,TH){const k=document.createElement('canvas');k.width=TW;k.height=TH;const c=k.getContext('2d'),OWN=W?W.OWN:{},pr=q=>[(q[0]+180)/360*TW,(90-q[1])/180*TH],sc=TW/4096*1.15;
+  /* rings drawn straight in longitude and latitude; a ring that runs over the date line is unwrapped and drawn again one world-width over */
+  const pth=geo=>{for(const poly of geo.coordinates)for(const ring of poly){let pl=null,off=0,mn=1e9,mx=-1e9;const pts=ring.map(q=>{let L=q[0];if(pl!=null){while(L+off-pl>180)off-=360;while(L+off-pl<-180)off+=360}L+=off;pl=L;const x=(L+180)/360*TW;mn=Math.min(mn,x);mx=Math.max(mx,x);return[x,(90-q[1])/180*TH]});for(const sh of[0,mn<0?TW:0,mx>TW?-TW:0]){if(sh===0&&pts!==pts)continue;pts.forEach((q,i)=>i?c.lineTo(q[0]+sh,q[1]):c.moveTo(q[0]+sh,q[1]));c.closePath();if(!(mn<0||mx>TW))break}}};
+  const grp=new Map();for(const p of P){if(!p||!p.geo)continue;const o=OWN[p.id],fill=o&&A[o.u]?A[o.u].color:(p.ci===ICE_CI?'#c9d8e2':TYPE[p.t].col),key=(o?'o':'u')+fill;let g=grp.get(key);if(!g)grp.set(key,g=[]);g.push(p)}
+  c.lineJoin='round';c.lineCap='round';for(const[key,list]of grp){c.beginPath();for(const p of list)pth(p.geo);c.globalAlpha=key[0]==='o'?.88:1;c.fillStyle=c.strokeStyle=key.slice(1);c.fill('evenodd');c.lineWidth=.9*sc;c.stroke()}c.globalAlpha=1;
+  const E=edges(),toXY=(u,i)=>[(Math.atan2(u[i+1],u[i])/Math.PI+1)*TW/2,(.5-Math.asin(Math.max(-1,Math.min(1,u[i+2])))/Math.PI)*TH],sg=(pt,u,i)=>{const a=toXY(u,i),b=toXY(u,i+3);if(Math.abs(a[0]-b[0])>TW/2)return;pt.moveTo(a[0],a[1]);pt.lineTo(b[0],b[1])};
+  {const dk=new Path2D(),lt=new Path2D();for(const p of P){if(!p)continue;const e=E[p.id],po=OWN[p.id],pu=po?po.u:null,l=lumOf(po&&A[po.u]?A[po.u].color:(p.ci===ICE_CI?'#c9d8e2':TYPE[p.t].col));for(let i=0;i<e.nb.length;i++){const q=e.nb[i];if(q<0||q<p.id)continue;const qo=OWN[q];if((qo?qo.u:null)!==pu)continue;const lq=lumOf(qo&&A[qo.u]?A[qo.u].color:(P[q].ci===ICE_CI?'#c9d8e2':TYPE[P[q].t].col));sg(Math.max(l,lq)<.2?lt:dk,e.u,i*6)}}c.strokeStyle='rgba(7,12,19,.74)';c.lineWidth=.85*sc;c.stroke(dk);c.strokeStyle='rgba(200,212,228,.36)';c.lineWidth=.8*sc;c.stroke(lt)}
+  {const C=countryEdges(),cp=new Path2D();for(const p of P){if(!p)continue;for(const i of C[p.id])sg(cp,E[p.id].u,i*6)}c.strokeStyle='rgba(255,224,150,.22)';c.lineWidth=4*sc;c.stroke(cp);c.strokeStyle='rgba(255,230,170,.85)';c.lineWidth=1.15*sc;c.stroke(cp)}
+  {const pb=new Path2D();for(const p of P){if(!p)continue;const o=OWN[p.id];if(!o)continue;const e=E[p.id];for(let i=0;i<e.nb.length;i++){const n=e.nb[i];if(n<0)continue;const no=OWN[n];if(no&&no.u===o.u)continue;sg(pb,e.u,i*6)}}c.strokeStyle='rgba(3,7,12,.7)';c.lineWidth=3.4*sc;c.stroke(pb);c.strokeStyle='rgba(255,255,255,.9)';c.lineWidth=1.15*sc;c.stroke(pb)}
+  for(const n of Object.values(A)){const p=P[n.cap];if(!p)continue;const xy=pr(p.c);c.beginPath();c.arc(xy[0],xy[1],3*sc,0,7);c.fillStyle='#fff';c.fill();c.lineWidth=1.4*sc;c.strokeStyle='#0b1118';c.stroke()}
+  return k}
+ return{equi,moonArt,geo:()=>({w:st.w,h:st.h,r:radius(),mode:st.mode}),off:()=>gOff(),SEA,seaLane,berth,seaSpot,seaAt,spin,xy:c=>{try{return proj(c)}catch(e){return null}},fit:()=>{if(st.el&&st.el.isConnected){size();redraw()}},attach,redraw,mapChanged,softRedraw,nukeFlash,ripple,preview,cata,reveal,flyTo,flyToVis,missile,stopMissile,nukePhase,coarse,strike,burn,firesOut,ntest,kick,st,venueIcon:(c2,k,col)=>{try{const g=c2.getContext('2d');g.clearRect(0,0,c2.width,c2.height);gx=g;gdVenue(k,c2.width/2,c2.height/2+6,c2.width/30,col,performance.now(),false)}finally{gx=ctx}},zoom:f=>{st.scale=clamp(st.scale*f,minZ(),9);redraw()}}})();
 function showTip(h,e){const t=$('tip');if(h==null){t.style.display='none';return}const u=owner(h),p=P[h];t.innerHTML=`<b>${esc(pname(h))}</b><span class="mu">${TYPE[p.t].n}${p.m?' · mountains':''}${p.r?' · river':''}${p.co?' · coast':''}</span>${u?`<br><span style="color:${esc(A[u].color)}">${esc(A[u].name)}</span>${W.OWN[h].cap?' · capital':''}`:'<br><span class="mu">Unclaimed</span>'}`;t.style.display='block';t.style.left=Math.min(innerWidth-270,e.clientX+14)+'px';t.style.top=(e.clientY+14)+'px'}
 function hideTip(){$('tip').style.display='none'}
 /* Dec 12 (owner): the Moon sits in the top left corner of every globe, above the map so it shows at any zoom */
@@ -11081,10 +11093,46 @@ addEventListener('scroll',()=>{const t=$('amtTip');if(t&&t.style.display==='bloc
 window.addEventListener('wp-sup',()=>{lastChatKey='';lastTeamKey='';if(loaded){render();renderChat(true);try{GL.redraw()}catch(e){}}});
 window.addEventListener('wp-lastwords',()=>{const w=$('fallwords'),f=X().fallen;if(w&&f)w.innerHTML=lastWordsHTML(f);else if(!me)render()});
 window.addEventListener('wp-fallen',()=>{page='overview';found_={hex:null,color:null,gov:'dem',name:''};closeModal();SND.play('lose');if(loaded)refreshSoon();$('main').scrollTop=0});
-window.addEventListener('wp-login',()=>{const host=document.getElementById('authGlobe');if(!host)return;refreshW();GL.st.scale=1.25;GL.attach(host,'bg');GL.st.bgq=1;let lt=0,n=0,sum=0;
- /* the globe turns at the same speed on every computer (by the clock, not by the frame). If frames take too long, the picture gets a little softer until it turns smoothly. */
+/* Dec 14: the sign-in globe. The map is painted flat once and the graphics chip wraps it round a sphere and turns it, so it spins smoothly on any computer
+   without redrawing thousands of provinces every frame (that made it skip and jump). Computers without WebGL2 keep the old drawn globe. */
+function bgGlobe(host){const cv=document.createElement('canvas');cv.style.cssText='position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .6s';const gl=cv.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,powerPreference:'low-power'});if(!gl)return false;
+ const VS='#version 300 es\nin vec2 p;void main(){gl_Position=vec4(p,0.,1.);}',
+ FS=`#version 300 es
+precision highp float;uniform sampler2D T;uniform vec2 res,ctr;uniform float R,lam,phi,dpr;out vec4 o;
+float h21(vec2 q){q=fract(q*vec2(123.34,456.21));q+=dot(q,q+45.32);return fract(q.x*q.y);}
+void main(){vec2 px=vec2(gl_FragCoord.x,res.y-gl_FragCoord.y);vec2 d=(px-ctr)/R;d.y=-d.y;float r2=dot(d,d),rr=sqrt(r2),aa=1.5*dpr/R;
+ vec4 col=vec4(0.);
+ vec2 cell=floor(px/(7.*dpr));float hs=h21(cell);if(hs>.972){vec2 sp=(cell+.5+(vec2(h21(cell+3.1),h21(cell+7.7))-.5)*.7)*7.*dpr;float st=smoothstep(1.3*dpr,0.,length(px-sp));col=vec4(vec3(.86,.9,1.)*st*(.15+.5*h21(cell+1.9)),st*(.15+.5*h21(cell+1.9)));}
+ if(rr>.96&&rr<1.16){float t=(rr-.96)/.2;float a=t<.35?mix(.38,.14,t/.35):mix(.14,0.,(t-.35)/.65);vec3 g=t<.35?mix(vec3(110,175,255)/255.,vec3(76,154,255)/255.,t/.35):vec3(76,154,255)/255.;col=vec4(g*a,a)+col*(1.-a);}
+ if(rr<1.+aa){float dz=sqrt(max(0.,1.-r2));float cp=cos(phi),sp=sin(phi),cl=cos(lam),sl=sin(lam);
+  float x=dz*cp+d.y*sp,z=d.y*cp-dz*sp,y=d.x;float a=x*cl+y*sl,b=y*cl-x*sl;float lon=atan(b,a),lat=asin(clamp(z,-1.,1.));
+  vec2 uv=vec2(lon/6.2831853+.5,.5-lat/3.1415927);vec2 dx=dFdx(uv),dy=dFdy(uv);dx.x-=floor(dx.x+.5);dy.x-=floor(dy.x+.5);vec4 tx=textureGrad(T,uv,dx,dy);
+  float t=clamp((length(d-vec2(-.4,.45))-.05)/1.25,0.,1.);vec3 oc=t<.55?mix(vec3(.122,.325,.471),vec3(.055,.173,.282),t/.55):mix(vec3(.055,.173,.282),vec3(.024,.082,.141),(t-.55)/.45);
+  float gt=length(d-vec2(-.36,.42))/.42;oc=mix(oc,vec3(.78,.88,1.),.16*clamp(1.-gt,0.,1.));
+  vec3 c=oc*(1.-tx.a)+tx.rgb;
+  float lt=clamp(length(d-vec2(-.5,.55))/1.25,0.,1.);if(lt<.42)c=mix(c,vec3(1.,.97,.9),.13*(1.-lt/.42));else if(lt<.78)c=mix(c,vec3(0.,.016,.055),.18*(lt-.42)/.36);else c=mix(c,vec3(0.,.016,.055),mix(.18,.5,(lt-.78)/.22));
+  float lb=(rr-.84)/.16;if(lb>0.){float la=lb<.75?.07*lb/.75:mix(.07,.26,(lb-.75)/.25);c=mix(c,vec3(.55,.78,1.),la);}
+  float rim=smoothstep(1.2*dpr/R,0.,abs(rr-1.+.5*dpr/R));c=mix(c,vec3(.67,.84,1.),.5*rim);
+  float cov=smoothstep(1.+aa,1.-aa,rr);col=vec4(c*cov,cov)+col*(1.-cov);}
+ o=col;}`;
+ const sh=(t,src)=>{const s_=gl.createShader(t);gl.shaderSource(s_,src);gl.compileShader(s_);if(!gl.getShaderParameter(s_,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s_));return s_};
+ let pg;try{pg=gl.createProgram();gl.attachShader(pg,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pg,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pg);if(!gl.getProgramParameter(pg,gl.LINK_STATUS))throw new Error('link')}catch(e){return false}
+ gl.useProgram(pg);const bf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);const lp=gl.getAttribLocation(pg,'p');gl.enableVertexAttribArray(lp);gl.vertexAttribPointer(lp,2,gl.FLOAT,false,0,0);
+ const U={};for(const n of['res','ctr','R','lam','phi','dpr'])U[n]=gl.getUniformLocation(pg,n);
+ const tex=gl.createTexture(),TW=gl.getParameter(gl.MAX_TEXTURE_SIZE)>=8192&&(window.devicePixelRatio||1)>1.2?8192:4096;
+ let sig='',builtT=0;const ownSig=()=>{const O=W?W.OWN:{};let h=0,n=0;for(const k in O){const u=O[k]&&O[k].u;if(!u)continue;n++;const s_=k+u+(A[u]&&A[u].color||'');for(let i=0;i<s_.length;i++)h=(h*31+s_.charCodeAt(i))|0}return n+':'+h};
+ const build=()=>{sig=ownSig();builtT=Date.now();let k;try{k=GL.equi(TW,TW/2)}catch(e){return}gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,k);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);const an=gl.getExtension('EXT_texture_filter_anisotropic');if(an)gl.texParameterf(gl.TEXTURE_2D,an.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)))};
+ host.appendChild(cv);build();let lost=false;cv.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true});
+ let lam=-10,lt=0,dpr=1,w=0,h=0;const fit=()=>{const r=host.getBoundingClientRect();dpr=Math.min(2,window.devicePixelRatio||1);w=Math.max(100,r.width);h=Math.max(100,r.height);cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)};fit();let ro;try{ro=new ResizeObserver(fit);ro.observe(host)}catch(e){addEventListener('resize',fit)}
+ requestAnimationFrame(()=>cv.style.opacity='1');
+ const frame=t=>{if(!host.isConnected||lost){try{ro&&ro.disconnect()}catch(e){}if(lost&&host.isConnected){cv.remove();oldGlobe(host)}return}const dt=lt?Math.min(50,t-lt):16.7;lt=t;
+  if(!document.hidden){lam+=.0048*dt;if(Date.now()-builtT>60e3&&ownSig()!==sig)build();
+   const R_=Math.min(w,h)*.46*1.25*dpr;gl.viewport(0,0,cv.width,cv.height);gl.uniform2f(U.res,cv.width,cv.height);gl.uniform2f(U.ctr,cv.width/2,cv.height/2);gl.uniform1f(U.R,R_);gl.uniform1f(U.lam,lam*Math.PI/180);gl.uniform1f(U.phi,-18*Math.PI/180);gl.uniform1f(U.dpr,dpr);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLES,0,3)}
+  requestAnimationFrame(frame)};requestAnimationFrame(frame);return true}
+function oldGlobe(host){GL.st.scale=1.25;GL.attach(host,'bg');GL.st.bgq=1;let lt=0,n=0,sum=0;
  const spin=t=>{if(!host.isConnected){GL.st.bgq=1;return}const dt=lt?Math.min(100,t-lt):16.7;lt=t;if(!document.hidden){GL.st.rot=[GL.st.rot[0]+.0048*dt,-18,0];GL.redraw();
-   if(dt<100){sum+=dt;if(++n>=24){const avg=sum/n;n=0;sum=0;if(avg>26&&GL.st.bgq>.5){GL.st.bgq=GL.st.bgq>.8?.72:.5;GL.fit()}}}}requestAnimationFrame(spin)};requestAnimationFrame(spin)});
+   if(dt<100){sum+=dt;if(++n>=24){const avg=sum/n;n=0;sum=0;if(avg>26&&GL.st.bgq>.5){GL.st.bgq=GL.st.bgq>.8?.72:.5;GL.fit()}}}}requestAnimationFrame(spin)};requestAnimationFrame(spin)}
+window.addEventListener('wp-login',()=>{const host=document.getElementById('authGlobe');if(!host||host.dataset.on)return;host.dataset.on='1';refreshW();let ok=false;try{ok=bgGlobe(host)}catch(e){ok=false}if(!ok)oldGlobe(host)});
 // ================= boot =================
 refreshW();
 (async()=>{renderSide();
