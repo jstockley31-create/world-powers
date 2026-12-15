@@ -48,10 +48,17 @@ function arena(ctx) {
    <label class="b3auto"><input type="checkbox" id="b3auto"> Auto-fire</label><div class="b3keys">${coarse ? 'Drag on the left to steer' : 'WASD / arrows to steer · Space to fire · F auto-fire'}</div></div>
   <div class="b3msg" id="b3msg" aria-live="polite"></div>
   <div class="b3stick" id="b3stick"><i></i></div>
-  <div class="b3help" id="b3help"><div><b>⚓ Sea battle</b><p>${coarse ? 'Drag anywhere on the left half to steer your ship.' : 'Steer with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys.'} Fire with ${coarse ? 'the Fire button' : '<kbd>Space</kbd> or the Fire button'} (or switch on Auto-fire).</p>
+  <div class="b3help" id="b3help"><div><b>⚓ Sea battle</b><p>${coarse ? 'Drag anywhere on the left half to steer your ship.' : 'Steer with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys.'} Fire with ${coarse ? 'the Fire button' : '<kbd>Space</kbd> or the Fire button'}, or switch on Auto-fire. Critical hits (double damage) are pure luck: about 1 shot in 10.</p>
    <p><span class="b3red">Red circles</span> show where the boss will strike next: sail out of them before they fill up! If your hull breaks, your ship sinks and comes back after a short repair.</p><p>💚 Sail close to an ally to repair each other. Every shot costs a few troops.</p><p>⏸ Need a break? Your ship and your damage are kept: come back from the banner any time before the boss is beaten.</p><button type="button" data-b3="help">Let's go!</button></div></div>
   <div class="b3end" id="b3end"></div>`;
   document.body.appendChild(root); document.body.classList.add('b3on');
+  // phones: steering with one finger while tapping Fire with another looked like a pinch, and double-tapping Fire zoomed the page. The page can't zoom while the battle is open.
+  const vp = document.querySelector('meta[name=viewport]'), vp0 = vp ? vp.getAttribute('content') : null; if (vp) vp.setAttribute('content', 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover');
+  const noZoom = e => { e.preventDefault(); }, noMulti = e => { if (e.touches && e.touches.length > 1) e.preventDefault(); };
+  document.addEventListener('gesturestart', noZoom, { passive: false }); document.addEventListener('gesturechange', noZoom, { passive: false }); document.addEventListener('dblclick', noZoom, { passive: false }); document.addEventListener('touchmove', noMulti, { passive: false });
+  root.addEventListener('touchmove', e => { if (!e.target.closest('.b3qm,.b3help>div,.b3end>div')) e.preventDefault(); }, { passive: false });
+  const fb0 = root.querySelector('[data-b3="fire"]'); // one tap, one shot, straight away (no double-tap zoom)
+  fb0.addEventListener('touchstart', e => { e.preventDefault(); fire(); }, { passive: false }); fb0.addEventListener('touchend', e => { e.preventDefault(); }, { passive: false });
   const $ = id => root.querySelector('#' + id), cv = root.querySelector('.b3c');
   let muted = false; try { muted = localStorage.getItem('b3mute') === '1'; } catch (e) {} root.querySelector('[data-b3="mute"]').textContent = muted ? '🔇' : '🔊';
   try { if (localStorage.getItem('b3help') === '1') $('b3help').remove(); } catch (e) {}
@@ -399,7 +406,7 @@ function arena(ctx) {
 
   /* ================= controls ================= */
   const keys = {}; const kd = e => { if (e.target && /input|textarea|select/i.test(e.target.tagName) && e.target.type !== 'checkbox') return; const k = e.key.toLowerCase(); keys[k] = true;
-    if (k === ' ' || k === 'enter') { e.preventDefault(); fire(); } if (k === 'f') auto.checked = !auto.checked; if (k === 'escape') close(); if (k.startsWith('arrow')) e.preventDefault(); audio(); };
+    if (k === ' ' || k === 'enter') { e.preventDefault(); if (!e.repeat) fire(); } if (k === 'f') auto.checked = !auto.checked; if (k === 'escape') close(); if (k.startsWith('arrow')) e.preventDefault(); audio(); };
   const ku = e => { keys[e.key.toLowerCase()] = false; }; window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
   const auto = $('b3auto'); let stick = null; const stk = $('b3stick');
   root.addEventListener('pointerdown', e => { audio(); if (e.target.closest('[data-b3]') || e.target !== cv) return; $('b3qm').classList.remove('on');
@@ -531,7 +538,7 @@ function arena(ctx) {
   function close(silent) { if (!alive) return; alive = false; cancelAnimationFrame(raf); removeEventListener('resize', size); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('wp-bossa', onB); window.removeEventListener('wp-boss', onV);
     if (!done && myIn) ctx.api('POST', '/api/boss', { op: 'leave' }).catch(() => {}); try { if (AC) AC.close(); } catch (e) {}
     try { scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { for (const k of ['map', 'emissiveMap']) if (m[k]) m[k].dispose(); m.dispose(); }); }); reflRT && reflRT.dispose(); envCube && envCube.dispose(); pmrem && pmrem.dispose(); composer && composer.dispose && composer.dispose(); renderer && renderer.dispose(); } catch (e) {}
-    root.remove(); document.body.classList.remove('b3on'); R = null; if (!silent && ctx.onClose) ctx.onClose(); }
+    root.remove(); document.body.classList.remove('b3on'); try { if (vp && vp0 != null) vp.setAttribute('content', vp0); document.removeEventListener('gesturestart', noZoom); document.removeEventListener('gesturechange', noZoom); document.removeEventListener('dblclick', noZoom); document.removeEventListener('touchmove', noMulti); } catch (e) {} R = null; if (!silent && ctx.onClose) ctx.onClose(); }
   addEventListener('resize', size);
   setQuality(qName); markQ();
   (async () => { try { const r = await ctx.api('POST', '/api/boss', { op: 'join' }); myX = r.x; myY = r.y; myHull = r.hull; if (r.sunk) mySunk = r.sunk; SHOT = r.shot || SHOT; myIn = true; const n = ctx.nation(me) || {}; const S = shipFor(me, n.name, n.color); S.x = myX; S.y = myY;
@@ -543,7 +550,7 @@ function arena(ctx) {
 }
 
 function injectCss() { if (document.getElementById('b3css')) return; const s = document.createElement('style'); s.id = 'b3css'; s.textContent = `
-#b3d{position:fixed;inset:0;z-index:9000;background:#05080c;color:#f2f5f8;font-family:Inter,system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
+#b3d{position:fixed;inset:0;z-index:9000;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;background:#05080c;color:#f2f5f8;font-family:Inter,system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
 body.b3on{overflow:hidden}
 #b3d .b3c{position:absolute;inset:0;width:100%;height:100%;display:block}
 #b3d .b3load{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(circle at 50% 40%,#122333,#05080c);z-index:5;font-size:18px}#b3d .b3load small{color:#9fb0c0}
@@ -567,7 +574,7 @@ body.b3on{overflow:hidden}
 #b3d .b3hull i{display:block;height:100%;background:linear-gradient(90deg,#2fbf62,#7cf0a0);transition:width .3s}#b3d .b3hull i.mid{background:linear-gradient(90deg,#d99a1c,#ffd25a)}#b3d .b3hull i.lo{background:linear-gradient(90deg,#c21f1f,#ff6a4a)}
 #b3d .b3stats{margin-top:6px;font-size:12px;color:#d7dfe7;text-shadow:0 1px 3px #000}#b3d .b3stats b{color:#fff;font-variant-numeric:tabular-nums}
 #b3d .b3fire{position:absolute;right:16px;bottom:max(16px,env(safe-area-inset-bottom));z-index:3;display:flex;flex-direction:column;align-items:center;gap:8px}
-#b3d .b3fb{position:relative;width:104px;height:104px;border-radius:50%;border:0;padding:0;background:none;cursor:pointer;color:#fff}
+#b3d .b3fb{touch-action:none;position:relative;width:104px;height:104px;border-radius:50%;border:0;padding:0;background:none;cursor:pointer;color:#fff}
 #b3d .b3fb i{position:absolute;inset:0;border-radius:50%}#b3d .b3fb span{position:absolute;inset:7px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:19px;letter-spacing:.08em;background:radial-gradient(circle at 40% 35%,#6b2a1e,#2a0d08);box-shadow:inset 0 0 0 2px rgba(255,255,255,.1)}
 #b3d .b3fb.ready span{background:radial-gradient(circle at 40% 35%,#ff7a4a,#c4261a);box-shadow:0 0 26px rgba(255,90,50,.75),inset 0 0 0 2px rgba(255,255,255,.3)}#b3d .b3fb:active span{transform:scale(.95)}
 #b3d .b3fb:focus-visible,#b3d .b3btn:focus-visible,#b3d .b3qm button:focus-visible{outline:2px solid #fff;outline-offset:3px}

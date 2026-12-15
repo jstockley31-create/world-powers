@@ -343,7 +343,7 @@ STATIC['/hof'] = loadFile('hof.html', HTML, 'no-cache'); STATIC['/donate'] = loa
 STATIC['/vendor/d3.min.js'] = loadFile('vendor/d3.min.js', JS, 'public, max-age=604800');
 STATIC['/vendor/three-170.min.js'] = loadFile('vendor/three-170.min.js', JS, 'public, max-age=31536000, immutable');
 STATIC['/vendor/three-addons-170.min.js'] = loadFile('vendor/three-addons-170.min.js', JS, 'public, max-age=31536000, immutable'); // Dec 14: the 3D engine for the world boss battle, only downloaded when someone opens the battle
-try { STATIC['/boss3d.js'] = loadFile('boss3d.js', JS, 'no-cache'); } catch (e) {}
+try { STATIC['/boss3d.js'] = loadFile('boss3d.js', JS, 'no-cache'); } catch (e) {} try { STATIC['/pvp3d.js'] = loadFile('pvp3d.js', JS, 'no-cache'); } catch (e) {}
 STATIC['/core.js'] = loadFile('core.js', JS, 'no-cache'); STATIC['/scenarios.js'] = loadFile('scenarios.js', JS, 'no-cache');
 STATIC['/sw.js'] = loadFile('sw.js', JS, 'no-cache');
 STATIC['/landing-land.js'] = loadFile('landing-land.js', JS, 'public, max-age=604800');
@@ -5022,6 +5022,7 @@ async function adminRoute(p, req, res, me) {
     audit(me.name, 'Raised the Rising Power', W.A[b].name); return send(res, 200, { ok: true, name: W.A[b].name });
   }
   if (p === '/api/admin/casinotour' && req.method === 'POST') { if (!me.admin) return send(res, 403, { error: 'Only the owner can do that.' }); const b = await readBody(req, 256); const off = !(b && b.on === true); S.casino.tourOff = off; if (off) { S.casino.tour.top = {}; S.casino.tour.wk = czWeek(); } else { S.casino.tour.wk = czWeek(); S.casino.tour.top = {}; } audit(me.name, 'Weekly slots tournament', off ? 'switched off' : 'switched on'); persist(); return send(res, 200, { ok: true, off, msg: off ? 'The weekly slots tournament is off. No entries and no prizes until you turn it back on.' : 'The weekly slots tournament is on. A new week starts now.' }); }
+  if (p === '/api/admin/sea') { if (req.method === 'GET') return send(res, 200, SEA.adminView()); if (!me.admin) return send(res, 403, { error: 'Only the owner can do that.' }); const b = await readBody(req, 2048) || {}; const r = SEA.admin(me, b); return send(res, r.error ? 400 : 200, r); }
   if (p === '/api/admin/wboss' && req.method === 'POST') { if (!me.admin) return send(res, 403, { error: 'Only the owner can do that.' }); const b = await readBody(req, 1024) || {};
     if (b.op === 'onoff') { const on = !!b.on; S.config.wbossOn = on; let msg = on ? 'World boss events are on. You can summon a boss now.' : 'World boss events are off.'; if (!on && bossActive()) { bossEnd(false); msg += ' The boss that was up was called off (attackers got the escape prizes).'; } persist(); bossBroadcast(); audit(me.name, on ? 'World boss events turned on' : 'World boss events turned off', null); return send(res, 200, { ok: 1, msg }); }
     if (b.op === 'prize') { const prz = bossPrz(b); S.config.wbossPrize = prz; if (bossActive()) S.boss.prz = prz; persist(); audit(me.name, 'World boss prizes changed', null, `${prz.d.join('/')} days, others ${prz.j}, cap ${prz.cap}${prz.pr ? '' : ', no prestige'}`); return send(res, 200, { ok: 1, msg: bossActive() ? 'Prizes updated for this boss and future ones.' : 'Prizes saved for the next boss.' }); }
@@ -5463,7 +5464,7 @@ async function adminRoute(p, req, res, me) {
       for (const [t, s] of Object.entries(S.sessions)) if (s.uid === b.id) delete S.sessions[t];
       for (const c of clients) if (c.uid === b.id) endStream(c); persist(); audit(me.name, 'Kicked (signed out)', target); return send(res, 200, { ok: true });
     }
-    case '/api/admin/clear-user-chat': { if (!u) return send(res, 404, { error: 'Unknown player.' }); setDoc('chat', b.id, null); audit(me.name, 'Deleted chat messages', target); return send(res, 200, { ok: true }); }
+    case '/api/admin/clear-user-chat': { if (!u) return send(res, 404, { error: 'Unknown player.' }); setDoc('chat', b.id, null); S.chatCut = S.chatCut || {}; S.chatCut[b.id] = Date.now(); audit(me.name, 'Deleted chat messages', target); return send(res, 200, { ok: true }); }
     case '/api/admin/bug-done': { const x = S.bugs.find(y => y.id === b.bug); if (x) { x.done = !x.done; persist(); } return send(res, 200, { ok: true }); }
     case '/api/admin/schedule-add': {
       const type = String(b.type || ''); if (!BOOSTS[type] && !(type.startsWith('event:') && WP.EVENTS[type.slice(6)])) return send(res, 400, { error: 'Choose what to schedule.' });
@@ -5510,7 +5511,7 @@ async function adminRoute(p, req, res, me) {
     }
     case '/api/admin/announce': { const t = String(b.text || '').trim(); if (!t) return send(res, 400, { error: 'Type a message.' }); systemMessage(t); broadcast('announce', { text: t }); for (const id of Object.keys(S.users)) addNote(id, 'event', 'Announcement: ' + t.slice(0, 200)); audit(me.name, 'Announcement', null, t); return send(res, 200, { ok: true }); }
     case '/api/admin/finale-preview': { const se = (S.seasons && S.seasons.cur) || { id: 'preview', name: 'Season' }; let pre = null; try { pre = preludeBuild(se, true); } catch (e) {} if (pre && !pre.wars.length) pre = null; const f = finaleBuild(se, true, pre ? 30000 : 0); return send(res, 200, { ok: true, prelude: pre ? { ...pre, now: Date.now() } : null, finale: { ...f, now: Date.now() } }); }
-    case '/api/admin/clear-chat': { for (const k of Object.keys(S.docs)) if (k.startsWith('chat/')) setDoc('chat', k.slice(5), null); audit(me.name, 'Cleared chat'); return send(res, 200, { ok: true }); }
+    case '/api/admin/clear-chat': { for (const k of Object.keys(S.docs)) if (k.startsWith('chat/')) setDoc('chat', k.slice(5), null); S.chatCutAll = Date.now(); audit(me.name, 'Cleared chat'); return send(res, 200, { ok: true }); }
     case '/api/admin/event-start': { const k = String(b.key || ''); if (!WP.EVENTS[k]) return send(res, 400, { error: 'Unknown event.' }); if (S.event) endEvent(true); startEvent(k); audit(me.name, 'Started world event', WP.EVENTS[k].n); return send(res, 200, { ok: true }); }
     case '/api/admin/event-end': { if (S.event) { const n = WP.EVENTS[S.event.key].n; endEvent(); audit(me.name, 'Ended world event', n); } return send(res, 200, { ok: true }); }
     case '/api/admin/council-cancel': { const pr = S.council.props.find(x => x.id === b.prop && x.status === 'open'); if (pr) { pr.status = 'cancelled'; if (pr.fee && pr.by && S.docs['nations/' + pr.by]) { S.docs['nations/' + pr.by].cash += pr.fee; sendNation(pr.by); addNote(pr.by, 'council', `An admin cancelled your vote, so your ${WP.moneyS(pr.fee)} penalty deposit was refunded.`); } persist(); councilCast(); audit(me.name, 'Cancelled council vote', WP.RESOLUTIONS[pr.type].n); } return send(res, 200, { ok: true }); }
@@ -5839,6 +5840,8 @@ async function handle(req, res) {
     if (p === '/api/sx' && req.method === 'GET') return send(res, 200, sxView(me.id));
     if (p === '/api/sx/proof' && req.method === 'GET') return send(res, 200, { steps: S.sx.log.map(x => ({ n: x.n, t: x.t, p: x.p, h: x.h })), k: SX_ALL, how: 'Each fingerprint is SHA-256 of (the previous fingerprint + JSON of [step number, time, prices]).' });
     if (p === '/api/sx' && req.method === 'POST') { if (limited('sx:' + me.id, 10, 10e3)) return send(res, 429, { error: 'Slow down.' }); const b = await readBody(req, 1024); touch(me.id, req); const r = sxOrder(me, b || {}); if (r.err) return send(res, 400, { error: r.err }); return send(res, 200, { ok: true, ...r }); }
+    if (p === '/api/sea' && req.method === 'GET') return send(res, 200, SEA.view(me.id));
+    if (p === '/api/sea' && req.method === 'POST') { if (limited('sea:' + me.id, 20, 10e3)) return send(res, 429, { error: 'Slow down.' }); const b = await readBody(req, 1024) || {}; touch(me.id, req); const r = SEA.api(me.id, b); return send(res, r.error ? 400 : 200, r); }
     if (p === '/api/boss' && req.method === 'GET') return send(res, 200, bossView(me.id) || {});
     if (p === '/api/boss' && req.method === 'POST') { if (limited('boss:' + me.id, 40, 10e3)) return send(res, 429, { error: 'Slow down.' }); const b = await readBody(req, 512) || {}; if (b.op === 'join' || b.op === 'fire') { touch(me.id, req); const jl = hcJail(me.id); if (jl) return send(res, 423, jl); } const r = bossOp(me.id, b); return send(res, r.error ? 400 : 200, r); }
     if (p === '/api/late' && req.method === 'GET') return send(res, 200, lateView(me.id));
@@ -6115,8 +6118,10 @@ async function handle(req, res) {
           if (isMuted(me.id)) return send(res, 403, { error: 'You are muted by the administrators.' });
           if (limited('chat:' + me.id, 12, 20e3)) return send(res, 429, { error: 'You are sending messages too quickly.' });
           if (!S.docs['nations/' + me.id]) return send(res, 403, { error: 'Found your nation to join the conversation.' });
-          const prevT = ((S.docs['chat/' + me.id] || {}).m || [])[0]?.t || 0;
-          d = cleanChat(d); stat('chat');
+          const cur = ((S.docs['chat/' + me.id] || {}).m || []), prevT = cur[0]?.t || 0;
+          // Dec 14: add only the new messages to what is stored. A second device or tab with an older copy used to send its whole list and wipe lines sent from the other one.
+          // Messages the staff deleted (or older than 6 hours) are never brought back by an old copy.
+          { d = cleanChat(d); const seen = new Set(cur.map(x => x.t + '|' + x.x)), cut = Math.max((S.chatCut || {})[me.id] || 0, S.chatCutAll || 0, Date.now() - 6 * 36e5); const add = d.m.filter(x => !seen.has(x.t + '|' + x.x) && x.t > cut); d = { m: [...add, ...cur].sort((a, b) => b.t - a.t).slice(0, 40) }; } stat('chat');
           const nm = d.m[0]; if (nm && nm.t > prevT && nm.x.includes('@')) { const low = nm.x.toLowerCase(); let k = 0;
             for (const [uid2, u2] of Object.entries(S.users)) { const nn2 = (S.docs['nations/' + uid2] || {}).name; if (k >= 3 || uid2 === me.id || u2.banned || !nn2) continue; if (low.includes('@' + nn2.toLowerCase()) && !((meta(uid2).muted || []).includes(me.id))) { k++; addNote(uid2, 'mention', `${nationName(me.id)} mentioned you in chat: “${nm.x.slice(0, 90)}”`); } } }
         }
@@ -6131,6 +6136,8 @@ async function handle(req, res) {
 }
 
 // last line of defence: whatever goes wrong, the request still gets an answer instead of hanging
+// Dec 14 (owner): sea battles (player vs player). Live play runs over a WebSocket on /ws/sea; see sea.js
+const SEA = require('./sea.js')({ S, auth, sameOrigin, addNote, systemMessage, persist, audit, WP, logErr, sendTo, isOnline, limited, broadcast, hcJail: u => hcJail(u), sharesNetwork: (a, b) => sharesNetwork(a, b), pktDay: u => pktDay(mkWorld(), u) });
 const SERVER = http.createServer((req, res) => handle(req, res).catch(e => { try { if (!res.headersSent) send(res, e && e.status || 500, { error: e && e.status ? e.message : 'Server error.' }); else res.end(); } catch (_) {} if (!(e && e.status)) logErr('Request error: ' + (e && e.stack || e)); })).listen(PORT, () => {
   console.log(`World Powers is running on http://localhost:${PORT}`);
   console.log(`Saving the world to ${FILE}`);
@@ -6138,4 +6145,5 @@ const SERVER = http.createServer((req, res) => handle(req, res).catch(e => { try
   if (!Object.keys(S.users).length) console.log('The first account to sign up becomes the admin' + (ADMIN_EMAIL ? ` (and so will ${ADMIN_EMAIL})` : '') + '.');
 });
 // slow-drip attacks: a connection must send its headers within 15 s and its whole request within 60 s (the live stream is a reply, so it is not cut off). Idle keep-alive sockets close after 65 s.
+SERVER.on('upgrade', (req, sock, head) => { try { if (!SEA.upgrade(req, sock, head)) sock.destroy(); } catch (e) { try { sock.destroy(); } catch (_) {} logErr('upgrade: ' + (e.stack || e)); } });
 SERVER.headersTimeout = 15000; SERVER.requestTimeout = 60000; SERVER.keepAliveTimeout = 65000; SERVER.maxHeadersCount = 80; SERVER.maxRequestsPerSocket = 0; SERVER.timeout = 0;
