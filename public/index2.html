@@ -937,6 +937,7 @@ body.wgmode [data-act="page"][data-a="exchange"]{display:none!important}
 .wrfire{flex:1;min-height:46px;border-radius:8px;border:2px solid #ff8a80;background:#b3261e;color:#fff;font:700 16px 'JetBrains Mono',monospace;letter-spacing:.08em;cursor:pointer}.wrfire.gold{background:#7a5a12;border-color:#d4a64a}.wrfire:disabled{background:#2a2014;border-color:var(--wl);color:#8a7a58;cursor:default}
 .wrright{position:relative;display:flex;flex-direction:column;min-height:0;padding:10px 20px 12px 14px;gap:8px}
 .wrglobe{position:relative;flex:1;min-height:0;border:1px solid var(--wl);border-radius:6px;overflow:hidden;background:#060503}.wrglobe .gwrap{height:100%!important;border-radius:0;border:0}.wrglobe .glegend{display:none}
+.wrglobe .gmoon{display:none} /* Dec 14 (owner): no Moon over the war room map */
 .wr.amber .wrglobe canvas{filter:sepia(.85) saturate(1.7) hue-rotate(-14deg) brightness(.92) contrast(1.05)}
 .wrc{position:absolute;width:24px;height:24px;z-index:3;pointer-events:none;border:0 solid var(--wa)}.wrc.c1{left:6px;top:6px;border-left-width:2px;border-top-width:2px}.wrc.c2{right:6px;top:6px;border-right-width:2px;border-top-width:2px}.wrc.c3{left:6px;bottom:6px;border-left-width:2px;border-bottom-width:2px}.wrc.c4{right:6px;bottom:6px;border-right-width:2px;border-bottom-width:2px}
 .wrlive{position:absolute;left:40px;top:10px;z-index:3;font:500 12px 'JetBrains Mono',monospace;color:var(--wa);pointer-events:none;text-shadow:0 1px 3px #000}
@@ -2198,6 +2199,29 @@ button.mstat{font:inherit;color:inherit;text-align:left;cursor:pointer;position:
 .devchip{margin-left:10px;padding:2px 9px;border-radius:999px;border:1px solid #c9a24a;color:#f3dc9c!important;text-decoration:none;font-size:11.5px;font-weight:700;text-transform:none;letter-spacing:0;white-space:nowrap}.devchip:hover{background:rgba(201,162,74,.2)}
 .devnote{margin:0 0 12px;padding:9px 12px;border-radius:9px;border:1px solid #c9a24a;background:rgba(201,162,74,.1);font-size:13px;line-height:1.4}.devnote a{color:#f3dc9c;font-weight:800}
 @media(min-width:821px) and (max-height:880px){.devcta{margin-top:6px;padding:5px 8px}.devcta small{display:none}}
+
+/* Dec 14 (owner): world boss banner */
+#bossbar{position:fixed;top:66px;left:calc(50% + 115px);transform:translateX(-50%);width:min(860px,calc(100% - 290px));z-index:25;display:flex;align-items:center;gap:14px;padding:10px 12px 10px 14px;border-radius:14px;background:linear-gradient(180deg,#3a0f12,#1d080a);border:1px solid #b33a3a;box-shadow:0 12px 40px rgba(0,0,0,.55),0 0 30px rgba(220,50,50,.25);color:#f5e6e6;animation:bbIn .5s cubic-bezier(.2,.8,.2,1)}
+@keyframes bbIn{from{opacity:0;transform:translate(-50%,-14px)}to{opacity:1;transform:translateX(-50%)}}
+#bossbar.over{border-color:#c9a24a;background:linear-gradient(180deg,#2a2210,#140f06)}
+#bossbar.hit{animation:bbHit .35s ease}@keyframes bbHit{0%,100%{transform:translateX(-50%)}25%{transform:translate(calc(-50% - 5px),1px)}50%{transform:translate(calc(-50% + 4px),-1px)}75%{transform:translate(calc(-50% - 2px),0)}}
+#bossbar .bbic{font-size:34px;flex:none;filter:drop-shadow(0 0 10px rgba(255,80,80,.5));animation:bbBob 2.4s ease-in-out infinite}@keyframes bbBob{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-3px) rotate(4deg)}}
+#bossbar .bbmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+#bossbar .bbhd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}#bossbar .bbn{font-size:15px;letter-spacing:.02em}#bossbar .bbst{font-size:12.5px;color:#e7b4b4;font-variant-numeric:tabular-nums}
+#bossbar .bbwin{color:#7ee2a0}#bossbar .bblose{color:#f0b35a}
+#bossbar .bbhp{position:relative;height:16px;border-radius:999px;background:#120507;border:1px solid #5a1e22;overflow:hidden}
+#bossbar .bbhp i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#ff3b3b,#ff8a3d);box-shadow:0 0 14px rgba(255,80,60,.6);transition:width .6s cubic-bezier(.2,.8,.2,1)}
+#bossbar .bbhp span{position:relative;display:block;text-align:center;font-size:11px;font-weight:800;line-height:14px;color:#fff;text-shadow:0 1px 2px #000;font-variant-numeric:tabular-nums}
+#bossbar .bbtop{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:12px;color:#e9cfcf}#bossbar .bbt b,#bossbar .bbme b{color:#fff;font-variant-numeric:tabular-nums}#bossbar .bbt.me{color:#ffd46b}#bossbar .bbme{margin-left:auto;color:#ffd46b}
+#bossbar .bbgo{flex:none;padding:12px 18px;border-radius:12px;border:0;background:linear-gradient(180deg,#ff5a4a,#c42a22);color:#fff;font:inherit;font-weight:800;font-size:15px;cursor:pointer;box-shadow:0 6px 20px rgba(220,50,40,.45),inset 0 1px 0 rgba(255,255,255,.3);min-width:128px;transition:transform .15s}
+#bossbar .bbgo:hover:not(:disabled){transform:translateY(-1px) scale(1.03)}#bossbar .bbgo.wait{background:#2a1416;color:#c99;box-shadow:none;cursor:default;font-weight:700;font-size:13px}
+#bossbar .bbgo:focus-visible,#bossbar .bbx:focus-visible,#bossbar .bbpill:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#bossbar .bbx{flex:none;align-self:flex-start;width:26px;height:26px;border-radius:8px;border:1px solid #5a1e22;background:transparent;color:#e7b4b4;font-size:16px;line-height:1;cursor:pointer}
+#bossbar.min{width:auto;padding:0;background:none;border:0;box-shadow:none}#bossbar .bbpill{padding:7px 14px;border-radius:999px;border:1px solid #b33a3a;background:linear-gradient(180deg,#3a0f12,#1d080a);color:#f5e6e6;font:inherit;font-size:12.5px;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.5)}#bossbar .bbpill b{color:#ff8a6b}
+#bossbar .bbpop{position:absolute;right:150px;top:4px;font-weight:900;font-size:20px;color:#ffb36b;text-shadow:0 2px 6px #000;pointer-events:none;animation:bbPop 1.3s ease-out forwards}#bossbar .bbpop.crit{color:#ff3b3b;font-size:26px}
+@keyframes bbPop{0%{opacity:0;transform:translateY(8px) scale(.6)}15%{opacity:1;transform:translateY(0) scale(1.15)}100%{opacity:0;transform:translateY(-34px) scale(1)}}
+@media(max-width:820px){#bossbar{top:auto;bottom:calc(64px + env(safe-area-inset-bottom));left:8px;right:8px;width:auto;transform:none;gap:10px;padding:8px 10px}#bossbar.hit{animation:none}@keyframes bbIn{from{opacity:0}to{opacity:1}}#bossbar .bbic{font-size:26px}#bossbar .bbgo{min-width:96px;padding:10px 12px;font-size:14px}#bossbar .bbtop{font-size:11.5px}#bossbar .bbme{margin-left:0}#bossbar.min{left:auto}}
+@media(prefers-reduced-motion:reduce){#bossbar,#bossbar .bbic,#bossbar.hit{animation:none}}
 </style>
 <script src="/vendor/d3.min.js"></script>
 <script src="/core.js"></script>
@@ -2355,7 +2379,7 @@ on('bm',()=>emit('wp-bm',{}));on('poker',e=>{try{emit('wp-poker',JSON.parse(e.da
 on('ghost',e=>{WP.extra.ghost=JSON.parse(e.data)||null;emit('wp-games',WP.extra.games)});on('games',e=>{WP.extra.games=JSON.parse(e.data);emit('wp-games',WP.extra.games)});
 on('dis',e=>{WP.extra.dis=JSON.parse(e.data)||[];emit('wp-dis',WP.extra.dis)});
 on('real',e=>{WP.extra.real=JSON.parse(e.data)||{on:{}};emit('wp-real',WP.extra.real)});
-on('camps',e=>{WP.extra.camps=JSON.parse(e.data)||[];emit('wp-dis',WP.extra.dis)});on('monster',e=>{try{window.wpMonster&&window.wpMonster(JSON.parse(e.data))}catch(_){}});on('pirates',e=>{WP.extra.pirates=JSON.parse(e.data)||[];emit('wp-dis',WP.extra.dis)});on('ww',e=>{WP.extra.ww=JSON.parse(e.data)||null;emit('wp-dis',WP.extra.dis)});on('pirnext',e=>{WP.extra.pirNext=+JSON.parse(e.data)||0});on('cnight',e=>{try{WP.extra.cn=JSON.parse(e.data)||null;emit('wp-cn',WP.extra.cn)}catch(_){}});on('cnbj',e=>{try{emit('wp-cnbj',JSON.parse(e.data)||null)}catch(_){}});on('ncas',e=>{try{emit('wp-ncas',JSON.parse(e.data)||[])}catch(_){}});on('ncchat',e=>{try{emit('wp-ncchat',JSON.parse(e.data)||null)}catch(_){}});on('ncodds',e=>{try{emit('wp-ncodds',JSON.parse(e.data)||null)}catch(_){}});on('wex',e=>{WP.extra.wex=JSON.parse(e.data)||null;emit('wp-dis',WP.extra.dis)});on('merch',e=>{const it=JSON.parse(e.data)||null;if(it){WP.extra.merch=WP.extra.merch||{};WP.extra.merch.items=it}emit('wp-dis',WP.extra.dis)});
+on('camps',e=>{WP.extra.camps=JSON.parse(e.data)||[];emit('wp-dis',WP.extra.dis)});on('monster',e=>{try{window.wpMonster&&window.wpMonster(JSON.parse(e.data))}catch(_){}});on('boss',e=>{try{emit('wp-boss',JSON.parse(e.data))}catch(_){}});on('pirates',e=>{WP.extra.pirates=JSON.parse(e.data)||[];emit('wp-dis',WP.extra.dis)});on('ww',e=>{WP.extra.ww=JSON.parse(e.data)||null;emit('wp-dis',WP.extra.dis)});on('pirnext',e=>{WP.extra.pirNext=+JSON.parse(e.data)||0});on('cnight',e=>{try{WP.extra.cn=JSON.parse(e.data)||null;emit('wp-cn',WP.extra.cn)}catch(_){}});on('cnbj',e=>{try{emit('wp-cnbj',JSON.parse(e.data)||null)}catch(_){}});on('ncas',e=>{try{emit('wp-ncas',JSON.parse(e.data)||[])}catch(_){}});on('ncchat',e=>{try{emit('wp-ncchat',JSON.parse(e.data)||null)}catch(_){}});on('ncodds',e=>{try{emit('wp-ncodds',JSON.parse(e.data)||null)}catch(_){}});on('wex',e=>{WP.extra.wex=JSON.parse(e.data)||null;emit('wp-dis',WP.extra.dis)});on('merch',e=>{const it=JSON.parse(e.data)||null;if(it){WP.extra.merch=WP.extra.merch||{};WP.extra.merch.items=it}emit('wp-dis',WP.extra.dis)});
 on('duels',e=>{WP.extra.duels=JSON.parse(e.data)||{};emit('wp-duels',WP.extra.duels)});
 on('mkt',e=>{const m=JSON.parse(e.data)||null,o=WP.extra.mkt;if(m&&!m.hist&&o&&o.hist)m.hist=o.hist;WP.extra.mkt=m;emit('wp-mkt',m)});
 on('crisis',e=>{WP.extra.crisis=JSON.parse(e.data);emit('wp-crisis',WP.extra.crisis)});
@@ -11646,5 +11670,28 @@ setInterval(gdCerAuto,20000);
 function gcHostBox(){const H=X().ghost;if(!H||!me)return'';if(H.offer>Date.now())return`<div class="motd" style="display:block;border-color:#c9a24a;background:#231c0c;color:#f3dc9c;margin:0 0 12px"><b style="font-size:15px">🏟 ${esc(me.name)} has been chosen to host the next World Games!</b><p style="margin:6px 0 10px;font-size:13.5px">Say yes and your capital becomes the Games city that every nation sees, drawn from where it really is in the world. When the Games end you are paid <b>${H.pay} tax collections</b> and <b>${H.prestige} prestige</b>. It costs nothing. The offer passes to another nation in <span data-until="${H.offer}">${fmtT(H.offer-Date.now())}</span>.</p><button class="btn gold" data-act="ghost" data-a="1">Host the Games</button> <button class="btn ghost" data-act="ghost" data-a="0">No thanks</button></div>`;return''}
 
 
+
+/* Dec 14 (owner): WORLD BOSS banner. Shown to everyone while a boss is up: health, time left, top attackers and an Attack button (every 90 seconds). */
+let BOSS_V=null,BOSS_MIN=false;
+function bossBar(){let el=$('bossbar');const B=BOSS_V,now=Date.now();const show=B&&B.id&&(!B.done||now-(B.endedAt||B.end)<120e3)&&me;
+ if(!show){if(el)el.remove();document.body.classList.remove('bosson');return}
+ if(!el){el=document.createElement('div');el.id='bossbar';el.setAttribute('role','region');el.setAttribute('aria-label','World boss');document.body.appendChild(el);el.addEventListener('click',bossClick)}
+ document.body.classList.add('bosson');el.classList.toggle('min',BOSS_MIN);el.classList.toggle('over',!!B.done);
+ const pct=Math.max(0,B.hp/B.max*100),left=Math.max(0,B.end-now),mm=Math.floor(left/6e4),ss=Math.floor(left%6e4/1e3),cd=B.me?Math.max(0,B.me.next-(now-(B._at||now))):0,ready=!B.done&&cd<=0;
+ const top=(B.top||[]).slice(0,3).map((t,i)=>`<span class="bbt${t.u===uid?' me':''}">${['🥇','🥈','🥉'][i]} ${esc(t.name)} <b>${num(t.dmg)}</b></span>`).join('');
+ const st=B.done?(B.won?`<b class="bbwin">DEFEATED!</b> ${B.n_} nation${B.n_===1?"":"s"} brought it down`:`<b class="bblose">ESCAPED</b> with ${Math.round(pct)}% left`):`${mm}:${String(ss).padStart(2,'0')} left · ${B.n_} attacking`;
+ const html=BOSS_MIN?`<button type="button" class="bbpill" data-bb="max" aria-label="Show the world boss">${B.ic} ${esc(B.n)} · ${Math.round(pct)}%${ready?' · <b>attack ready</b>':''}</button>`:
+ `<div class="bbic" aria-hidden="true">${B.ic}</div><div class="bbmain"><div class="bbhd"><b class="bbn">${esc(B.n)}</b><span class="bbst">${st}</span></div>
+  <div class="bbhp" role="progressbar" aria-label="Boss health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="width:${pct.toFixed(2)}%"></i><span>${num(Math.max(0,B.hp))} / ${num(B.max)}</span></div>
+  <div class="bbtop">${top||'<span class="mu">No attacks yet: be the first!</span>'}${B.me&&B.me.dmg?`<span class="bbme">You: <b>${num(B.me.dmg)}</b>${B.me.rank?` (#${B.me.rank})`:''}</span>`:''}</div></div>
+  ${B.done?'':`<button type="button" class="bbgo${ready?'':' wait'}" data-bb="hit" ${ready?'':'disabled'}>${ready?'⚔️ Attack':`Regrouping ${Math.ceil(cd/1000)}s`}</button>`}
+  <button type="button" class="bbx" data-bb="min" aria-label="Shrink the world boss banner">–</button>`;
+ if(el._h!==html){el._h=html;el.innerHTML=html}}
+async function bossClick(e){const b=e.target.closest('[data-bb]');if(!b)return;const k=b.dataset.bb;if(k==='min'){BOSS_MIN=true;bossBar();return}if(k==='max'){BOSS_MIN=false;bossBar();return}
+ if(k==='hit'){b.disabled=true;try{const r=await WP.api('POST','/api/boss',{op:'hit'});bossPop(r.dmg,r.crit);b.title=r.msg||'';if(BOSS_V&&BOSS_V.me){BOSS_V.me.next=BOSS_V.cd;BOSS_V._at=Date.now()}bossBar()}catch(er){toast(er.message,'err');b.disabled=false}}}
+function bossPop(d,crit){const el=$('bossbar');if(!el||!d)return;const s=document.createElement('span');s.className='bbpop'+(crit?' crit':'');s.textContent=(crit?'CRIT -':'-')+num(d);el.appendChild(s);el.classList.remove('hit');void el.offsetWidth;el.classList.add('hit');setTimeout(()=>s.remove(),1300)}
+window.addEventListener('wp-boss',e=>{const v=e.detail;if(!v||!v.id){BOSS_V=null;bossBar();return}if(BOSS_V&&BOSS_V.id!==v.id)BOSS_MIN=false;if(v.done&&!(BOSS_V&&BOSS_V.done))v.endedAt=Date.now();else if(BOSS_V&&BOSS_V.endedAt)v.endedAt=BOSS_V.endedAt;v._at=Date.now();BOSS_V=v;bossBar()});
+setInterval(bossBar,1000);
+(()=>{let n=0;const t=setInterval(async()=>{if(++n>40){clearInterval(t);return}if(!me)return;clearInterval(t);try{const v=await WP.api('GET','/api/boss');if(v&&v.id){v._at=Date.now();if(v.done)v.endedAt=v.end;BOSS_V=v;bossBar()}}catch(e){}},500)})();
 </script>
 </body></html>
