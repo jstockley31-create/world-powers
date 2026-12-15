@@ -341,7 +341,8 @@ const HTML = 'text/html; charset=utf-8', JS = 'text/javascript; charset=utf-8';
 const GAME = loadFile('index.html', HTML, 'no-cache'), LANDING = loadFile('landing.html', HTML, 'no-cache');
 STATIC['/hof'] = loadFile('hof.html', HTML, 'no-cache'); STATIC['/donate'] = loadFile('donate.html', HTML, 'no-cache'); STATIC['/updates'] = loadFile('updates.html', HTML, 'no-cache'); STATIC['/dev'] = loadFile('dev.html', HTML, 'no-cache'); STATIC['/play'] = GAME; STATIC['/terms'] = loadFile('terms.html', HTML, 'no-cache'); STATIC['/privacy'] = loadFile('privacy.html', HTML, 'no-cache'); STATIC['/fair'] = loadFile('fair.html', HTML, 'no-cache'); STATIC['/faq'] = loadFile('faq.html', HTML, 'no-cache'); STATIC['/reserve'] = loadFile('reserve.html', HTML, 'no-cache');
 STATIC['/vendor/d3.min.js'] = loadFile('vendor/d3.min.js', JS, 'public, max-age=604800');
-STATIC['/vendor/three-170.min.js'] = loadFile('vendor/three-170.min.js', JS, 'public, max-age=31536000, immutable'); // Dec 14: the 3D engine for the world boss battle, only downloaded when someone opens the battle
+STATIC['/vendor/three-170.min.js'] = loadFile('vendor/three-170.min.js', JS, 'public, max-age=31536000, immutable');
+STATIC['/vendor/three-addons-170.min.js'] = loadFile('vendor/three-addons-170.min.js', JS, 'public, max-age=31536000, immutable'); // Dec 14: the 3D engine for the world boss battle, only downloaded when someone opens the battle
 try { STATIC['/boss3d.js'] = loadFile('boss3d.js', JS, 'no-cache'); } catch (e) {}
 STATIC['/core.js'] = loadFile('core.js', JS, 'no-cache'); STATIC['/scenarios.js'] = loadFile('scenarios.js', JS, 'no-cache');
 STATIC['/sw.js'] = loadFile('sw.js', JS, 'no-cache');
@@ -4001,14 +4002,15 @@ const bossDmg = (W, u, med) => Math.round(BOSS.base * Math.pow(Math.max(.05, (co
 const bossShotDmg = (W, u, med) => Math.max(1, Math.round(bossDmg(W, u, med) * BOSS.shot / BOSS.cd));
 const clamp01 = v => Math.max(0, Math.min(1, +v || 0)), clampX = v => Math.max(-1, Math.min(1, +v || 0));
 function bossView(uid) { const B = S.boss; if (!B || (S.config.wbossOn !== true && B.done && Date.now() - (B.endedAt || 0) > 150e3)) return null; const W = mkWorld(), nm = u => (W.A[u] && W.A[u].name) || '?', top = Object.entries(B.dmg || {}).sort((a, b) => b[1] - a[1]);
-  const mi = top.findIndex(([u]) => u === uid), ar = B.ar || {}, now = Date.now(); return { id: B.id, k: B.k, n: B.n, ic: B.ic, d: B.d, hp: Math.max(0, B.hp), max: B.max, start: B.start, end: B.end, done: !!B.done, won: !!B.won, n_: top.length,
-    fleet: Object.values(ar).filter(s => now - s.seen < 25e3).length,
-    top: top.slice(0, 5).map(([u, v]) => ({ u, name: nm(u), dmg: v })), me: uid ? { dmg: (B.dmg || {})[uid] || 0, rank: mi >= 0 ? mi + 1 : 0, hits: (B.hits || {})[uid] || 0, lost: (B.lost || {})[uid] || 0, pay: (B.pay || {})[uid] || null, in: !!ar[uid] } : null, shot: BOSS.shot }; }
+  const mi = top.findIndex(([u]) => u === uid), ar = B.ar || {}, now = Date.now(); return { id: B.id, k: B.k, wx: B.wx || 'sunset', n: B.n, ic: B.ic, d: B.d, hp: Math.max(0, B.hp), max: B.max, start: B.start, end: B.end, done: !!B.done, won: !!B.won, n_: top.length,
+    fleet: Object.values(ar).filter(s => !s.away && now - s.seen < 25e3).length,
+    top: top.slice(0, 5).map(([u, v]) => ({ u, name: nm(u), dmg: v })), me: uid ? { away: !!(ar[uid] && ar[uid].away), dmg: (B.dmg || {})[uid] || 0, rank: mi >= 0 ? mi + 1 : 0, hits: (B.hits || {})[uid] || 0, lost: (B.lost || {})[uid] || 0, pay: (B.pay || {})[uid] || null, in: !!ar[uid] } : null, shot: BOSS.shot }; }
 let bossCast = 0, bossT = null;
 function bossBroadcast() { const now = Date.now(); if (now - bossCast < 1000) { if (!bossT) bossT = setTimeout(() => { bossT = null; bossBroadcast(); }, 1000); return; } bossCast = now; for (const c of clients) if (c.uid) try { sendTo(c.uid, 'boss', bossView(c.uid)); } catch (e) {} }
-function bossStart(by, k, mins, diff, prz) { const K = BOSS.kinds[k] || BOSS.kinds.armada, W = mkWorld(), med = bossMed(W), now = Date.now(), online = new Set(); for (const c of clients) if (c.uid && W.A[c.uid] && !W.A[c.uid].ai) online.add(c.uid);
+const BOSS_WX = ['clear', 'sunset', 'storm', 'fog', 'night'];
+function bossStart(by, k, mins, diff, prz, wx) { const K = BOSS.kinds[k] || BOSS.kinds.armada, W = mkWorld(), med = bossMed(W), now = Date.now(), online = new Set(); for (const c of clients) if (c.uid && W.A[c.uid] && !W.A[c.uid].ai) online.add(c.uid);
   const per = [...online].reduce((a, u) => a + bossDmg(W, u, med), 0) || BOSS.base * 3, hits = mins * 60e3 / BOSS.cd, hp = Math.max(200000, Math.round(per * hits * .45 * (BOSS.diff[diff] || 1) / 100) * 100);
-  S.boss = { id: now, k: BOSS.kinds[k] ? k : 'armada', n: K.n, ic: K.ic, d: K.d, hp, max: hp, start: now, end: now + mins * 60e3, med, dmg: {}, hits: {}, lost: {}, last: {}, done: false, by, diff, mins, prz: prz || bossPrz(), ar: {}, vol: [], fx: [], vn: 0, nextVol: now + 6000, phase: 0 };
+  S.boss = { id: now, k: BOSS.kinds[k] ? k : 'armada', n: K.n, ic: K.ic, d: K.d, hp, max: hp, start: now, end: now + mins * 60e3, med, dmg: {}, hits: {}, lost: {}, last: {}, done: false, by, diff, mins, prz: prz || bossPrz(), wx: BOSS_WX.includes(wx) ? wx : ({ armada: ['sunset', 'storm', 'clear', 'fog'], rogue: ['night', 'storm', 'fog'], kraken: ['storm', 'fog', 'night'] }[BOSS.kinds[k] ? k : 'armada'] || BOSS_WX)[Math.floor(Math.random() * 3)], ar: {}, vol: [], fx: [], vn: 0, nextVol: now + 6000, phase: 0 };
   systemMessage(`${K.ic} WORLD BOSS: ${K.n} has appeared! ${K.d} No nation can beat it alone: press "Join the battle" on the banner, sail your own ship in and fire at it together. It escapes in ${mins} minutes. The top 3 attackers win big prizes, and everyone who joins gets a reward.`);
   for (const u of online) try { sendTo(u, 'monster', { k: k === 'kraken' ? 'octo' : k === 'rogue' ? 'ufo' : 'whale', by: 'World Powers HQ', msg: `${K.n} has appeared! Join the battle from the banner.`, t: now, len: 'normal', col: 'auto' }); } catch (e) {}
   persist(); bossBroadcast(); audit(by, 'World boss summoned', null, `${K.n}, ${mins} min, ${diff}, ${hp} HP for ${online.size} online`); }
@@ -4020,7 +4022,7 @@ function bossEnd(won) { const B = S.boss; if (!B || B.done) return; B.done = tru
   S.bossHist = [{ id: B.id, n: B.n, won: !!won, t: B.endedAt, by: top.length, top: top.slice(0, 3).map(([u, v]) => [(W.A[u] || {}).name || '?', v]) }, ...(S.bossHist || [])].slice(0, 20); persist(); bossBroadcast(); bossArenaCast(true); }
 // the battle: ships live in a box in front of the boss. x runs from -1 (left) to 1 (right), y from 0 (closest to the boss) to 1 (farthest)
 function bossShip(B, uid) { const s = B.ar[uid]; if (s) return s; const n = S.docs['nations/' + uid]; return (B.ar[uid] = { x: Math.random() * 1.4 - .7, y: .55 + Math.random() * .35, hull: BOSS.hull, sunk: 0, seen: Date.now(), last: 0, hurt: {}, col: (n && n.color) || '#8b98a5' }); }
-function bossFire(uid, b) { const B = S.boss; if (!bossActive()) return { error: 'The battle is over.' }; const now = Date.now(), s = B.ar[uid]; if (!s) return { error: 'Join the battle first.' };
+function bossFire(uid, b) { const B = S.boss; if (!bossActive()) return { error: 'The battle is over.' }; const now = Date.now(), s = B.ar[uid]; if (!s || s.away) return { error: 'Join the battle first.' };
   if (s.sunk > now) return { error: 'Your ship is being repaired.' }; if (now - (s.last || 0) < BOSS.shot - 150) return { error: 'Reloading.' };
   const W = mkWorld(), n = W.A[uid]; if (!n || n.ai) return { error: 'Found a nation first.' }; if ((n.troops || 0) < 100) return { error: 'You need at least 100 troops to fight.' };
   let d = Math.round(bossShotDmg(W, uid, B.med) * (.85 + Math.random() * .3)); const crit = Math.random() < BOSS.crit; if (crit) d *= 2; d = Math.min(d, Math.max(1, B.hp));
@@ -4030,11 +4032,11 @@ function bossFire(uid, b) { const B = S.boss; if (!bossActive()) return { error:
   const pct = B.hp / B.max; for (const q of [.75, .5, .25, .1]) if (B.hp > 0 && pct <= q && !(B.mile || []).includes(q)) { B.mile = [...(B.mile || []), q]; const k = Object.keys(B.dmg).length; systemMessage(`${B.ic} ${B.n} is down to ${Math.round(q * 100)}%! ${k} nation${k === 1 ? '' : 's'} attacking. Join the battle from the banner!`); }
   if (B.hp <= 0) bossEnd(true); else { B.dirty = 1; bossBroadcast(); }
   return { ok: 1, dmg: d, crit, lost }; }
-function bossHurt(uid, b) { const B = S.boss; if (!bossActive()) return { ok: 1 }; const now = Date.now(), s = B.ar[uid]; if (!s || s.sunk > now) return { ok: 1 }; const v = (B.vol || []).find(x => x.id === +b.v);
+function bossHurt(uid, b) { const B = S.boss; if (!bossActive()) return { ok: 1 }; const now = Date.now(), s = B.ar[uid]; if (!s || s.away || s.sunk > now) return { ok: 1 }; const v = (B.vol || []).find(x => x.id === +b.v);
   if (!v || s.hurt[v.id] || now < v.t1 - 600 || now > v.t1 + 4000) return { ok: 1 }; s.hurt[v.id] = 1; s.hull = Math.max(0, s.hull - v.dmg); s.seen = now;
   if (s.hull <= 0) { s.sunk = now + BOSS.sinkMs; s.hull = BOSS.hull; } B.dirty = 1; return { ok: 1, hull: s.hull, sunk: s.sunk > now ? s.sunk : 0 }; }
 // the boss attacks: every couple of seconds it aims at the ships, faster as it gets hurt. Every attack shows a warning on the water first, so ships can sail out of the way
-function bossVolley(B, now) { const live = Object.entries(B.ar).filter(([, s]) => now - s.seen < 25e3 && !(s.sunk > now)); const pct = B.hp / B.max, ph = pct < .25 ? 2 : pct < .5 ? 1 : 0;
+function bossVolley(B, now) { const live = Object.entries(B.ar).filter(([, s]) => !s.away && now - s.seen < 25e3 && !(s.sunk > now)); const pct = B.hp / B.max, ph = pct < .25 ? 2 : pct < .5 ? 1 : 0;
   if (ph > (B.phase || 0)) { B.phase = ph; B.rage = now; } B.nextVol = now + (ph === 2 ? 1500 : ph === 1 ? 2100 : 2800) * (.85 + Math.random() * .3); if (!live.length) return;
   const vn = ++B.vn, big = vn % 6 === 0, warn = { armada: 1700, rogue: 1400, kraken: 1900 }[B.k] || 1700, out = [];
   if (big) { const [, s] = live[Math.floor(Math.random() * live.length)]; out.push({ x: s.x, y: s.y, r: .2, dmg: 55, w: 2600, big: 1 }); }
@@ -4044,7 +4046,7 @@ function bossVolley(B, now) { const live = Object.entries(B.ar).filter(([, s]) =
   B.dirty = 1; }
 let bossLastCast = 0;
 function bossArenaCast(force) { const B = S.boss; if (!B) return; const now = Date.now(); if (!force && !B.dirty && now - bossLastCast < 1500) return; B.dirty = 0; bossLastCast = now;
-  const W = mkWorld(), ar = B.ar || {}, ids = Object.keys(ar).filter(u => now - ar[u].seen < 25e3);
+  const W = mkWorld(), ar = B.ar || {}, ids = Object.keys(ar).filter(u => !ar[u].away && now - ar[u].seen < 25e3);
   const pkt = { id: B.id, k: B.k, hp: Math.max(0, B.hp), max: B.max, end: B.end, done: !!B.done, won: !!B.won, ph: B.phase || 0, rage: B.rage || 0, now,
     ships: ids.map(u => { const s = ar[u], n = W.A[u]; return [u, (n && n.name) || '?', s.col, +s.x.toFixed(3), +s.y.toFixed(3), Math.round(s.hull), s.sunk > now ? s.sunk : 0, (B.dmg || {})[u] || 0]; }),
     vol: (B.vol || []).filter(v => now < v.t1 + 1500).map(v => [v.id, +v.x.toFixed(3), +v.y.toFixed(3), v.r, v.t0, v.t1, v.big, v.dmg]), fx: (B.fx || []).filter(f => now - f[1] < 2500) };
@@ -4052,15 +4054,15 @@ function bossArenaCast(force) { const B = S.boss; if (!B) return; const now = Da
 // the battle clock: boss attacks, teammates repair each other, ships that left are dropped, and the boss escapes when time runs out
 setInterval(() => { try { const B = S.boss; if (!B) return; const now = Date.now();
   if (!B.done && now >= B.end) { bossEnd(false); return; } if (B.done) return; B.ar = B.ar || {}; B.vol = (B.vol || []).filter(v => now < v.t1 + 4500);
-  for (const [u, s] of Object.entries(B.ar)) { if (now - s.seen > 60e3) { delete B.ar[u]; B.dirty = 1; continue; } if (s.sunk && s.sunk <= now) { s.sunk = 0; s.hurt = {}; B.dirty = 1; }
+  for (const [u, s] of Object.entries(B.ar)) { if (now - s.seen > (s.away ? 30 * 60e3 : 60e3)) { if (s.away) { delete B.ar[u]; continue; } s.away = 1; s.seen = now; B.dirty = 1; continue; } if (s.sunk && s.sunk <= now) { s.sunk = 0; s.hurt = {}; B.dirty = 1; }
     for (const k in s.hurt) if (!B.vol.some(v => v.id === +k)) delete s.hurt[k]; }
   // repair: ships sailing close to an ally mend a little each second (only while hurt)
-  if (!B._rp || now - B._rp >= 1000) { B._rp = now; const L = Object.values(B.ar).filter(s => now - s.seen < 25e3 && !(s.sunk > now)); for (const s of L) if (s.hull < BOSS.hull && L.some(o => o !== s && Math.hypot(o.x - s.x, (o.y - s.y) * 1.4) < BOSS.near)) { s.hull = Math.min(BOSS.hull, s.hull + BOSS.repair); B.dirty = 1; } }
+  if (!B._rp || now - B._rp >= 1000) { B._rp = now; const L = Object.values(B.ar).filter(s => !s.away && now - s.seen < 25e3 && !(s.sunk > now)); for (const s of L) if (s.hull < BOSS.hull && L.some(o => o !== s && Math.hypot(o.x - s.x, (o.y - s.y) * 1.4) < BOSS.near)) { s.hull = Math.min(BOSS.hull, s.hull + BOSS.repair); B.dirty = 1; } }
   if (now >= (B.nextVol || 0)) bossVolley(B, now); bossArenaCast(false); } catch (e) { logErr('boss: ' + (e.stack || e)); } }, 250).unref();
 function bossOp(uid, b) { const B = S.boss, op = String(b.op || ''); if (!B || !B.id) return { error: 'There is no world boss right now.' };
-  if (op === 'join') { if (!bossActive()) return { error: 'The battle is over.' }; const n = S.docs['nations/' + uid]; if (!n || n.ai) return { error: 'Found a nation first.' }; const s = bossShip(B, uid); s.seen = Date.now(); B.dirty = 1; setTimeout(() => bossArenaCast(true), 50); return { ok: 1, x: s.x, y: s.y, hull: s.hull, shot: BOSS.shot, near: BOSS.near }; }
-  if (op === 'leave') { if (B.ar) delete B.ar[uid]; B.dirty = 1; return { ok: 1 }; }
-  if (op === 'move') { const s = (B.ar || {})[uid]; if (!s || !bossActive()) return { ok: 0 }; const nx = clampX(b.x), ny = clamp01(b.y); s.vx = nx - s.x; s.x = nx; s.y = ny; s.seen = Date.now(); B.dirty = 1; return { ok: 1 }; }
+  if (op === 'join') { if (!bossActive()) return { error: 'The battle is over.' }; const n = S.docs['nations/' + uid]; if (!n || n.ai) return { error: 'Found a nation first.' }; const s = bossShip(B, uid), back = !!s.away; s.away = 0; s.seen = Date.now(); B.dirty = 1; setTimeout(() => bossArenaCast(true), 50); return { ok: 1, x: s.x, y: s.y, hull: s.hull, sunk: s.sunk > Date.now() ? s.sunk : 0, back, wx: B.wx || 'sunset', shot: BOSS.shot, near: BOSS.near }; }
+  if (op === 'leave') { const s = (B.ar || {})[uid]; if (s) { s.away = 1; s.seen = Date.now(); } B.dirty = 1; bossBroadcast(); return { ok: 1 }; } // a break: the ship, its hull and the damage dealt are kept for 30 minutes
+  if (op === 'move') { const s = (B.ar || {})[uid]; if (!s || s.away || !bossActive()) return { ok: 0 }; const nx = clampX(b.x), ny = clamp01(b.y); s.vx = nx - s.x; s.x = nx; s.y = ny; s.seen = Date.now(); B.dirty = 1; return { ok: 1 }; }
   if (op === 'fire') return bossFire(uid, b);
   if (op === 'hurt') return bossHurt(uid, b);
   return { error: 'Unknown action.' }; }
@@ -5035,7 +5037,7 @@ async function adminRoute(p, req, res, me) {
       commit(W); B.clawed = true; persist(); audit(me.name, 'Took back world boss prizes', null, `${list.length} nations, ${WP.moneyS(took)}${short ? `, ${WP.moneyS(short)} already spent` : ''}`);
       return send(res, 200, { ok: 1, msg: `Took back ${WP.moneyS(took)} from ${list.length} nation${list.length === 1 ? '' : 's'}${short ? ` (${WP.moneyS(short)} had already been spent, so it could not be taken)` : ''}.` }); }
     if (b.op === 'stop') { if (!bossActive()) return send(res, 400, { error: 'No boss is active.' }); bossEnd(false); audit(me.name, 'World boss stopped early', null); return send(res, 200, { ok: 1, msg: 'The boss was called off (attackers got the escape prizes).' }); }
-    if (S.config.wbossOn !== true) return send(res, 400, { error: 'World boss events are off. Turn them on first.' }); if (bossActive()) return send(res, 400, { error: 'A boss is already active.' }); const mins = [15, 30, 45, 60, 90].includes(+b.mins) ? +b.mins : 30; const prz = bossPrz(b); S.config.wbossPrize = prz; bossStart(me.name, String(b.k || 'armada'), mins, ['easy', 'normal', 'hard'].includes(b.diff) ? b.diff : 'normal', prz);
+    if (S.config.wbossOn !== true) return send(res, 400, { error: 'World boss events are off. Turn them on first.' }); if (bossActive()) return send(res, 400, { error: 'A boss is already active.' }); const mins = [15, 30, 45, 60, 90].includes(+b.mins) ? +b.mins : 30; const prz = bossPrz(b); S.config.wbossPrize = prz; bossStart(me.name, String(b.k || 'armada'), mins, ['easy', 'normal', 'hard'].includes(b.diff) ? b.diff : 'normal', prz, String(b.wx || ''));
     return send(res, 200, { ok: 1, msg: `${S.boss.n} has appeared with ${S.boss.max.toLocaleString('en-US')} health.` }); }
   if (p === '/api/admin/monster' && req.method === 'POST') { if (!me.admin) return send(res, 403, { error: 'Only the owner can do that.' }); // Dec 7 (more Dec 13): the owner's screen surprises. Purely visual: nothing in the game changes
     const b = await readBody(req, 4096) || {}, now = Date.now();

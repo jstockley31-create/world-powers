@@ -11680,17 +11680,17 @@ function bossBar(){let el=$('bossbar');const B=BOSS_V,now=Date.now();const show=
  const pct=Math.max(0,B.hp/B.max*100),left=Math.max(0,B.end-now),mm=Math.floor(left/6e4),ss=Math.floor(left%6e4/1e3),cd=B.me?Math.max(0,B.me.next-(now-(B._at||now))):0,ready=!B.done&&cd<=0;
  const top=(B.top||[]).slice(0,3).map((t,i)=>`<span class="bbt${t.u===uid?' me':''}">${['🥇','🥈','🥉'][i]} ${esc(t.name)} <b>${num(t.dmg)}</b></span>`).join('');
  const st=B.done?(B.won?`<b class="bbwin">DEFEATED!</b> ${B.n_} nation${B.n_===1?"":"s"} brought it down`:`<b class="bblose">ESCAPED</b> with ${Math.round(pct)}% left`):`${mm}:${String(ss).padStart(2,'0')} left · ${B.fleet||0} ship${B.fleet===1?'':'s'} in the battle`;
- const html=BOSS_MIN?`<button type="button" class="bbpill" data-bb="max" aria-label="Show the world boss">${B.ic} ${esc(B.n)} · ${Math.round(pct)}%${B.done?'':' · <b>join the battle</b>'}</button>`:
+ const html=BOSS_MIN?`<button type="button" class="bbpill" data-bb="max" aria-label="Show the world boss">${B.ic} ${esc(B.n)} · ${Math.round(pct)}%${B.done?'':B.me&&B.me.away?' · <b>return to the battle</b>':' · <b>join the battle</b>'}</button>`:
  `<div class="bbic" aria-hidden="true">${B.ic}</div><div class="bbmain"><div class="bbhd"><b class="bbn">${esc(B.n)}</b><span class="bbst">${st}</span></div>
   <div class="bbhp" role="progressbar" aria-label="Boss health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="width:${pct.toFixed(2)}%"></i><span>${num(Math.max(0,B.hp))} / ${num(B.max)}</span></div>
   <div class="bbtop">${top||'<span class="mu">No attacks yet: be the first!</span>'}${B.me&&B.me.dmg?`<span class="bbme">You: <b>${num(B.me.dmg)}</b>${B.me.rank?` (#${B.me.rank})`:''}</span>`:''}</div></div>
-  ${B.done?'':`<button type="button" class="bbgo" data-bb="join">⚔️ Join the battle</button>`}
+  ${B.done?'':`<button type="button" class="bbgo" data-bb="join">${B.me&&B.me.away?'⚔️ Return to the battle':'⚔️ Join the battle'}</button>`}
   <button type="button" class="bbx" data-bb="min" aria-label="Shrink the world boss banner">–</button>`;
  if(el._h!==html){el._h=html;el.innerHTML=html}}
 async function bossClick(e){const b=e.target.closest('[data-bb]');if(!b)return;const k=b.dataset.bb;if(k==='min'){BOSS_MIN=true;bossBar();return}if(k==='max'){BOSS_MIN=false;bossBar();return}
  if(k==='join')bossOpen()}
 /* Dec 14 (owner): the battle screen is a separate 3D file, only downloaded when someone joins */
-let B3=null;async function bossOpen(){if(!me){toast('Found a nation first.','err');return}try{if(!B3){toast('Loading the battle…');B3=await import('/boss3d.js?v=1')}
+let B3=null;async function bossOpen(){if(!me){toast('Found a nation first.','err');return}try{if(!B3){toast('Loading the battle…');B3=await import('/boss3d.js?v=2')}
  B3.open({uid,view:()=>BOSS_V,api:WP.api,nation:u=>A[u],flagSVG:(f,w,h)=>WPCore.flagSVG(f,w,h,true),esc,num,moneyS,onClose:()=>{try{bossBar()}catch(e){}}})}catch(e){console.error(e);toast('The battle could not load on this device. Try refreshing the page.','err')}}
 function bossPop(d,crit){const el=$('bossbar');if(!el||!d)return;const s=document.createElement('span');s.className='bbpop'+(crit?' crit':'');s.textContent=(crit?'CRIT -':'-')+num(d);el.appendChild(s);el.classList.remove('hit');void el.offsetWidth;el.classList.add('hit');setTimeout(()=>s.remove(),1300)}
 window.addEventListener('wp-boss',e=>{const v=e.detail;if(!v||!v.id){BOSS_V=null;bossBar();return}if(BOSS_V&&BOSS_V.id!==v.id)BOSS_MIN=false;if(v.done&&!(BOSS_V&&BOSS_V.done))v.endedAt=Date.now();else if(BOSS_V&&BOSS_V.endedAt)v.endedAt=BOSS_V.endedAt;v._at=Date.now();BOSS_V=v;bossBar()});
