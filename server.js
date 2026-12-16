@@ -360,6 +360,8 @@ function serveVideo(req, res) { const v = TUTV, n = v.buf.length, h = { ...secHe
 for (const f of ['banner-240x100.png', 'banner-468x60.png', 'banner-728x90.png']) STATIC['/' + f] = loadFile(f, 'image/png', 'public, max-age=86400'); // banners for voting and link sites
 for (const f of ['inter-latin.woff2', 'inter-latin-ext.woff2', 'cinzel-700.woff2', 'jbmono-500.woff2']) STATIC['/fonts/' + f] = loadFile('fonts/' + f, 'font/woff2', 'public, max-age=31536000, immutable');
 STATIC['/fonts/fonts.css'] = loadFile('fonts/fonts.css', 'text/css; charset=utf-8', 'public, max-age=86400');
+/* Dec 15: pictures of the game for the landing page. A missing file is skipped, so an older upload still starts. */
+for (const f of ['sea-golden.jpg', 'sea-night.jpg', 'sea-day.jpg', 'games-park.jpg']) { try { if (fs.existsSync(path.join(__dirname, 'public', 'img', f))) STATIC['/img/' + f] = loadFile('img/' + f, 'image/jpeg', 'public, max-age=604800'); } catch (e) {} }
 STATIC['/robots.txt'] = { type: 'text/plain; charset=utf-8', buf: Buffer.from('User-agent: *\nAllow: /$\nAllow: /faq\nAllow: /n/\nAllow: /terms\nAllow: /privacy\nAllow: /sitemap.xml\nDisallow: /\n\nSitemap: ' + (process.env.SITE_URL || 'https://worldpowersgame.com').replace(/\/$/, '') + '/sitemap.xml\n'), cache: 'public, max-age=86400' };
 Object.assign(STATIC['/robots.txt'], { gz: zlib.gzipSync(STATIC['/robots.txt'].buf), br: zlib.brotliCompressSync(STATIC['/robots.txt'].buf), etag: '"robots3"' });
 const NOTFOUND = loadFile('404.html', HTML, 'no-cache');
