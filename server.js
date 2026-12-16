@@ -1117,8 +1117,10 @@ function gHostPub(n, u) { const h = n.cap, P_ = core.P || {}, city = (P_[h] && P
 // ===== HOST'S GAMES STUDIO (Dec 11, owner). The nation hosting the World Games decorates its own land for everyone to see: venues on its provinces,
 // a colour theme with border lights, banners and coastal flags, a name, motto, medal and mascot for the Games, a torch relay route, and an opening
 // ceremony. All of it is for show only: nothing here changes any number in the game. It lives on the host record (host.deco), before and during the Games.
-const GDECO = { themes: ['nation', 'gold', 'aurora', 'sunset', 'ocean', 'garden', 'festival'], venues: ['stadium', 'village', 'aqua', 'fan', 'barge'], mascots: ['fox', 'owl', 'bear', 'otter', 'hare', 'lynx', 'heron', 'turtle'],
+const GDECO = { shapes: ['bowl', 'oval', 'crown', 'wave', 'dome'], pal: ['#e9c46a', '#e76f51', '#2a9d8f', '#264653', '#8ab17d', '#f4a261', '#d62828', '#3a86ff', '#8338ec', '#ffffff', '#1d1d1d', '#ff006e'], segs: ['drums', 'dancers', 'history', 'lights', 'choir', 'flyover', 'fireworks', 'lanterns'], torchers: 5, segMax: 4,
+  themes: ['nation', 'gold', 'aurora', 'sunset', 'ocean', 'garden', 'festival'], venues: ['stadium', 'village', 'aqua', 'fan', 'barge'], mascots: ['fox', 'owl', 'bear', 'otter', 'hare', 'lynx', 'heron', 'turtle'],
   medals: ['laurel', 'sun', 'star', 'wave'], cers: ['fireworks', 'drones', 'parade'], dress: ['lights', 'banners', 'flags'], torchMax: 12, name: 28, motto: 60, welcome: 140 };
+const GCHEER = new Map();
 function gDecoHost(uid) { const G = S.games, H = S.gHost || {}; if (G && !G.over && G.host && G.host.u === uid) return { host: G.host, live: true }; if (H.host && H.host.u === uid && !(G && !G.over)) return { host: H.host, live: false }; return null; }
 function gDecoSet(me, b) { if (S.config.gdecoOff) throw Object.assign(new Error('The Games studio is switched off right now.'), { status: 403 }); const X_ = gDecoHost(me.id); if (!X_) throw Object.assign(new Error('Only the nation hosting the World Games can decorate for them.'), { status: 403 });
   const n = S.docs['nations/' + me.id]; if (!n) throw Object.assign(new Error('Found a nation first.'), { status: 400 }); const host = X_.host, d = host.deco = host.deco && typeof host.deco === 'object' ? host.deco : {}, D = GDECO, bad = m => { throw Object.assign(new Error(m), { status: 400 }); };
@@ -1128,6 +1130,16 @@ function gDecoSet(me, b) { if (S.config.gdecoOff) throw Object.assign(new Error(
   if (b.medal != null) { if (!D.medals.includes(b.medal)) bad('Choose one of the medal designs.'); d.medal = b.medal; }
   if (b.cer != null) { if (!D.cers.includes(b.cer)) bad('Choose one of the ceremonies.'); d.cer = b.cer; }
   for (const [k, max] of [['name', D.name], ['motto', D.motto], ['welcome', D.welcome], ['mname', 16]]) if (b[k] != null) { const t = txt(b[k], max); if (t && MOD.isProfane(t)) bad('Please choose different wording.'); d[k] = t; }
+  // Dec 15: stadium shape and roof colour, mascot colour, torchbearers, the ceremony script, and the host's budget plan (fixed once the Games start, except ticket prices)
+  if (b.shape != null) { if (!D.shapes.includes(b.shape)) bad('Choose one of the stadium shapes.'); d.shape = b.shape; }
+  for (const k of ['roof', 'mcol']) if (b[k] != null) { if (!D.pal.includes(b[k])) bad('Choose one of the colours.'); d[k] = b[k]; }
+  if (b.torchers != null) { const L = (Array.isArray(b.torchers) ? b.torchers : []).slice(0, D.torchers).map(x => txt(x, 24)).filter(Boolean); if (L.some(t => MOD.isProfane(t))) bad('Please choose different names.'); d.torchers = L; }
+  if (b.script != null) { const L = (Array.isArray(b.script) ? b.script : []).map(String).filter(k => D.segs.includes(k)).slice(0, D.segMax); d.script = [...new Set(L)]; }
+  if (b.closing != null) { const t = txt(b.closing, 90); if (t && MOD.isProfane(t)) bad('Please choose different wording.'); d.closing = t; }
+  if (b.plan && typeof b.plan === 'object') { const P = d.plan = d.plan && typeof d.plan === 'object' ? d.plan : {}, q = b.plan;
+    for (const k of ['stadium', 'security', 'green', 'legacy']) if (q[k] != null) { if (X_.live) bad('The budget is fixed once the Games begin. You can still change ticket prices.'); const v = Math.floor(+q[k]); if (!(v >= 0 && v <= 3)) bad('Budget levels go from 0 to 3.'); P[k] = v; }
+    if (q.tix != null) { if (!core.GHPLAN.tix[q.tix]) bad('Choose a ticket price.'); P.tix = q.tix; }
+    if (q.home != null) { if (X_.live) bad('Home sports are fixed once the Games begin.'); const L = (Array.isArray(q.home) ? q.home : []).map(String).filter(k => core.GM2.ev[k] && core.GM2.ev[k].home); if (L.length > core.GM2.homeMax) bad(`Pick up to ${core.GM2.homeMax} home sports.`); P.home = [...new Set(L)]; } }
   if (b.dress && typeof b.dress === 'object') { d.dress = d.dress || {}; for (const k of D.dress) if (b.dress[k] != null) d.dress[k] = !!b.dress[k]; }
   if (b.venue != null) { const k = String(b.venue); if (!D.venues.includes(k)) bad('That is not one of the venues.'); d.venues = d.venues || {}; if (b.h == null || b.h === '') delete d.venues[k]; else { const h = Number(b.h); if (!own(h)) bad('Venues can only be placed on your own provinces.'); for (const o of D.venues) if (o !== k && d.venues[o] === h) delete d.venues[o]; d.venues[k] = h; } }
   if (b.torch != null) { if (X_.live) bad('The flame has already arrived. The route cannot change during the Games.'); const L = Array.isArray(b.torch) ? b.torch.map(Number) : []; if (L.length > D.torchMax) bad(`A relay can have up to ${D.torchMax} stops.`); if (L.some(h => !own(h))) bad('The relay can only run through your own provinces.'); if (L.some((h, i) => i && h === L[i - 1])) bad('Two stops in a row are the same province.');
@@ -1151,13 +1163,15 @@ function gamesStart(hours, by) {
   if (S.games && !S.games.over) throw Object.assign(new Error('The World Games are already on.'), { status: 400 });
   hours = Math.max(2, Math.min(96, Math.round(+hours || gamesCfg().hours))); const now = Date.now();
   let vet_ = {}; try { if (S.games && S.games.v2 && S.games.res) vet_ = core.gVets(S.games); } catch (e) { logErr('games vets: ' + (e.stack || e)); } // medal winners of the Games that just ended come back in form
-  S.games = { id: rid(), v2: 1, order: core.GM2.order.slice(), start: now, end: now + hours * HOUR, ent: {}, tr: {}, res: {}, spent: {}, by: by || null, vet: vet_ };
-  { const H = S.gHost || {}, hn = H.host && S.docs['nations/' + H.host.u]; if (hn && hn.cap != null) { S.games.host = gHostPub(hn, H.host.u); if (H.host.deco) S.games.host.deco = H.host.deco; } S.gHost = { tried: [] }; }
+  S.games = { id: rid(), v2: 1, order: core.GM2.order.slice(), start: now, end: now + hours * HOUR, ent: {}, tr: {}, res: {}, spent: {}, by: by || null, vet: vet_, rec: S.grecs = (S.grecs && typeof S.grecs === 'object' ? S.grecs : {}) };
+  { const H = S.gHost || {}, hn = H.host && S.docs['nations/' + H.host.u]; if (hn && hn.cap != null) { S.games.host = gHostPub(hn, H.host.u); if (H.host.deco) S.games.host.deco = H.host.deco; S.games.host.over = Math.round(rng() * core.GHPLAN.over * 100) / 100; /* cost overrun, like real Games */
+      const home = core.gPlan(S.games).home; if (home.length) { const o = S.games.order, i = o.indexOf('marathon'); o.splice(i < 0 ? o.length : i, 0, ...home.filter(k => !o.includes(k))); } } S.gHost = { tried: [] }; }
+  try { const A_ = {}; for (const u of Object.keys(S.users)) { const d = S.docs['nations/' + u]; if (d && !d.ai && !BOTS.isBot(u)) A_[u] = d; } core.gRosterStart(S.games, A_); } catch (e) { logErr('games rosters: ' + (e.stack || e)); }
   const GO_ = core.gOrd(S.games), first = core.GM2.ev[GO_[0]], ft = Math.round((S.games.end - now) / (GO_.length + 1) / 60e3);
   const t = `🏅 THE WORLD GAMES HAVE BEGUN! ${GO_.length} events over ${hours} hours: ${GO_.map(k => core.GM2.ev[k].ic + ' ' + core.GM2.ev[k].n).join(', ')}.${S.games.host ? ` This time they are held in ${S.games.host.city}, hosted by ${S.games.host.name}.${S.games.host.deco && S.games.host.deco.name ? ` Welcome to ${S.games.host.deco.name}!` : ''}${S.games.host.deco && S.games.host.deco.welcome ? ` ${S.games.host.name} says: “${S.games.host.deco.welcome}”` : ''}` : ''} Every nation has a squad of six athletes: train them, pick who competes and how hard they go. The first event, the ${first.n}, starts in ${ft >= 60 ? Math.round(ft / 60) + ' hours' : ft + ' minutes'}. Open the Games on your Overview page.`;
   systemMessage(t); broadcast('announce', { text: 'The World Games have begun!' }); broadcast('games', S.games); for (const u of Object.keys(S.users)) if (S.docs['nations/' + u]) addNote(u, 'event', t); persist();
 }
-function gamesFinish(W) { const G = S.games; if (!G || G.over) return; W.G = G; const line = core.gamesEnd(W); S.gamesHist.unshift({ id: G.id, start: G.start, over: G.over, results: G.results, host: G.host ? G.host.u : null, champ: G.champ || null }); S.gamesHist = S.gamesHist.slice(0, 20); S.nextGames = Date.now() + gamesCfg().everyD * 864e5 * (.85 + rng() * .3); W.gch = true; systemMessage(line); broadcast('announce', { text: line.slice(0, 140) }); persist(); }
+function gamesFinish(W) { const G = S.games; if (!G || G.over) return; W.G = G; const line = core.gamesEnd(W); if (G.rec) S.grecs = G.rec; S.gamesHist.unshift({ id: G.id, start: G.start, over: G.over, results: G.results, host: G.host ? G.host.u : null, champ: G.champ || null }); S.gamesHist = S.gamesHist.slice(0, 20); S.nextGames = Date.now() + gamesCfg().everyD * 864e5 * (.85 + rng() * .3); W.gch = true; systemMessage(line); broadcast('announce', { text: line.slice(0, 140) }); persist(); }
 function gamesLoop(W) {
   const now = Date.now(), c = gamesCfg(), G = S.games;
   if (G && !G.over) {
@@ -5957,6 +5971,9 @@ async function handle(req, res) {
     }
 
     // Every game action goes through here. The server validates it and applies it.
+    /* Dec 15 (owner): WATCH TOGETHER. Anyone watching a World Games final can send a cheer; everyone watching sees it float up with the sender's flag */
+    if (p === '/api/games/cheer' && req.method === 'POST') { const b = await readBody(req, 256) || {}, G = S.games, E_ = ['👏', '🔥', '😮', '🎉', '💪', '❤️', '😱', '🏅'], e = String(b.e || ''), ev = String(b.ev || ''); if (!G || !G.v2 || !E_.includes(e) || !core.GM2.ev[ev]) return send(res, 400, { error: 'Pick a cheer.' });
+      const t = Date.now(), last = GCHEER.get(me.id) || 0; if (t - last < 1200) return send(res, 429, { error: 'Easy! One cheer at a time.' }); GCHEER.set(me.id, t); if (GCHEER.size > 5000) GCHEER.clear(); broadcast('gcheer', { e, ev, u: me.id, t }); return send(res, 200, { ok: true }); }
     if (p === '/api/games/deco' && req.method === 'POST') { const b = await readBody(req, 2048); try { return send(res, 200, gDecoSet(me, b || {})); } catch (e) { return send(res, e.status || 400, { error: e.message }); } }
     if (p === '/api/games/host' && req.method === 'POST') { const b = await readBody(req, 256); try { return send(res, 200, gHostAnswer(me, !!(b || {}).yes)); } catch (e) { return send(res, e.status || 400, { error: e.message }); } }
     if (p === '/api/merch' && req.method === 'GET') return send(res, 200, merchView(me.id));
@@ -6145,7 +6162,7 @@ async function handle(req, res) {
 
 // last line of defence: whatever goes wrong, the request still gets an answer instead of hanging
 // Dec 14 (owner): sea battles (player vs player). Live play runs over a WebSocket on /ws/sea; see sea.js
-const SEA = require('./sea.js')({ S, auth, sameOrigin, addNote, systemMessage, persist, audit, WP, logErr, sendTo, isOnline, limited, broadcast, hcJail: u => hcJail(u), sharesNetwork: (a, b) => sharesNetwork(a, b), pktDay: u => pktDay(mkWorld(), u) });
+const SEA = require('./sea.js')({ MOD, isMuted, S, auth, sameOrigin, addNote, systemMessage, persist, audit, WP, logErr, sendTo, isOnline, limited, broadcast, hcJail: u => hcJail(u), sharesNetwork: (a, b) => sharesNetwork(a, b), pktDay: u => pktDay(mkWorld(), u) });
 /* ===== Dec 14 (owner): SERVER USAGE monitor. Counts what the server sends and receives, CPU, memory and disk, so the owner can see
    what it costs (admin → Server usage). Measured from inside the game: Railway's own bill (Railway → Usage) is the final word. ===== */
 const USE = { cat: { pages: 0, api: 0, live: 0, sea: 0 }, closedOut: 0, closedIn: 0, reqs: 0, t0: Date.now(), ring: [], cpu0: process.cpuUsage(), lastT: Date.now(), last: null };

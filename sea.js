@@ -7,7 +7,7 @@
 const crypto = require('crypto');
 
 module.exports = function makeSea(H) {
-  const { S, auth, sameOrigin, addNote, systemMessage, persist, audit, WP, logErr, sendTo, isOnline, limited } = H;
+  const { MOD, isMuted, S, auth, sameOrigin, addNote, systemMessage, persist, audit, WP, logErr, sendTo, isOnline, limited } = H;
   S.sea = S.sea || {}; for (const k of ['r', 'cos', 'cls', 'esc']) S.sea[k] = S.sea[k] || {}; S.sea.hist = S.sea.hist || [];
   const now_ = () => Date.now(), rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), nm = u => (S.docs['nations/' + u] || {}).name || 'Unknown';
   const DEF = { on: false, fee: .05, maxWagerDays: .5, duelPr: 3, clashPr: 3, ffaPr: [12, 8, 5], maxMatches: 6, spect: 40, wagers: true };
@@ -233,6 +233,7 @@ module.exports = function makeSea(H) {
      =================================================================================================================== */
   const SW = require('./public/seaw-world.js');
   S.seaw = S.seaw || {}; for (const k of ['pos', 'log']) S.seaw[k] = S.seaw[k] || {};
+  const OW_CHAT = []; // the last messages to everyone at sea, shown to captains who set sail later
   const OWC = new Map(); let owK = 0; const owByK = new Map(); // uid -> connection; short id -> connection
   const OW_NEAR = 2600, OW_FAR = 9000, OW_MAXV = 34, PHRASES = ['Ahoy! 👋', 'Fair winds! ⛵', 'Race you! 🏁', 'Follow me!', 'Nice ship!', 'Stay back! ⚠️', 'Truce? 🏳️', 'Where are you headed?', 'Storm ahead! ⛈', 'Look over there! 👀', 'GG 🤝', 'Ha! 😂'];
   const owOn = () => !!(S.config.sea && S.config.sea.ow);
@@ -265,6 +266,7 @@ module.exports = function makeSea(H) {
     sock.on('data', dd => { c.buf = c.buf.length ? Buffer.concat([c.buf, dd]) : dd; if (c.buf.length > 16384) return wsClose(c); parse(c); }); sock.on('close', () => { c.open = false; onClose(c); }); sock.on('error', () => wsClose(c));
     const L = owLog(me.id); for (const [fid, f] of flots) if (f.has(me.id)) c.flot = fid;
     owSend(c, ['init', { sailors: OWC.size, you: c.k, uid: me.id, now: now_(), x, z, yaw, cls: c.cls, cos: c.cos, name: c.name, phrases: PHRASES, battles: !!CFG().on, log: { d: L.d, b: L.b, bl: L.bl || [], rw: L.rw, rl: L.rl, esc: L.esc, met: L.met, nm: Math.round(L.nm * 10) / 10, fish: L.fish || 0, fb: L.fb || null, tr: L.tr || 0, tl: L.tl || [], pk: L.pk || 0 }, flot: c.flot ? [...flots.get(c.flot)].map(x => (OWC.get(x) || {}).k).filter(Boolean) : [] }]);
+    if (OW_CHAT.length) owSend(c, ['chh', OW_CHAT.slice(-25)]);
     if (head && head.length) { c.buf = head; parse(c); } return true; }
   function owSave(c) { S.seaw.pos[c.uid] = [Math.round(c.x), Math.round(c.z), Math.round(c.yaw * 100) / 100, now_()]; c.savedAt = now_(); }
   function owClose(c) { if (OWC.get(c.uid) !== c) return; OWC.delete(c.uid); owByK.delete(c.k); owSave(c); persist();
@@ -328,6 +330,10 @@ module.exports = function makeSea(H) {
       const rich = SW.groundAt(c.x, c.z), night = SW.day(t).night > .5, r = Math.random(); const pool = OW_FISH.filter(f => (!f.night || night) && (!f.rich || rich)); let w = pool.reduce((a, f) => a + f.w * (rich && f.rare ? 3 : 1), 0) * r, pick = pool[0];
       for (const f of pool) { w -= f.w * (rich && f.rare ? 3 : 1); if (w <= 0) { pick = f; break; } } if (!pick.kg) { L.fx = (L.fx || 0) + 1; owSend(c, ['fish', pick.n, 0, pick.e, 0]); return; }
       const kg = Math.round((pick.kg[0] + Math.random() ** 2 * (pick.kg[1] - pick.kg[0])) * 10) / 10; L.fish = (L.fish || 0) + 1; const best = !L.fb || kg > L.fb[1]; if (best) L.fb = [pick.n, kg, pick.e]; persist(); owSend(c, ['fish', pick.n, kg, pick.e, best ? 1 : 0, L.fish]); return; }
+    /* Dec 15 (owner): CHAT AT SEA. 'n' = ships within hailing range (2.6 km), 'a' = everyone on the open sea. Filtered like the main chat; muted players cannot post */
+    if (op === 'c') { const ch = a[2] === 'a' ? 'a' : 'n'; if (isMuted && isMuted(c.uid)) return owNote(c, 'You are muted by the administrators and cannot post right now.'); if (t - (c.chatAt || 0) < 2500) return owNote(c, 'Slow down a little.'); let x = String(a[1] || '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140); if (MOD && MOD.cleanChat) x = MOD.cleanChat(x); if (!x) return; c.chatAt = t;
+      const m = ['ch', c.k, c.name, x, ch, t, c.uid]; if (ch === 'a') { for (const w of OWC.values()) owSend(w, m); OW_CHAT.push(m); if (OW_CHAT.length > 40) OW_CHAT.shift(); } else for (const w of OWC.values()) if (w === c || owDist(w, c) < OW_NEAR) owSend(w, m);
+      S.seaw.chat = [...(S.seaw.chat || []).slice(-199), { t, u: c.uid, name: c.name, x, ch }]; return; }
     if (op === 'hn') { if (t - (c.hornAt || 0) < 12e3) return; c.hornAt = t; for (const w of OWC.values()) if (w !== c && owDist(w, c) < OW_FAR) owSend(w, ['ev', 'horn', c.k, Math.round(owDist(w, c))]); return; }
     if (op === 'pk') { const i = a[1] | 0, P = SW.pirates(t)[i]; if (!P || Math.hypot(P.x - c.x, P.z - c.z) > 700) return; c.pk = c.pk || {}; if (t - (c.pk[i] || 0) < 9 * 60e3) return; c.pk[i] = t; const L = owLog(c.uid); L.pk = (L.pk || 0) + 1; persist(); owSend(c, ['pk', i, L.pk]); return; }
     if (op === 'd') { const id = String(a[1] || '').slice(0, 24); if (c.disc.has(id)) return; if (!SW.canClaim(id, c.x, c.z, t)) return; const L = owLog(c.uid); c.disc.add(id);
