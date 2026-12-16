@@ -190,8 +190,8 @@ function seaworld(ctx, opts) {
       vec3 c=mix(water,env,F);vec3 h=normalize(uSunD+v);float nh=max(dot(n,h),0.);float sp=pow(nh,1100.)*26.+pow(nh,160.)*.55;c+=uSunC*sp*uSpec;
       float fn=texture2D(uN,p*.045+uT*.01).a,fn2=texture2D(uN,p*.13-uT*.02).a;float streak=texture2D(uN,vec2(p.x*.02,p.y*.09)+uT*.006).a;float foam=smoothstep(.8,.98,crest+fn*.1)*smoothstep(.52,.8,fn2*.6+streak*.4)*clamp((uChop-.6)*.7,.12,.7);
       for(int i=0;i<${MAXS};i++){vec4 s=uShips[i];if(s.z<=0.)continue;vec2 dd=p-s.xy;float d=length(dd);float ring=smoothstep(s.z*1.15,s.z*.55,d)*smoothstep(s.z*.25,s.z*.6,d);foam=max(foam,ring*(.55+.45*fn2)*s.w);}
-      for(int i=0;i<${MAXW};i++){vec4 q=uWakeS[i];if(q.x<=0.)continue;vec4 w=uWake[i];vec2 dd=p-w.xy;float al=-(dd.x*w.z+dd.y*w.w);if(al<0.||al>q.z)continue;float la=abs(dd.x*w.w-dd.y*w.z);float fd=1.-al/q.z;float wd=q.y*.15+al*.06;float core=smoothstep(wd,wd*.3,la)*smoothstep(0.,q.y*.45,al);float arm=smoothstep(1.2+al*.035,0.,abs(la-al*.34))*smoothstep(q.y*.35,q.y,al);foam=max(foam,(core*.8*fd+arm*.6)*fd*(.45+.55*fn2)*q.x);}
-      for(int i=0;i<14;i++){vec4 s=uIsl[i];if(s.z<=0.)continue;float d=length(p-s.xy)-s.z;float sh=smoothstep(30.,0.,d);c=mix(c,vec3(.2,.6,.58)*(.45+.5*min(1.,length(uSunC))),sh*.5);float surf=smoothstep(3.5,0.,abs(d-1.+sin(uT*1.4+atan(p.y-s.y,p.x-s.x)*6.)*1.4))*(.45+.55*fn2);foam=max(foam,surf*.85);}
+      for(int i=0;i<${MAXW};i++){vec4 q=uWakeS[i];if(q.x<=0.)continue;vec4 w=uWake[i];vec2 dd=p-w.xy;float al=-(dd.x*w.z+dd.y*w.w);if(al<0.||al>q.z)continue;float la=abs(dd.x*w.w-dd.y*w.z);float fd=1.-al/q.z;fd*=fd;float wd=q.y*.11+al*.025;float core=smoothstep(wd,wd*.25,la)*smoothstep(0.,q.y*.45,al)*smoothstep(.25,.75,fn2+fd*.55);float arm=smoothstep(.9+al*.012,0.,abs(la-al*.3))*smoothstep(q.y*.35,q.y,al)*smoothstep(.35,.8,fn2+fd*.35);foam=max(foam,(core*.3*smoothstep(.3,.7,fn2)+arm*.11)*fd*q.x);}
+      for(int i=0;i<14;i++){vec4 s=uIsl[i];if(s.z<=0.)continue;float d=length(p-s.xy)-s.z;float sh=smoothstep(30.,0.,d);c=mix(c,vec3(.2,.6,.58)*(.45+.5*min(1.,length(uSunC)))*mix(.14,1.,smoothstep(.2,.8,uSpec)),sh*.5);float surf=smoothstep(3.5,0.,abs(d-1.+sin(uT*1.4+atan(p.y-s.y,p.x-s.x)*6.)*1.4))*(.45+.55*fn2);foam=max(foam,surf*.85);}
       if(uPool.z>0.){vec2 pq=p-uPool.xy;float pd=length(pq);if(pd<uPool.z*1.15){float an=atan(pq.y,pq.x);float spi=sin(an*3.+log(pd+1.)*7.*uPool.w-uT*2.6*uPool.w);float pk=1.-pd/(uPool.z*1.15);foam=max(foam,smoothstep(.55,1.,spi)*pk*1.1);c*=mix(.28,1.,smoothstep(0.,uPool.z*.4,pd));}}
       c=mix(c,vec3(.9,.94,.97)*(.5+.4*min(1.,length(uSunC)))*(.3+.7*uSpec),clamp(foam,0.,1.)*.75);c+=vec3(.6,.65,.8)*uFlash*.4*F;
       if(uGlow.w>0.){float gd=length(p-uGlow.xy);float gk=smoothstep(uGlow.z,uGlow.z*.45,gd)*uGlow.w;c+=vec3(.05,.75,1.)*gk*(clamp(foam,0.,1.)*2.2+.12+.25*fn2);}
@@ -414,6 +414,21 @@ function seaworld(ctx, opts) {
     bronze: M_({ color: 0x5b8a74, roughness: .6, metalness: .3 }), lava: new THREE.MeshBasicMaterial({ color: 0xff6a1a }), glow: new THREE.MeshBasicMaterial({ color: 0xffe2a0 }) };
   const winM = M_({ color: 0xe9e7e1, roughness: .45, emissive: 0xffd9a0, emissiveMap: windowTex, emissiveIntensity: 0 }); NIGHT.push(winM);
   const houseM = M_({ color: 0xffffff, roughness: .85, emissive: 0xffc070, emissiveMap: windowTex, emissiveIntensity: 0 }); NIGHT.push(houseM);
+  // house fronts: plaster with rows of windows, shutters and a door; the same windows glow at night
+  const [facadeTex, facadeEm] = (() => { const c = mkCanvas(256, 256), g = c.getContext('2d'), e = mkCanvas(256, 256), ge = e.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, 256, 256); ge.fillStyle = '#000'; ge.fillRect(0, 0, 256, 256);
+    for (let k = 0; k < 900; k++) { g.fillStyle = `rgba(0,0,0,${Math.random() * .035})`; g.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 10, 1 + Math.random() * 3); }
+    g.fillStyle = 'rgba(0,0,0,.13)'; g.fillRect(0, 232, 256, 24); g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(0, 0, 256, 8);
+    for (let r = 0; r < 2; r++) for (let k = 0; k < 3; k++) { const x = 30 + k * 78, y = 34 + r * 104, door = r === 1 && k === 1; if (door) { g.fillStyle = '#4a3322'; g.fillRect(x + 2, y - 8, 34, 96); g.fillStyle = '#2e2016'; g.fillRect(x + 6, y - 2, 26, 86); continue; }
+      g.fillStyle = '#d8d2c4'; g.fillRect(x - 4, y - 4, 48, 68); g.fillStyle = '#26323d'; g.fillRect(x, y, 40, 60); g.fillStyle = '#d8d2c4'; g.fillRect(x + 18, y, 4, 60); g.fillRect(x, y + 28, 40, 4); g.fillStyle = '#3d5a48'; g.fillRect(x - 14, y, 10, 60); g.fillRect(x + 44, y, 10, 60);
+      if ((r * 3 + k) % 3 !== 1) { ge.fillStyle = '#ffd08a'; ge.fillRect(x, y, 40, 60); ge.fillStyle = '#000'; ge.fillRect(x + 18, y, 4, 60); ge.fillRect(x, y + 28, 40, 4); } }
+    const t = tex(c), te = tex(e); return [t, te]; })();
+  const townM = M_({ color: 0xffffff, map: facadeTex, roughness: .9, emissive: 0xffc070, emissiveMap: facadeEm, emissiveIntensity: 0 }); NIGHT.push(townM);
+  const UNITB = new THREE.BoxGeometry(1, 1, 1), GABLE = (() => { const v = [], P = (x, y, z) => v.push(x, y, z), A = [-.5, 0], B = [.5, 0], C = [0, 1]; // a pitched roof one unit wide, high and long
+    P(A[0], A[1], .5); P(B[0], B[1], .5); P(C[0], C[1], .5); P(B[0], B[1], -.5); P(A[0], A[1], -.5); P(C[0], C[1], -.5);
+    P(A[0], A[1], -.5); P(A[0], A[1], .5); P(C[0], C[1], .5); P(A[0], A[1], -.5); P(C[0], C[1], .5); P(C[0], C[1], -.5);
+    P(B[0], B[1], .5); P(B[0], B[1], -.5); P(C[0], C[1], -.5); P(B[0], B[1], .5); P(C[0], C[1], -.5); P(C[0], C[1], .5);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return g; })();
+  MT.tile = M_({ color: 0xffffff, roughness: .85 }); MT.slate = M_({ color: 0x4b525c, roughness: .7 }); MT.plaster = M_({ color: 0xece6d8, roughness: .9 }); MT.fort = M_({ color: 0xa79f8c, roughness: .95 }); MT.leaf = M_({ color: 0xffffff, roughness: 1 }); MT.gold = MT.gold || M_({ color: 0xd6ab52, roughness: .4, metalness: .6 });
   const lampMats = []; // sprites that only show at night
   const glowSprite = (col, s, night) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(col), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); sp.scale.set(s, s, 1); if (night) lampMats.push(sp.material); return sp; };
   function hullShape(L, B, bow, stern) { const s = new THREE.Shape(), hb = B / 2; s.moveTo(-hb * .82, -L / 2); s.lineTo(hb * .82, -L / 2); s.quadraticCurveTo(hb, -L / 2, hb, -L / 2 + L * stern); s.lineTo(hb, L / 2 - L * bow); s.quadraticCurveTo(hb, L / 2 - L * bow * .2, 0, L / 2); s.quadraticCurveTo(-hb, L / 2 - L * bow * .2, -hb, L / 2 - L * bow); s.lineTo(-hb, -L / 2 + L * stern); s.quadraticCurveTo(-hb, -L / 2, -hb * .82, -L / 2); return s; }
@@ -424,28 +439,17 @@ function seaworld(ctx, opts) {
   const CONT = ['#b8352b', '#2f5f9e', '#e0a92e', '#3b7d4f', '#d0d0cc', '#8c4a2f', '#2d8a95', '#6b6f78', '#c45a22'];
   function navLights(g, x, y, z) { const r = glowSprite('#ff3a2a', 9, true), gr = glowSprite('#3aff7a', 9, true), wt = glowSprite('#fff4d0', 11, true); r.position.set(-x, y, z); gr.position.set(x, y, z); wt.position.set(0, y + 14, z - 4); g.add(r, gr, wt); }
   function superstructure(g, B, z, decks, w, m) { let y = 0; for (let i = 0; i < decks; i++) { const b = box(B * w * (1 - i * .08), 3.4, 12 - i * 1.2, winM); b.position.set(0, y + 1.7, z); g.add(b); y += 3.4; } const br = box(B * w * 1.08, 1.6, 4, MT.white); br.position.set(0, y - 1, z - 4); g.add(br); return y; }
+  /* Dec 16 (owner: make the other boats realistic): the shipping lanes now carry sailing ships of the same age as yours, built with the same detailed model:
+     big three-masted merchantmen and East Indiamen, two-masted brigs and packets, and small one-masted fishing luggers. (They used to be box-shaped freighters, tankers and ferries.) */
+  const HULLS = [['#4a3020', '#c9a227'], ['#22303f', '#e9e4d8'], ['#5a2a22', '#1b1b1b'], ['#1c1c1c', '#c9a227'], ['#3a4a3a', '#e9e4d8'], ['#6b4a2c', '#7a1f1f']], PENN = ['#c9a227', '#2b6cb0', '#b83232', '#2f855a', '#e9e4d8'];
+  const sailShip = (id, v, masts, L0, scale, sailBase) => { const hc = HULLS[(v + id.length) % HULLS.length], fc = flagCanvas('npc' + id + v, { color: PENN[(v + id.length * 2) % PENN.length] }), ct = sailBase ? clothTex(null, { base: sailBase }) : clothTex(null);
+    const s = makeShip({ L: L0, hullTex: hullFor('npc' + id + v, hc[0], hc[1], '#d6ab52'), mainTex: ct, sailTex: ct, flagTex: tex(fc.c), masts, guns: masts > 1 ? 2 : 0 }); s.scale.setScalar(scale); const g = new THREE.Group(); g.add(s); g.userData = { L: L0 * scale, B: L0 * scale * .27, ship: s }; return g; };
   const NPCB = {
-    freighter(v) { const g = new THREE.Group(), L = 150, B = 24; const lo = hullM(L, B, 8, MT.red, .15); lo.position.y = -8; g.add(lo); const hi = hullM(L, B, 6.5, v % 3 === 0 ? MT.navy : v % 3 === 1 ? MT.dark : MT.green, .15); hi.position.y = -.2; g.add(hi);
-      const dk = hullM(L * .98, B * .96, .3, MT.deckG, .16); dk.position.y = 6.2; g.add(dk);
-      const geo = new THREE.BoxGeometry(2.4, 2.55, 6), mat = M_({ color: 0xffffff, roughness: .7 }); const pos = []; for (let z = -L / 2 + L * .16; z < L / 2 - L * .26; z += 6.4) for (let x = -B / 2 + 2.6; x <= B / 2 - 2.6; x += 2.55) { const h = 2 + ((Math.abs(Math.sin(z * 12.9 + x * 7.1 + v)) * 4) | 0); for (let k = 0; k < h; k++) pos.push([x, 6.5 + 1.28 + k * 2.56, z]); }
-      const im = new THREE.InstancedMesh(geo, mat, pos.length), m4 = new THREE.Matrix4(), col = new THREE.Color(); pos.forEach((p, i) => { m4.makeTranslation(p[0], p[1], p[2]); im.setMatrixAt(i, m4); im.setColorAt(i, col.set(CONT[(i * 7 + v * 3 + ((p[2] * 3) | 0)) % CONT.length]).offsetHSL(0, 0, (Math.sin(i * 3.1) * .05))); }); g.add(im);
-      const sy = superstructure(g, B, L / 2 - L * .13, 5, .9); const f = cyl(2.6, 3, 9, MT.black, 16); f.position.set(0, 6.5 + sy + 2, L / 2 - L * .07); g.add(f); const fb = cyl(2.65, 2.65, 2, MT.red, 16); fb.position.set(0, 6.5 + sy + 4.5, L / 2 - L * .07); g.add(fb);
-      g.children.forEach(c => { if (c.material === winM || c.material === MT.white) c.position.y += 6.5; }); navLights(g, B * .55, 6.5 + sy, L / 2 - L * .17); const mast = cyl(.3, .4, 14, MT.steel, 6); mast.position.set(0, 13, -L / 2 + 8); g.add(mast);
-      g.userData = { L, B, funnel: new THREE.Vector3(0, 6.5 + sy + 7, L / 2 - L * .07), big: 1 }; return g; },
-    tanker(v) { const g = new THREE.Group(), L = 170, B = 28; const lo = hullM(L, B, 9, MT.red, .14); lo.position.y = -9; g.add(lo); const hi = hullM(L, B, 5.5, v % 2 ? MT.dark : MT.navy, .14); hi.position.y = -.2; g.add(hi);
-      const dk = hullM(L * .985, B * .96, .3, MT.deck, .15); dk.position.y = 5.2; g.add(dk); for (const x of [-4, 0, 4]) { const p = cyl(.5, .5, L * .72, MT.steel, 8); p.rotation.x = Math.PI / 2; p.position.set(x, 6.2, -L * .06); g.add(p); }
-      for (let i = 0; i < 6; i++) { const t = box(B * .3, 1.4, 2.2, MT.steel); t.position.set(0, 6.4, -L / 2 + L * .18 + i * L * .1); g.add(t); }
-      const z0 = L / 2 - L * .11; let y = 5.5; for (let i = 0; i < 5; i++) { const b = box(B * .82 * (1 - i * .08), 3.4, 13 - i, winM); b.position.set(0, y + 1.7, z0); g.add(b); y += 3.4; } const f = cyl(2.8, 3.2, 8, MT.black, 16); f.position.set(0, y + 2, L / 2 - L * .05); g.add(f);
-      navLights(g, B * .5, y, z0 - 5); g.userData = { L, B, funnel: new THREE.Vector3(0, y + 6, L / 2 - L * .05), big: 1 }; return g; },
-    fishing(v) { const g = new THREE.Group(), L = 22, B = 6.5; const h = hullM(L, B, 4.2, v % 2 ? MT.navy : MT.red, .25, .08); h.position.y = -2.4; g.add(h); const w = hullM(L, B, .9, MT.white, .25, .08); w.position.y = 1.6; g.add(w);
-      const cab = box(4.2, 3, 5, winM); cab.position.set(0, 3.8, 2); g.add(cab); const rf = box(4.6, .3, 5.4, MT.white); rf.position.set(0, 5.4, 2); g.add(rf);
-      const mast = cyl(.15, .2, 9, MT.steel, 6); mast.position.set(0, 7, -2); g.add(mast); for (const s of [1, -1]) { const bm = cyl(.1, .12, 9, MT.steel, 5); bm.rotation.z = s * 1.0; bm.position.set(s * 3.6, 6.2, -2); g.add(bm); }
-      navLights(g, 2.3, 5.6, 2); g.userData = { L, B, funnel: new THREE.Vector3(0, 6, 4.5) }; return g; },
-    schooner(v) { const fc = flagCanvas('npc' + v, { color: ['#c9a227', '#2b6cb0', '#b83232', '#2f855a'][v % 4] }); const s = makeShip({ L: 16, hullTex: hullFor('npc' + (v % 3), ['#4a3020', '#22303f', '#e9e4d8'][v % 3], ['#c9a227', '#7a1f1f', '#1f3a7a'][v % 3], '#d6ab52'), mainTex: clothTex(null), sailTex: clothTex(null), flagTex: tex(fc.c), masts: 2, guns: 2 });
-      s.scale.setScalar(2.1); const g = new THREE.Group(); g.add(s); g.userData = { L: 34, B: 9, ship: s }; return g; },
-    ferry(v) { const g = new THREE.Group(), L = 62, B = 14; const lo = hullM(L, B, 4.5, MT.navy, .2); lo.position.y = -4.5; g.add(lo); const hi = hullM(L, B, 4, MT.white, .2); hi.position.y = -.2; g.add(hi);
-      let y = 3.8; for (let i = 0; i < 3; i++) { const b = box(B * (.92 - i * .1), 3, L * (.62 - i * .12), winM); b.position.set(0, y + 1.5, 2 + i * 2); g.add(b); y += 3; } const f = cyl(1.8, 2.1, 5, MT.navy, 14); f.position.set(0, y + 2, 10); g.add(f);
-      navLights(g, B * .5, y, -4); g.userData = { L, B, funnel: new THREE.Vector3(0, y + 4.5, 10) }; return g; } };
+    freighter: v => sailShip('merchant', v, 3, 22, 3.1),                      // a big merchantman, about 68 m
+    tanker: v => sailShip('indiaman', v, 3, 24, 3.2, ['#e9dcc0', '#d9c9a6', '#efe6d2'][v % 3]), // an East Indiaman, about 77 m
+    fishing: v => sailShip('lugger', v, 1, 9, 1.5, ['#8a4a36', '#b0704a', '#9a8a6a'][v % 3]),   // a fishing lugger with tanned sails
+    schooner: v => sailShip('schooner', v, 2, 16, 2.1),
+    ferry: v => sailShip('packet', v, 2, 18, 2.4) };
   // one master model per kind and style; every ship on the water is a cheap copy that shares its geometry and materials
   const NPCM = new Map(); function npcModel(k, v) { const key = k + (v % 3); if (!NPCM.has(key)) NPCM.set(key, NPCB[k](v % 3)); const g = NPCM.get(key).clone(); g.userData = NPCM.get(key).userData; return g; }
   const NPCS = SEAW.npcs.map(n => ({ n, m: null, x: 0, z: 0, yaw: 0, v: 0, hornAt: 0 }));
@@ -510,16 +514,40 @@ function seaworld(ctx, opts) {
     const out = p.i === 0 ? rn() * 6.283 : Math.atan2(-p.z, -p.x); // the harbour faces the open sea (the middle of the map)
     for (const off of [-.35, .35]) { const a = out + off, pier = box(10, 2.4, 140, MT.stone); pier.position.set(Math.cos(a) * (R_ + 60), .8, Math.sin(a) * (R_ + 60)); pier.rotation.y = Math.atan2(Math.cos(a), Math.sin(a)); g.add(pier);
       for (let k = 0; k < 6; k++) { const bol = cyl(.5, .6, 1.4, MT.black, 6); bol.position.set(Math.cos(a) * (R_ + 8 + k * 22) + Math.sin(a) * 4.4, 2.6, Math.sin(a) * (R_ + 8 + k * 22) - Math.cos(a) * 4.4); g.add(bol); } }
-    // warehouses near the water
-    for (let i = 0; i < 6; i++) { const a = out + (i - 2.5) * .18, d = R_ * .8, w = box(16 + rn() * 10, 9 + rn() * 4, 30 + rn() * 14, [MT.red, MT.navy, MT.stoneD, MT.green][i % 4]); w.position.set(Math.cos(a) * d, 2 + w.geometry.parameters.height / 2, Math.sin(a) * d); w.rotation.y = -a; g.add(w); }
-    // the town
-    const N = 70, hg = new THREE.BoxGeometry(1, 1, 1), rg = new THREE.ConeGeometry(.75, .6, 4); rg.rotateY(Math.PI / 4); const hm = new THREE.InstancedMesh(hg, houseM, N), rm = new THREE.InstancedMesh(rg, MT.roof, N), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), col = new THREE.Color();
-    let n = 0; for (let i = 0; i < 400 && n < N; i++) { const a = rn() * 6.283, d = R_ * (.2 + rn() * .55); if (Math.abs(((a - out + 9.42) % 6.283) - 3.14) < .7 && d > R_ * .55) continue; const w = 7 + rn() * 9, h = 6 + rn() * 12, dd = 7 + rn() * 9; q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), a);
-      ps.set(Math.cos(a) * d, 2.4 + h / 2, Math.sin(a) * d); sc.set(w, h, dd); m4.compose(ps, q, sc); hm.setMatrixAt(n, m4); hm.setColorAt(n, col.set(['#efe3c8', '#e8d2b0', '#d9c3a2', '#f0ede6', '#e2b98f', '#cfd8d6'][n % 6]));
-      ps.y = 2.4 + h + h * .0 + 2.2; sc.set(w * 1.15, 4.4, dd * 1.15); m4.compose(ps, q, sc); rm.setMatrixAt(n, m4); rm.setColorAt(n, col.set(['#9a4b34', '#7d3b2a', '#5b5f66', '#a5643e'][n % 4])); n++; }
-    hm.count = rm.count = n; g.add(hm, rm);
-    // cranes
-    for (const off of [-.2, .2]) { const a = out + off, cx = Math.cos(a) * (R_ + 12), cz = Math.sin(a) * (R_ + 12); const tw = box(3, 36, 3, MT.red); tw.position.set(cx, 20, cz); g.add(tw); const jib = box(2, 2, 46, MT.red); jib.position.set(cx + Math.cos(a) * 14, 37, cz + Math.sin(a) * 14); jib.rotation.y = Math.atan2(Math.cos(a), Math.sin(a)); g.add(jib); }
+    /* Dec 16 (owner: make the city realistic): an old harbour town instead of white boxes. Houses with painted fronts, windows, shutters and pitched tile roofs
+       stand in streets that ring the square; brick warehouses line the quay; a church with a spire, a stone fort with a flag, market stalls, trees and wooden cranes. */
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), col = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0);
+    const put = (im, k, x, y, z, a, sx, sy, sz, c) => { q.setFromAxisAngle(UP, a); ps.set(x, y, z); sc.set(sx, sy, sz); m4.compose(ps, q, sc); im.setMatrixAt(k, m4); if (c) im.setColorAt(k, col.set(c)); };
+    const NH = 130, hm = new THREE.InstancedMesh(UNITB, townM, NH + 8), rm = new THREE.InstancedMesh(GABLE, MT.tile, NH + 8), cm = new THREE.InstancedMesh(UNITB, MT.stoneD, NH);
+    const WALLC = ['#efe3c8', '#e8d2b0', '#f0ede6', '#e6c9a0', '#d9dcd6', '#e9b9a0', '#cfe0dc', '#f2dfb2'], ROOFC = ['#a04f36', '#8a4130', '#b5603f', '#6a6f78', '#93482f'];
+    let n = 0, nc = 0; const rings = [.2, .31, .42, .53, .64, .74];
+    for (let ri = 0; ri < rings.length; ri++) { const d = R_ * rings[ri], cnt = Math.floor(6.283 * d / 13.5), a0 = rn() * 6.283;
+      for (let k = 0; k < cnt && n < NH; k++) { const a = a0 + k / cnt * 6.283; if (Math.abs(((a - out + 9.42) % 6.283) - 3.14) < .62 && d > R_ * .5) continue; if (rn() < .1) continue; // gaps: the road to the quay, and a few yards
+        const w = 8 + rn() * 3.5, h = (rn() < .25 ? 10.5 : 7) + rn() * 2.5, dd = 7.5 + rn() * 2.5, rh = 3.2 + rn() * 1.6, x = Math.cos(a) * d, z = Math.sin(a) * d, ya = -a + Math.PI / 2 + (rn() - .5) * .12;
+        put(hm, n, x, 2.4 + h / 2, z, ya, w, h, dd, WALLC[(n * 7 + p.i) % WALLC.length]); put(rm, n, x, 2.4 + h, z, ya, w * 1.1, rh, dd * 1.12, ROOFC[(n * 3 + p.i) % ROOFC.length]);
+        if (rn() < .6) put(cm, nc++, x + Math.cos(a) * dd * .2, 2.4 + h + rh * .75, z + Math.sin(a) * dd * .2, ya, 1.1, 3, 1.1); n++; } }
+    // brick warehouses along the quay, with big doors facing the water
+    for (let i = 0; i < 6; i++) { const a = out + (i - 2.5) * .19, d = R_ * .86, w = 30 + rn() * 10, h = 9 + rn() * 3, x = Math.cos(a) * d, z = Math.sin(a) * d;
+      put(hm, n, x, 2.4 + h / 2, z, -a + Math.PI / 2, w, h, 15, ['#a4553d', '#8c4a36', '#b06a48', '#7e5a44'][i % 4]); put(rm, n, x, 2.4 + h, z, -a + Math.PI / 2, w * 1.04, 5, 16.5, '#5d6067'); n++; }
+    hm.count = rm.count = n; cm.count = nc; hm.instanceMatrix.needsUpdate = rm.instanceMatrix.needsUpdate = true; g.add(hm, rm, cm);
+    // the church on the square
+    { const ca = out + 2.4, cx = Math.cos(ca) * R_ * .1, cz = Math.sin(ca) * R_ * .1, ya = -ca; const nave = new THREE.Mesh(UNITB, MT.plaster); nave.scale.set(13, 13, 28); nave.position.set(cx, 2.4 + 6.5, cz); nave.rotation.y = ya; g.add(nave);
+      const nr = new THREE.Mesh(GABLE, MT.tile); nr.scale.set(14.5, 7, 29); nr.position.set(cx, 2.4 + 13, cz); nr.rotation.y = ya; g.add(nr);
+      const tx = cx + Math.sin(ya) * 17, tz = cz + Math.cos(ya) * 17; const tw = new THREE.Mesh(UNITB, MT.plaster); tw.scale.set(8, 30, 8); tw.position.set(tx, 2.4 + 15, tz); tw.rotation.y = ya; g.add(tw);
+      const bel = new THREE.Mesh(UNITB, MT.stoneD); bel.scale.set(8.8, 1.2, 8.8); bel.position.set(tx, 2.4 + 24, tz); bel.rotation.y = ya; g.add(bel);
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(6.2, 17, 4), MT.slate); sp.rotation.y = ya + Math.PI / 4; sp.position.set(tx, 2.4 + 38.5, tz); g.add(sp); const cr = cyl(.25, .25, 4, MT.gold, 5); cr.position.set(tx, 2.4 + 49, tz); g.add(cr); }
+    // the fort that guards the harbour mouth
+    { const fa = out - .95, fx = Math.cos(fa) * R_ * .86, fz = Math.sin(fa) * R_ * .86, ya = -fa; const wall = new THREE.Mesh(UNITB, MT.fort); wall.scale.set(40, 9, 40); wall.position.set(fx, 2 + 4.5, fz); wall.rotation.y = ya; g.add(wall);
+      for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const tx = fx + (Math.cos(ya) * dx * 20 + Math.sin(ya) * dz * 20), tz = fz + (-Math.sin(ya) * dx * 20 + Math.cos(ya) * dz * 20); const t = cyl(5.4, 6, 14, MT.fort, 14); t.position.set(tx, 2 + 7, tz); g.add(t); const tc = cyl(6.1, 5.6, 1.6, MT.stoneD, 14); tc.position.set(tx, 2 + 14.6, tz); g.add(tc); }
+      const keep = new THREE.Mesh(UNITB, MT.fort); keep.scale.set(15, 17, 15); keep.position.set(fx, 2 + 8.5, fz); keep.rotation.y = ya; g.add(keep); const kc = new THREE.Mesh(UNITB, MT.stoneD); kc.scale.set(16.4, 1.6, 16.4); kc.position.set(fx, 2 + 17.6, fz); kc.rotation.y = ya; g.add(kc);
+      const pole = cyl(.3, .35, 14, MT.wood, 6); pole.position.set(fx, 2 + 25, fz); g.add(pole); const ff = new THREE.Mesh(new THREE.PlaneGeometry(9, 5.4), new THREE.MeshStandardMaterial({ color: ['#b3261e', '#1f4f9a', '#1f7a4a', '#c9a227'][p.i % 4], side: THREE.DoubleSide, roughness: .9 })); ff.position.set(fx + 4.7, 2 + 29, fz); g.add(ff);
+      for (let k = -1; k <= 1; k++) { const cn = cyl(.55, .7, 5, MT.black, 8); cn.rotation.z = Math.PI / 2; cn.rotation.y = -fa; cn.position.set(fx + Math.cos(fa) * 21 - Math.sin(fa) * k * 9, 2 + 9.6, fz + Math.sin(fa) * 21 + Math.cos(fa) * k * 9); g.add(cn); } }
+    // market stalls and trees on the square
+    for (let k = 0; k < 9; k++) { const a = k / 9 * 6.283 + .3, d = R_ * .09 + (k % 2) * 6, x = Math.cos(a) * d, z = Math.sin(a) * d; const st = box(4.4, 2.2, 3, MT.wood); st.position.set(x, 3.7, z); st.rotation.y = -a; g.add(st); const aw = new THREE.Mesh(GABLE, M_({ color: ['#b3261e', '#e9e4d8', '#1f4f9a', '#c9a227'][k % 4], roughness: .9 })); aw.scale.set(5.4, 1.4, 3.8); aw.position.set(x, 5.2, z); aw.rotation.y = -a; g.add(aw); }
+    { const TN = 26, tg = new THREE.ConeGeometry(2.6, 8, 7), tm = new THREE.InstancedMesh(tg, MT.leaf, TN), km = new THREE.InstancedMesh(new THREE.CylinderGeometry(.35, .45, 3, 5), MT.wood, TN); for (let k = 0; k < TN; k++) { const a = rn() * 6.283, d = R_ * (k < 8 ? .15 : .26 + rn() * .52), x = Math.cos(a) * d + 6.5, z = Math.sin(a) * d + 6.5, s_ = .8 + rn() * .6; put(tm, k, x, 2.4 + 3 + 4 * s_, z, 0, s_, s_, s_, ['#3f6b35', '#4b7a3c', '#35603a'][k % 3]); put(km, k, x, 2.4 + 1.5, z, 0, 1, 1, 1); } g.add(tm, km); }
+    // wooden harbour cranes
+    for (const off of [-.2, .2]) { const a = out + off, cx = Math.cos(a) * (R_ + 10), cz = Math.sin(a) * (R_ + 10); const hut = box(5, 6, 5, MT.wood); hut.position.set(cx, 5.2, cz); hut.rotation.y = -a; g.add(hut); const hr = new THREE.Mesh(new THREE.ConeGeometry(4.4, 3.4, 4), MT.slate); hr.rotation.y = -a + Math.PI / 4; hr.position.set(cx, 9.9, cz); g.add(hr);
+      const jib = cyl(.35, .45, 19, MT.wood, 6); jib.position.set(cx + Math.cos(a) * 6, 13.5, cz + Math.sin(a) * 6); jib.rotation.z = -Math.cos(a) * .7; jib.rotation.x = Math.sin(a) * .7; g.add(jib); const rope_ = cyl(.07, .07, 9, MT.black, 4); rope_.position.set(cx + Math.cos(a) * 12, 15.5, cz + Math.sin(a) * 12); g.add(rope_); const crate = box(2.2, 2.2, 2.2, MT.wood); crate.position.set(cx + Math.cos(a) * 12, 10.2, cz + Math.sin(a) * 12); g.add(crate); }
     // the lighthouse on the outer point
     const la = out + .75, lx = Math.cos(la) * R_ * .93, lz = Math.sin(la) * R_ * .93; const tower = new THREE.Mesh(new THREE.CylinderGeometry(3, 4.6, 30, 18), M_({ map: stripeTex, roughness: .6 })); tower.position.set(lx, 17, lz); g.add(tower);
     const gal = cyl(4.4, 4.4, .8, MT.black, 18); gal.position.set(lx, 32.4, lz); g.add(gal); const lan = cyl(2.6, 2.6, 4, MT.glow, 12); lan.position.set(lx, 34.8, lz); g.add(lan); const cap = new THREE.Mesh(new THREE.ConeGeometry(3.2, 3, 12), MT.red); cap.position.set(lx, 38.3, lz); g.add(cap);
@@ -1109,7 +1137,7 @@ function seaworld(ctx, opts) {
     if (!pinned || target == null || !OT.get(target) || !OT.get(target).buf.length) { pinned = false; let best = null, bd = 900; for (const [k, S] of OT) { if (!S.buf.length) continue; const d = Math.hypot(S.x - ME.x, S.z - ME.z); if (HUSH.has(k)) { if (d > 1500) HUSH.delete(k); continue; } if (d < bd) { bd = d; best = k; } } if (best !== target) { target = best; hailOpen = false; } }
     // the world around you
     if (now - lodT > 500) { lodT = now; lod(t); lodX(t); } runQueue(); if (now - discT > 1500) { discT = now; claims(t); }
-    // freighters, tankers, fishing boats, schooners and ferries
+    // merchantmen, East Indiamen, fishing luggers, schooners and packets
     let si = 0; const ships = [];
     for (const N of NPCS) { const p = SEAW.npcAt(N.n, t); N.x = p.x; N.z = p.z; N.yaw = p.yaw; N.v = p.v; const d = Math.hypot(p.x - ME.x, p.z - ME.z), vis = d < 3600;
       if (vis && !N.m) { N.m = npcModel(N.n.k, N.n.col); scene.add(N.m); } if (!N.m) continue; N.m.visible = vis; if (!vis) continue; const L = N.m.userData.L, big_ = N.m.userData.big;
@@ -1137,7 +1165,7 @@ function seaworld(ctx, opts) {
     // waterspouts in the heart of nearby storms
     { let n = 0; if (wxInfo) for (const s of SEAW.stormList(t)) { if (s.st < .6 || n >= 2) continue; const a = T * .02 + s.i * 2.1, x = s.x + Math.cos(a) * s.r * .25, z = s.z + Math.sin(a) * s.r * .25, d = Math.hypot(x - ME.x, z - ME.z); if (d > 3500) continue; const sp = SPOUTS[n] || (SPOUTS[n] = buildSpout()); sp.visible = true; sp.position.set(x, 0, z); sp.rotation.y = T * .8; const k = (s.st - .6) / .4; sp.scale.set(.6 + k * .5, .7 + k * .5, .6 + k * .5); if (d < 1600 && Math.random() < dt * 30 * PQ()) { const aa = rnd(0, 6.283); SM.add(x + Math.cos(aa) * 30, 1, z + Math.sin(aa) * 30, -Math.sin(aa) * 14, rnd(5, 14), Math.cos(aa) * 14, 1.6, 4, 12, .85, .88, .9, .5, 2, .2, 3); } if (d < 140 && T - (S_spT || 0) > 6) { S_spT = T; big('🌪 Waterspout!', 'bad', 1800); shake(.8); spinV += 1.5; } n++; } for (let i = n; i < SPOUTS.length; i++) SPOUTS[i].visible = false; }
     // foam rings round every ship on the water (for the ocean shader)
-    { let wi = 0; const wk = S => { if (wi >= MAXW) return; const v = S.v || 0; if (v < 1.5) return; wakeU[wi].set(S.x, S.z, -Math.sin(S.yaw), -Math.cos(S.yaw)); wakeS[wi].set(clamp(v / 11, 0, 1), S.L || 16, 30 + v * 10, 0); wi++; }; wk(ME); for (const [, S] of OT) if (S.buf.length && Math.hypot(S.x - ME.x, S.z - ME.z) < 700) wk(S); for (; wi < MAXW; wi++) wakeS[wi].set(0, 0, 0, 0); }
+    { let wi = 0; const wk = S => { if (wi >= MAXW) return; const v = S.v || 0; if (v < 1.5) return; wakeU[wi].set(S.x, S.z, -Math.sin(S.yaw), -Math.cos(S.yaw)); wakeS[wi].set(clamp(v / 14, 0, .8), S.L || 16, Math.min(95, 30 + v * 4.5), 0); wi++; }; wk(ME); for (const [, S] of OT) if (S.buf.length && Math.hypot(S.x - ME.x, S.z - ME.z) < 700) wk(S); for (; wi < MAXW; wi++) wakeS[wi].set(0, 0, 0, 0); }
     si = 0; shipU[si++].set(ME.x, ME.z, ME.L * .48, clamp(.15 + Math.abs(ME.v) / 22, .15, .7)); for (const [k, S] of OT) { if (si >= MAXS) break; if (!S.buf.length || Math.hypot(S.x - ME.x, S.z - ME.z) > 900) continue; shipU[si++].set(S.x, S.z, S.L * .48, clamp(.15 + Math.abs(S.v) / 22, .15, .7)); }
     for (const s of ships) { if (si >= MAXS) break; shipU[si++].set(s[0], s[1], s[2], s[3]); } for (const f of foams) { f.t += dt; if (si < MAXS && f.t < 2.2) shipU[si++].set(f.x, f.z, f.r * (1 + f.t * .4), .8 * (1 - f.t / 2.2)); } for (let i = foams.length - 1; i >= 0; i--) if (foams[i].t > 2.2) foams.splice(i, 1); for (; si < MAXS; si++) shipU[si].set(0, 0, 0, 0);
     if (buoy) { buoy.position.y = waveH(race.x, race.z, T); buoy.children[2].scale.setScalar(1 + Math.sin(T * 3) * .05); }
@@ -1314,7 +1342,7 @@ body.owlap #owlapbar.flash{animation:owfl 1.2s 2}@keyframes owfl{50%{box-shadow:
 #svd .svtl{z-index:8}#svd .svqm{z-index:9;top:50px;min-width:260px}#svd .owtools{z-index:4}
 #svd .owmore{display:contents}#svd .owmoreb{display:none}#svd .owfire{display:none;background:rgba(214,60,48,.6);border-color:#ff8a7a}#svd .owfire.on{display:block;animation:owfl 1.2s infinite}
 #svd .owphotob{display:none;position:absolute;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);gap:10px;z-index:7}
-#svd.owphoto .owphotob{display:flex}#svd.owphoto .svtl,#svd.owphoto .owtools,#svd.owphoto .owcomp,#svd.owphoto .svtr,#svd.owphoto .owsail,#svd.owphoto .owcard,#svd.owphoto .owmods,#svd.owphoto .svkeys,#svd.owphoto .owrace,#svd.owphoto .svmsg{display:none!important}
+#svd.owphoto .owphotob{display:flex}#svd.owphoto .svtl,#svd.owphoto .owtools,#svd.owphoto .owcomp,#svd.owphoto .svtr,#svd.owphoto .owsail,#svd.owphoto .owcard,#svd.owphoto .owmods,#svd.owphoto .svkeys,#svd.owphoto .owrace,#svd.owphoto .svmsg,#svd.owphoto .owdock,#svd.owphoto .owmis,#svd.owphoto .owform,#svd.owphoto .owchat{display:none!important}
 #svd .owsud{display:flex;flex-direction:column;gap:6px}#svd .owsud .svbtn{width:44px;height:40px;font-size:20px;padding:0}
 @media (max-width:820px){#svd .owmoreb{display:block}#svd .owmore{display:none;flex-direction:column;gap:6px}#svd .owmore.on{display:flex}#svd .owtools .svbtn{height:42px;width:44px}
  #svd .svqm{position:fixed;left:8px;right:8px;top:calc(56px + env(safe-area-inset-top));max-height:70vh;overflow:auto}}

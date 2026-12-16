@@ -843,16 +843,36 @@ function systemMessage(text) { const doc = S.docs['chat/_system'] || { m: [] }; 
 
 // ---------- notifications (in-game bell + phone/desktop push) ----------
 const prefsOf = uid => ({ ...DEFAULT_PREFS, ...(meta(uid).prefs || {}) });
-function addNote(uid, kind, text, url) {
+function addNote(uid, kind, text, url, quiet) { // quiet: bell only, never a phone push
   if (!S.users[uid]) return; // AI nations have no inbox
   const n = { id: rid(), t: Date.now(), kind, text: String(text).slice(0, 1000), read: false };
   S.notes[uid] = [n, ...(S.notes[uid] || [])].slice(0, 100); persist();
   sendTo(uid, 'note', n);
-  if (prefsOf(uid)[kind] !== false && !isOnline(uid)) pushTo(uid, { title: 'World Powers', body: n.text, url: url || '/play', tag: kind });
+  if (!quiet && prefsOf(uid)[kind] !== false && !isOnline(uid)) pushTo(uid, { title: 'World Powers', body: n.text, url: url || '/play', tag: kind });
 }
-async function pushTo(uid, data) {
+// Dec 16 (player report: repeat notifications): phone pushes go through a small per-player queue. Alerts that arrive close together are sent as ONE
+// push, the same text is never pushed twice within 6 hours, and a player gets at most PQ.cap pushes an hour (the bell in the game still gets everything).
+const PQ = { win: 45e3, dupH: 6, cap: 8 }, PQS = new Map();
+async function pushRaw(uid, data) {
   const subs = S.push[uid] || []; if (!subs.length) return;
   for (const sub of subs.slice()) { const code = await PUSH.send(S.vapid, sub, data, 'mailto:admin@world-powers.game'); health.pushes++; if (code === 404 || code === 410) { S.push[uid] = (S.push[uid] || []).filter(s => s.endpoint !== sub.endpoint); persist(); } }
+}
+function pushTo(uid, data, now_) {
+  if (!(S.push[uid] || []).length || !data || !data.body) return; const now = now_ || Date.now();
+  if (data.tag === 'welcome' || data.tag === 'test') return pushRaw(uid, data); // the confirmation push goes straight out
+  let q = PQS.get(uid); if (!q) PQS.set(uid, q = { items: [], seen: new Map(), sent: [], timer: null });
+  for (const [k, t] of q.seen) if (now - t > PQ.dupH * HOUR) q.seen.delete(k);
+  const key = String(data.body).slice(0, 300); if (q.seen.has(key) || q.items.some(x => x.body === data.body)) return; // same text again: skip
+  q.seen.set(key, now); q.items.push(data);
+  if (!q.timer) { q.timer = setTimeout(() => pushFlush(uid), PQ.win); if (q.timer.unref) q.timer.unref(); }
+}
+function pushFlush(uid, now_) {
+  const q = PQS.get(uid); if (!q) return; q.timer = null; const items = q.items.splice(0), now = now_ || Date.now(); if (!items.length) return;
+  q.sent = q.sent.filter(t => now - t < HOUR); if (q.sent.length >= PQ.cap) return; // over the hourly limit: the bell has them
+  q.sent.push(now);
+  if (items.length === 1) return pushRaw(uid, items[0]);
+  const lines = items.slice(0, 4).map(x => String(x.body).replace(/\s+/g, ' ').slice(0, 90)); if (items.length > 4) lines.push(`…and ${items.length - 4} more`);
+  return pushRaw(uid, { title: `World Powers: ${items.length} new alerts`, body: lines.join('\n'), url: '/play', tag: 'batch' });
 }
 
 // ---------- the game world ----------
@@ -1535,7 +1555,7 @@ function sxDiv(W) { try { sxRC = sxDivRates(W); } catch (e) {} const X = S.sx, n
     const dm = {}; for (const k of Object.keys(x.h || {})) if (x.h[k] > 0) dm[k] = x.h[k]; x.dm = dm;
     if (got > 0) { lateGive(W, n, got, 'stocks'); x.divT = (x.divT || 0) + got; x.divL = { t: now, amt: got }; tot += got; }
     let pay = 0; if (owe > 0) { pay = Math.min(owe, Math.max(0, Math.floor(n.cash || 0))); if (pay > 0) { latePay(W, n, pay, 'stocks'); x.divOwe = (x.divOwe || 0) + pay; } }
-    if (got > 0 || pay > 0) { core.touch(W, u); addNote(u, 'economy', `💰 Dividends: ${got > 0 ? `${WP.moneyS(got)} from your shares (${parts.join(', ')})` : ''}${got > 0 && pay > 0 ? '. ' : ''}${pay > 0 ? `Your shorts paid ${WP.moneyS(pay)} in dividends on the shares they owe` : ''}.`); } }
+    if (got > 0 || pay > 0) { core.touch(W, u); addNote(u, 'economy', `💰 Dividends: ${got > 0 ? `${WP.moneyS(got)} from your shares (${parts.join(', ')})` : ''}${got > 0 && pay > 0 ? '. ' : ''}${pay > 0 ? `Your shorts paid ${WP.moneyS(pay)} in dividends on the shares they owe` : ''}.`, null, true); } } // dividends: bell only, they come every few hours
   X.divPaid = (X.divPaid || 0) + tot; X.divLast = { t: now, amt: tot }; persist(); }
 // one-time: shares and shorts already held when dividends began count as held for the first payout
 if (!S.migSxDiv) { S.migSxDiv = 1; for (const d of Object.values(S.docs)) { const x = d && d.sx; if (!x) continue; x.dm = {}; for (const k of Object.keys(x.h || {})) if (x.h[k] > 0) x.dm[k] = x.h[k]; for (const q of Object.values(x.sh || {})) if (q) q.dm = q.u; } }
@@ -6098,12 +6118,13 @@ async function handle(req, res) {
     if (p === '/api/push/subscribe' && req.method === 'POST') {
       const b = await readBody(req, 4096); const s = b.sub || {};
       if (typeof s.endpoint !== 'string' || !PUSH_HOST.test(s.endpoint) || s.endpoint.length > 1000 || !s.keys || typeof s.keys.p256dh !== 'string' || typeof s.keys.auth !== 'string') return send(res, 400, { error: 'Invalid subscription.' });
-      const clean = { endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh.slice(0, 200), auth: s.keys.auth.slice(0, 100) } };
-      S.push[me.id] = [clean, ...(S.push[me.id] || []).filter(x => x.endpoint !== clean.endpoint)].slice(0, 5); persist();
+      const dev = typeof b.dev === 'string' && /^[a-z0-9]{8,32}$/.test(b.dev) ? b.dev : null; // one subscription per phone or browser, so a phone that subscribed twice does not get every alert twice
+      const clean = { endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh.slice(0, 200), auth: s.keys.auth.slice(0, 100) }, ...(dev ? { dev } : {}) };
+      S.push[me.id] = [clean, ...(S.push[me.id] || []).filter(x => x.endpoint !== clean.endpoint && !(dev && x.dev === dev))].slice(0, 4); persist();
       pushTo(me.id, { title: 'World Powers', body: 'Notifications are on. We will alert you about attacks, mail, diplomacy and more.', url: '/play', tag: 'welcome' });
       return send(res, 200, { ok: true });
     }
-    if (p === '/api/push/unsubscribe' && req.method === 'POST') { const b = await readBody(req, 4096); S.push[me.id] = (S.push[me.id] || []).filter(x => !b.endpoint || x.endpoint !== b.endpoint); persist(); return send(res, 200, { ok: true }); }
+    if (p === '/api/push/unsubscribe' && req.method === 'POST') { const b = await readBody(req, 4096); const dev = typeof b.dev === 'string' && /^[a-z0-9]{8,32}$/.test(b.dev) ? b.dev : null; S.push[me.id] = (S.push[me.id] || []).filter(x => !b.endpoint || (x.endpoint !== b.endpoint && !(dev && x.dev === dev))); persist(); return send(res, 200, { ok: true }); }
     // ---- moderation by players ----
     if (p === '/api/mute' && req.method === 'POST') {
       const b = await readBody(req, 1024); const id = String(b.id || ''); if (!S.users[id] || id === me.id) return send(res, 400, { error: 'Unknown player.' });

@@ -16,7 +16,9 @@ self.addEventListener('fetch', e => {
 });
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { body: e.data && e.data.text() }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'World Powers', { body: d.body || '', icon: '/icon.svg', badge: '/icon.svg', tag: d.tag || undefined, renotify: !!d.tag, data: { url: d.url || '/play' } }));
+  // the same alert already on screen: replace it quietly instead of buzzing again
+  e.waitUntil(self.registration.getNotifications().catch(() => []).then(list => { const same = list.find(n => n.body === (d.body || ''));
+    const tag = same ? same.tag || d.tag : d.tag; return self.registration.showNotification(d.title || 'World Powers', { body: d.body || '', icon: '/icon.svg', badge: '/icon.svg', tag: tag || undefined, renotify: !!tag && !same, silent: !!same, data: { url: d.url || '/play' } }); }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close(); const url = (e.notification.data && e.notification.data.url) || '/play';
