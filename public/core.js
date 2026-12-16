@@ -5036,7 +5036,8 @@ function Core(PD, CARDS) {
   const gBase = (a, ev) => { const w = GM2.ev[ev].w; let s = 0; for (const [k, x] of Object.entries(w)) s += x * (a.st[k] || 0); return s; };
   const gOrd = G => (G && Array.isArray(G.order) && G.order.length ? G.order.filter(ev => GM2.ev[ev]) : GM2.old);
   const gUses = (G, u, ai) => gOrd(G).filter(ev => { const e = ((G.ent || {})[ev] || {})[u]; return e && e.a === ai; });
-  const gEvT = (G, ev) => { const O_ = gOrd(G), i = O_.indexOf(ev), N = O_.length; return Math.round(G.start + (G.end - G.start) * (i + 1) / (N + 1)); };
+  /* Dec 15 (owner: fair for every time zone): G.prep = a training camp at the start with no events, so every time zone gets a waking window to train and pick entries */
+  const gEvT = (G, ev) => { const O_ = gOrd(G), i = O_.indexOf(ev), N = O_.length, s0 = G.start + (G.prep || 0); return Math.round(s0 + (G.end - s0) * (i + 1) / (N + 1)); };
   const gLocked = (G, ev, now) => now >= gEvT(G, ev) - GM2.lockMin * 60e3 || !!((G.res || {})[ev]);
   // what an athlete is expected to score in an event, before luck (shown on the line-up screen so the choice is informed)
   // the relay team: the chosen anchor and the three fastest teammates who are fit to run
@@ -5068,10 +5069,10 @@ function Core(PD, CARDS) {
         return { msg: k ? `${GFOCUS[k].ic} ${a.name}: ${GFOCUS[k].n} (+${GFX.up} ${GM2.stats[GFOCUS[k].up].toLowerCase()}, −${GFX.dn} ${GM2.stats[GFOCUS[k].dn].toLowerCase()}).` : `${a.name} is back on a balanced programme.` }; }
       G.cap = G.cap || {}; const old = G.cap[u]; if (old === ai) fail(`${a.name} is already the captain.`); if (shut(ai) || (old != null && shut(old))) fail('The captain can only change before the old and the new captain have competed.'); G.cap[u] = ai; W.gch = true; touch(W, u); return { msg: `🎖 ${a.name} is your squad captain: +${GFX.cap} nerve.` }; }
     if (op === 'enter') { const ev = String(c.ev || ''); if (!has(GM2.ev, ev)) fail('Unknown event.'); if (gLocked(G, ev, W.now)) fail('Entries for that event have closed.'); G.ent = G.ent || {}; G.ent[ev] = G.ent[ev] || {};
-      if (c.a == null || c.a === '' || c.a === -1 || c.a === '-1') { delete G.ent[ev][u]; W.gch = true; touch(W, u); return { msg: `Withdrawn from the ${GM2.ev[ev].n}.` }; }
+      if (c.a == null || c.a === '' || c.a === -1 || c.a === '-1') { delete G.ent[ev][u]; G.out = G.out || {}; G.out[ev] = G.out[ev] || {}; G.out[ev][u] = 1; W.gch = true; touch(W, u); return { msg: `Withdrawn from the ${GM2.ev[ev].n}. The auto-coach will leave this event alone.` }; }
       const ai = Math.floor(Number(c.a)), tac = has(GM2.tac, String(c.tac || '')) ? String(c.tac) : 'steady', sq = gSquad(G, u), a = sq[ai]; if (!a) fail('Pick an athlete.'); { const cd = gCond(G, u, ai, W.now); if (cd && (cd.k === 'ban' || cd.k === 'dead' || cd.k === 'exec' || cd.k === 'gone' || cd.until > gEvT(G, ev) - GM2.lockMin * 60e3)) fail(`${a.name} cannot compete in this event (${GK[cd.k][1].toLowerCase()}).`); }
       const other = gUses(G, u, ai).filter(x => x !== ev); if (other.length >= GM2.twoEv) fail(`${a.name} is already in ${GM2.twoEv} events. Each athlete can enter at most ${GM2.twoEv}.`);
-      G.ent[ev][u] = { a: ai, tac, t: W.now }; W.gch = true; touch(W, u); gainXP(W, u, 3); const ex = gExpect(W, G, u, ai, ev, tac);
+      G.ent[ev][u] = { a: ai, tac, t: W.now }; if (G.out && G.out[ev]) delete G.out[ev][u]; W.gch = true; touch(W, u); gainXP(W, u, 3); const ex = gExpect(W, G, u, ai, ev, tac);
       return { msg: `${GM2.ev[ev].ic} ${a.name} will compete in the ${GM2.ev[ev].n} (${GM2.tac[tac].n.toLowerCase()}). Expected score ${ex.toFixed(1)}.` }; }
     /* Dec 12 (owner, a player's idea): a leader may have an athlete who missed the podium executed. It is roleplay with a price and no upside: approval and stability fall (more each time),
        the athlete is gone for these Games, the rest of the squad trains worse for a day, and the whole world is told. */
@@ -5246,7 +5247,7 @@ function Core(PD, CARDS) {
     { /* Games records (kept from one Games to the next in G.rec) and real world records */ const best = out.find(r => !r.dnf && !r.ind); if (best) { G.rec = G.rec || {}; const old = G.rec[ev], M = GMARK[ev], val = M ? best.mk : (best.j ? best.j.reduce((a, b) => a + b, 0) : null);
         if (val != null && (!old || gBetter(ev, val, old.v))) { const wr = M && M.wr != null && gBetter(ev, val, (old && old.wr) ? old.v : M.wr); best.rec = wr ? 'WR' : 'GR'; G.rec[ev] = { v: val, a: best.a, u: best.u, name: best.name, t: W.now, gid: G.id, wr: wr || !!(old && old.wr) }; G.recNew = G.recNew || []; G.recNew.push(ev); } } }
     out.forEach(r => { r.disp = gDisp(ev, r); });
-    for (const r of out) if (r.dq) { const n = W.A[r.u]; if (n && !n.ai) note(W, r.u, 'event', `🧪 ${r.a} failed a doping test after the ${E.n} final and was disqualified. ${r.tac === 'allout' ? 'Pushing athletes all out raises the risk.' : 'The supplement from the village caught up with them.'}`); }
+    for (const r of out) if (r.dq) { const n = W.A[r.u]; if (n && !n.ai) note(W, r.u, 'event', `🧪 The anti-doping lab has news about the ${E.n} final. Watch it on the World Games page to find out.`); }
     G.res = G.res || {}; G.res[ev] = { t: W.now, rows: out.filter((r, i) => i < 24 || r.dq), n: out.length }; W.gch = true;
     out.filter(r => !r.dnf).slice(0, 3).forEach((r, i) => { const n = r.ind ? null : W.A[r.u]; if (!n) return; n.medals = n.medals || { g: 0, s: 0, b: 0 }; n.medals['gsb'[i]]++; n.prestige = (n.prestige || 0) + GM2.med.prestige[i];
       W._src = `World Games: ${E.n} ${['gold', 'silver', 'bronze'][i]}`; applyEff(W, r.u, { boost: { ap: GM2.med.ap[i], h: 24 } }); W._src = ''; gainXP(W, r.u, GM2.med.xp[i]);
