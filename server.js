@@ -1710,7 +1710,8 @@ function merchBuy(me, item) { const n = S.docs['nations/' + me.id], M = MERCH[it
   const own = Object.keys(S.users).find(q => S.users[q].admin); if (own) addNote(own, 'rank', `${M.ic} ${n.name} bought an official ${M.n} (#${nr}). Approve it on the admin page (Casino → Official gear) and email them for an address.`);
   audit(n.name, 'Bought official gear', n.name, `${M.n} #${nr}`); persist(); broadcast('merch', merchView(null).items);
   return { msg: `${M.ic} You bought official ${M.n} #${nr}! The owner will email you at your account address to arrange delivery. The badge is on your nation.`, merch: merchView(me.id) }; }
-function wexLoop(W) { if (S.config.wex === false) return; const now = Date.now(), L = core.WEXLIST;
+/* Dec 15 (owner): the world expedition is removed. Any one in progress ends quietly (nobody loses anything; guild points from trips are kept as always). */
+function wexLoop(W) { if (S.wex || W.WEX) { S.wex = null; W.WEX = null; W.wexch = true; } return; const now = Date.now(), L = core.WEXLIST;
   if (!S.wex || now >= S.wex.end) { const i = S.wex ? ((S.wex.i || 0) + 1) % L.length : 0, act = Object.values(W.A).filter(n => n && !n.ai && now - (n.lastTick || 0) < 3 * 864e5).length;
     S.wex = { i, k: L[i].k, goal: Math.max(core.WEX.min, act * core.WEX.per), prog: 0, by: {}, start: now, end: now + core.WEX.days * 864e5, done: 0 }; W.WEX = S.wex; W.wexch = true; return; }
   W.WEX = S.wex; if (!S.wex.done && S.wex.prog >= S.wex.goal) { S.wex.done = now; const k = core.wexPay(W); W.wexch = true; const E = L.find(q => q.k === S.wex.k) || {}; systemMessage(`${E.ic || '🌍'} WORLD EXPEDITION COMPLETE: "${E.n}"! ${k} nation${k === 1 ? '' : 's'} helped, and every one of them has been rewarded.`); } }
