@@ -145,6 +145,21 @@
   // where a ship starts when it leaves a harbour (just outside the breakwater, pointing out to sea)
   function portSpawn(i, k) { const p = ports[i] || ports[0], a = (p.i === 0 ? 0 : Math.atan2(-p.z, -p.x)) + (hash(k | 0, p.i) - .5) * 1.2; const d = p.r + 160 + hash(k | 0, 7) * 60; return { x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d, yaw: Math.atan2(-Math.cos(a), -Math.sin(a)) }; }
 
+  /* ---------- Dec 15 (owner): harbour missions. Each harbour posts three jobs every 15 minutes: escort a cargo ship along a shipping lane,
+     chase down a smuggler, or rescue survivors from a raft. The server and every browser work out the same jobs and the same positions. */
+  const MIS_SLOT = 15 * 60e3, CARGO_N = ['Merchant Grace', 'Salt Queen', 'Copper Wind', 'Northern Star', 'Lady Marigold', 'Swift Tea Clipper', 'Iron Duchess', 'Sea Lantern', 'Golden Bale', 'Harbour Belle'],
+    SMUG_N = ['the Black Gull', 'the Quiet Eel', 'the Night Fox', 'the Rum Runner', 'the Grey Ghost', 'the Slippery Jack'], RAFT_N = ['fishermen', 'a lighthouse crew', 'shipwrecked sailors', 'a stranded survey team', 'castaways from a sunk trader'];
+  const clearLine = (sx, sz, a, len, m) => { for (let d = 0; d <= len; d += 200) { const x = sx + Math.cos(a) * d, z = sz + Math.sin(a) * d; if (landAt(x, z, m) || Math.abs(x) > H - 300 || Math.abs(z) > H - 300) return false; } return true; };
+  function missions(pi, t) { const P = ports[pi]; if (!P) return []; const slot = Math.floor(t / MIS_SLOT), r = rng(77000 + pi * 131 + slot * 7919), out = [];
+    const ls = laneGeo.map((l, li) => ({ l, li })).filter(o => o.l.a === pi || o.l.b === pi); if (ls.length) { const e = ls[Math.floor(r() * ls.length)], fwd = e.l.a === pi ? 1 : 0; out.push({ id: 'e' + pi + '_' + slot, k: 'escort', pi, li: e.li, fwd, to: fwd ? e.l.b : e.l.a, name: CARGO_N[Math.floor(r() * CARGO_N.length)], len: Math.round(e.l.L), rew: 4 }); }
+    const a0 = r() * TAU; for (let k = 0; k < 16; k++) { const a = a0 + k * .39, sx = P.x + Math.cos(a) * (P.r + 900), sz = P.z + Math.sin(a) * (P.r + 900); if (clearLine(sx, sz, a, 5400, 90)) { out.push({ id: 'c' + pi + '_' + slot, k: 'chase', pi, sx: Math.round(sx), sz: Math.round(sz), a: Math.round(a * 1000) / 1000, name: SMUG_N[Math.floor(r() * SMUG_N.length)], len: 5400, rew: 3 }); break; } }
+    const b0 = r() * TAU; for (let k = 0; k < 24; k++) { const a = b0 + k * .26, d = P.r + 2000 + r() * 1400, x = P.x + Math.cos(a) * d, z = P.z + Math.sin(a) * d; if (!landAt(x, z, 160) && Math.abs(x) < H - 300 && Math.abs(z) < H - 300) { out.push({ id: 'r' + pi + '_' + slot, k: 'rescue', pi, x: Math.round(x), z: Math.round(z), name: RAFT_N[Math.floor(r() * RAFT_N.length)], rew: 2.5 }); break; } }
+    return out; }
+  // where the mission's ship is at time t (m.t0 = when it started, m.v = its speed in m/s). p = how far along (0..1)
+  function misPos(m, t) { const s = Math.max(0, (t - m.t0) / 1000);
+    if (m.k === 'escort') { const l = laneGeo[m.li]; if (!l) return { x: 0, z: 0, yaw: 0, p: 1 }; const ax = m.fwd ? l.ax : l.bx, az = m.fwd ? l.az : l.bz, bx = m.fwd ? l.bx : l.ax, bz = m.fwd ? l.bz : l.az, dx = (bx - ax) / l.L, dz = (bz - az) / l.L, p = clamp(s * m.v / l.L, 0, 1); return { x: ax + dx * l.L * p, z: az + dz * l.L * p, yaw: Math.atan2(-dx, -dz), p }; }
+    if (m.k === 'chase') { const d = Math.min(m.len, s * m.v), w = Math.sin(d / 260) * 90, ca = Math.cos(m.a), sa = Math.sin(m.a), x = m.sx + ca * d - sa * w, z = m.sz + sa * d + ca * w, dw = Math.cos(d / 260) * 90 / 260, fx = ca - sa * dw, fz = sa + ca * dw; return { x, z, yaw: Math.atan2(-fx, -fz), p: d / m.len }; }
+    return { x: m.x, z: m.z, yaw: (m.x + m.z) % 6, p: 0 }; }
   return { serpents, sunken, pirates, grounds, groundAt, chests, H, SEED, DAY_MS, SLOT, ports, lanes: laneGeo, islands, islandsNear, landAt, wrecks, pools, glows, volcanoes, ruins, statue, krakens, ghost, whales, erupting, bottles, bottleAt, FORTUNES,
-    npcs, npcAt, stormList, fogList, weatherAt, day, DISC, discWhere, canClaim, nearestPort, portSpawn, hash, rng, clamp, lerp, sst, dist };
+    npcs, npcAt, missions, misPos, MIS_SLOT, stormList, fogList, weatherAt, day, DISC, discWhere, canClaim, nearestPort, portSpawn, hash, rng, clamp, lerp, sst, dist };
 });
