@@ -658,9 +658,11 @@ const hcExempt = uid => !!(S.users[uid] && S.users[uid].admin); // the game's ad
 function scriptProof(rows) {
   const Rw = rows.slice(-40); if (Rw.length < 12) return null;
   const nCode = Rw.filter(r => r[5] === 'u').length, nNoPage = Rw.filter(r => r[5] === 'x').length, nHid = Rw.filter(r => r[3] === 'h').length;
-  if (nCode >= 3) return `${nCode} of its last ${Rw.length} actions were clicked by code, not by a person`;
+  /* Dec 17: a few stray ones are not proof. Pages loaded before today's fix can still report the game's own clicks (swiping a notice away, space bar on the slots) as made by code,
+     and a phone can send a handful of queued actions after the screen is switched away. A real script shows these on most of its actions, so the bars are now a quarter and a half. */
+  if (nCode >= 10 && nCode / Rw.length >= .25) return `${nCode} of its last ${Rw.length} actions were clicked by code, not by a person`;
   if (nNoPage >= 5) return `${nNoPage} of its last ${Rw.length} actions were sent straight to the server, not from the game page`;
-  if (nHid >= 8) return `${nHid} of its last ${Rw.length} actions were sent while the game page was hidden`;
+  if (nHid >= 20 && nHid / Rw.length >= .5) return `${nHid} of its last ${Rw.length} actions were sent while the game page was hidden`;
   const D = Rw.map(r => r[2]).filter(d => d >= 0); if (D.length >= 20) { const f = D.filter(d => d < 500).length; if (f / D.length >= .7) return `reacted within half a second of an action becoming ready ${f} times out of ${D.length}`; }
   const P = rows.slice(-60).map(r => r[8]).filter(p => p && p[2] >= 0).map(p => p[2]); if (P.length >= 30) { const mn = P.reduce((a, b) => a + b, 0) / P.length, sd = Math.sqrt(P.reduce((a, b) => a + (b - mn) ** 2, 0) / P.length); if (sd <= 3) return `held the button down for exactly the same time (${Math.round(mn)} ms, ±${sd.toFixed(1)}) on ${P.length} clicks in a row`; }
   const byK = {}; for (const r of rows) (byK[r[1]] = byK[r[1]] || []).push(r[0]);
@@ -668,8 +670,8 @@ function scriptProof(rows) {
   return null;
 }
 // softer signs: not proof, but such a player gets checked every few minutes until it's clear
-function scriptLean(uid) { const rows = ((S.botsig || {})[uid] || {}).a || [], Rw = rows.slice(-40); if (Rw.length < 10) return false;
-  if (Rw.some(r => r[5] === 'u' || r[5] === 'x') || Rw.filter(r => r[3] === 'h').length >= 2) return true;
+function scriptLean(uid) { const rows = acRows(((S.botsig || {})[uid] || {}).a || []), Rw = rows.slice(-40); if (Rw.length < 10) return false;
+  if (Rw.filter(r => r[5] === 'u').length >= 4 || Rw.some(r => r[5] === 'x') || Rw.filter(r => r[3] === 'h').length >= 6) return true; // Dec 17: one stray odd click or a couple of hidden-page actions no longer make someone a suspect
   const D = Rw.map(r => r[2]).filter(d => d >= 0); if (D.length >= 15 && D.filter(d => d < 1000).length / D.length >= .25) return true;
   const P = Rw.map(r => r[8]).filter(p => p && p[2] >= 0).map(p => p[2]); if (P.length >= 20) { const mn = P.reduce((a, b) => a + b, 0) / P.length; if (Math.sqrt(P.reduce((a, b) => a + (b - mn) ** 2, 0) / P.length) <= 8) return true; }
   const byK = {}; for (const r of rows) (byK[r[1]] = byK[r[1]] || []).push(r[0]); for (const ts of Object.values(byK)) { let run = 1; for (let i = 2; i < ts.length; i++) { const g1 = ts[i] - ts[i - 1], g0 = ts[i - 1] - ts[i - 2]; if (g1 > 20e3 && Math.abs(g1 - g0) <= 1500) { if (++run >= 7) return true; } else run = 1; } }
@@ -681,7 +683,14 @@ const JAIL_MSG_SCRIPT = 'Your account is under investigation for cheating. Our a
 const suspMsg = j => `Your account is suspended for automated play (a script or auto-clicker) until ${new Date(j.until).toUTCString().slice(5, 22)} UTC. Your nation is protected from attack while you are locked out, and nothing has been taken. You were warned first; the evidence is in your mail. If you think this is a mistake, message the Helpdesk.`;
 const hcJail = uid => { const h = (S.hc || {})[uid]; if (h && h.jail && h.jail.until && Date.now() >= h.jail.until) { delete h.jail; h.streak = 0; h.pend = null; hcLog(uid, 'released', { why: 'suspension ended' }); const a = (S.acl || {})[uid]; if (a) a.from = Date.now(); persist(); }
   return h && h.jail ? { error: h.jail.until ? suspMsg(h.jail) : h.jail.script ? JAIL_MSG_SCRIPT : JAIL_MSG, jail: { t: h.jail.t, until: h.jail.until || 0 } } : null; };
-function autoJail(uid, why, script, hard) { if (hcExempt(uid)) return false; if (!hard && cleanPass(uid)) return false; /* you marked them Not cheating: only hard proof jails them */ const h = hcState(uid); if (h.jail && !h.jail.until) return true; const now = Date.now();
+/* Dec 17 (owner): the master switch. With the human check turned OFF nobody is asked for a shape or a code, AND nothing automatic happens to anyone: no cheat jail,
+   no warnings, no suspensions. Signs of a script are still recorded and shown on Cheat watch, so you can act yourself. */
+const acOff = () => !!(S.config && S.config.humanCheck === false);
+/* a clean start: only what a player did AFTER the checks were last switched on (or after this fix was installed) is judged, so nobody is jailed the moment you turn it
+   back on for something recorded while it was off, or for the false "clicked by code" marks that older pages sent */
+if (S.config && !S.config.acFix1217) { S.config.acFix1217 = 1; S.config.acFrom = Date.now(); }
+const acRows = rows => { const f = (S.config && S.config.acFrom) || 0; return f ? rows.filter(r => r[0] >= f) : rows; };
+function autoJail(uid, why, script, hard) { if (hcExempt(uid)) return false; if (acOff()) { try { flag(uid, `Would have been jailed, but the checks are switched off: ${String(why).replace(/\d+/g, '#')}`); } catch (e) {} return false; } if (!hard && cleanPass(uid)) return false; /* you marked them Not cheating: only hard proof jails them */ const h = hcState(uid); if (h.jail && !h.jail.until) return true; const now = Date.now();
   h.jail = { t: now, why, script: script ? 1 : 0 }; h.pend = null; h.lock = 0; hcLog(uid, 'jailed', { why }); flag(uid, `Put in cheat jail automatically: ${why}`);
   (S.cheatReview = S.cheatReview || {})[uid] = { d: 'watch', t: now, by: 'Anti-cheat', note: `Jailed automatically: ${why}.` };
   try { sendTo(uid, 'jail', { msg: script ? JAIL_MSG_SCRIPT : JAIL_MSG }); } catch (e) {}
@@ -4539,7 +4548,7 @@ function botRecord(uid, b, readyAt, req, cdLen) {
   let pt = null; { const m = String(req.headers['x-wp-p'] || '').match(/^(-?\d{1,5}),(-?\d{1,5}),(-?\d{1,4}),(\d{1,5}),([mtpk]),(\d{10,14})$/); if (m) pt = [+m[1], +m[2], +m[3], +m[4], m[5], +m[6]]; } // the click behind this action: x, y, press ms, mouse travel, pointer type, click time
   s.a.push([now, b.c === 'act' ? String(b.k).slice(0, 16) : String(b.c).slice(0, 16), readyAt > 0 && readyAt <= now ? now - readyAt : -1, vis, live, click, inp, cdLen || 0, pt]);
   const cut = now - 72 * HOUR; while (s.a.length && (s.a.length > 600 || s.a[0][0] < cut)) s.a.shift();
-  if (!hcExempt(uid) && !(S.hc[uid] || {}).jail) { const why = scriptProof(s.a); if (why) autoJail(uid, why, true); } // clear signs of a script: straight to cheat jail
+  if (!hcExempt(uid) && !(S.hc[uid] || {}).jail) { const why = scriptProof(acRows(s.a)); if (why) autoJail(uid, why, true); } // clear signs of a script: straight to cheat jail
 }
 // other warnings about a player from the last 7 days (shared networks, aid between them, speed flags), for the verdict box
 function netWarn(uid) { const from = Date.now() - 7 * 864e5, f = (S.flags || []).filter(x => x.uid === uid && x.t >= from); const kinds = {}; for (const x of f) { const k = /same network|second ac/i.test(x.r) ? 'Shares a network with another account' : /faster than a person|bot|script/i.test(x.r) ? 'Sent actions faster than a person can click' : /charged back/i.test(x.r) ? 'Charged back a donation' : 'Other flag'; kinds[k] = (kinds[k] || 0) + 1; } return Object.entries(kinds).map(([k, n]) => `${k} (${n}×)`); }
@@ -4572,16 +4581,17 @@ function aclSuspend(uid, hours, r, strike) { const h = hcState(uid), now = Date.
   flag(uid, `Suspended ${hours} hours automatically (strike ${strike}): script signs continued after a warning`); audit('Anti-cheat', 'Suspended player automatically', nm, `${hours} hours, strike ${strike}`);
   S.fairlog.unshift({ t: now, action: 'Anti-cheat suspended a player', target: null, detail: `${hours} hours for automated play, after a warning` }); S.fairlog = S.fairlog.slice(0, 3000);
   aclTell(`${nm} was suspended for ${hours} hours (strike ${strike}). Release them from Cheat watch if this is wrong.`); }
-function aclRun() { if (S.config.acAuto === false || (S.chaos && S.chaos.on)) return; const now = Date.now(); let ch = false;
+function aclRun() { if (acOff() || S.config.acAuto === false || (S.chaos && S.chaos.on)) return; const now = Date.now(); let ch = false;
   for (const [u, a] of Object.entries(S.acl)) { a.strikes = (a.strikes || []).filter(t => now - t < ACL.memD * 864e5); if (!a.strikes.length && now - (a.warn || 0) > ACL.memD * 864e5) { delete S.acl[u]; ch = true; } }
   for (const [u, h] of Object.entries(S.hc || {})) if (h && h.jail && h.jail.until && now >= h.jail.until) hcJail(u); // finished suspensions end on their own
-  const base = scriptCheck().filter(r => r.case.level === 'act' && !r.jail && !hcExempt(r.id) && !cleanPass(r.id) && S.users[r.id] && !S.users[r.id].banned);
+  const acF = (S.config && S.config.acFrom) || 0, sinceAll = acF ? Object.fromEntries(Object.keys(S.botsig || {}).map(u => [u, acF])) : undefined; // the automatic ladder only judges what happened since the checks were last switched on
+  const base = scriptCheck(sinceAll).filter(r => r.case.level === 'act' && !r.jail && !hcExempt(r.id) && !cleanPass(r.id) && S.users[r.id] && !S.users[r.id].banned);
   for (const r of base) { const uid = r.id, a = S.acl[uid]; hcJail(uid);
     if (!a || !a.warn) { S.acl[uid] = { warn: now, from: now, strikes: (a && a.strikes) || [] }; ch = true;
       aclMail(uid, 'Warning: signs of automated play', `Our anti-cheat system noticed patterns in how your account plays that look like a script, macro or auto-clicker:\n\n${aclEvidence(r)}\n\nAutomated play is not allowed: it is unfair to everyone who plays by hand. Nothing has been done to your account. If these signs continue, your account will be suspended for 24 hours automatically.\n\nIf you are not using any automation, reply to the Helpdesk and an admin will review it.`);
       flag(uid, 'Warned automatically: signs of automated play'); audit('Anti-cheat', 'Warned player automatically', nationName(uid), (r.case.strong || []).join('; ').slice(0, 300)); aclTell(`${nationName(uid)} was sent an automatic warning (${r.case.conf.toLowerCase()} evidence). Mark them "Not cheating" on Cheat watch to stop the ladder for 7 days.`); continue; }
     if (now - a.from < ACL.graceH * HOUR) continue; // give them time to read the warning and stop
-    const again = scriptCheck({ [uid]: a.from }).find(x => x.id === uid); if (!again || again.case.level !== 'act') continue; // judged only on what they did since the warning or the last suspension
+    const again = scriptCheck({ [uid]: Math.max(a.from || 0, acF) }).find(x => x.id === uid); if (!again || again.case.level !== 'act') continue; // judged only on what they did since the warning or the last suspension
     const k = a.strikes.length + 1; a.strikes.push(now); a.from = now; ch = true;
     if (k >= 3) { autoJail(uid, 'kept playing with a script after a warning and two suspensions', true, true); aclMail(uid, 'Account locked for review', 'The signs of automated play continued after two suspensions. Your account is locked until an admin reviews it. Your nation is safe. You can message the Helpdesk.'); aclTell(`${nationName(uid)} was locked in cheat jail after a warning and two suspensions. It needs your review.`); }
     else aclSuspend(uid, k === 1 ? ACL.s1H : ACL.s2H, again, k); }
@@ -5629,7 +5639,7 @@ async function adminRoute(p, req, res, me) {
       const was = (S.hcLv[id] || {}).lv || 'default'; if (lv === 'default') delete S.hcLv[id]; else S.hcLv[id] = { lv, t: Date.now(), by: me.name };
       const h = (S.hc || {})[id]; if (h) { if (hcLv(id) !== 'normal') { h.pend = null; h.lock = 0; h.pendHits = 0; h.streak = 0; } h.n = hcN(id); }
       if (was !== lv) audit(me.name, 'Human check sensitivity', (S.users[id].name || id), `${was} → ${lv}`); persist(); return send(res, 200, { ok: true, lv }); }
-    case '/api/admin/hcset': { S.config.humanCheck = !!b.on; if (!b.on) for (const h of Object.values(S.hc || {})) { h.pend = null; h.lock = 0; } persist(); return send(res, 200, { ok: true, on: !!b.on }); } // turn the human check on or off (turning it off clears any open checks)
+    case '/api/admin/hcset': { const wasOn = S.config.humanCheck !== false; S.config.humanCheck = !!b.on; if (!b.on) for (const h of Object.values(S.hc || {})) { h.pend = null; h.lock = 0; h.pendHits = 0; } if (b.on && !wasOn) S.config.acFrom = Date.now(); if (wasOn !== !!b.on) audit(me.name, 'Human check and automatic anti-cheat', 'everyone', b.on ? 'turned ON' : 'turned OFF'); persist(); return send(res, 200, { ok: true, on: !!b.on }); } // turn the human check on or off (turning it off clears any open checks)
     case '/api/admin/scriptcheck': return send(res, 200, { rows: scriptCheck(), hcEvents: Object.entries(S.hc || {}).flatMap(([uid, h]) => (h.log || []).filter(x => Date.now() - x.t < 72 * HOUR).map(x => ({ ...x, uid, name: (S.users[uid] || {}).name || '?' }))).sort((a, b) => b.t - a.t).slice(0, 150), hcOn: !(S.config && S.config.humanCheck === false), hcAll: S.config && S.config.hcAll === 'low' ? 'low' : 'normal', hcLv: Object.entries(S.hcLv || {}).filter(([uid]) => S.users[uid]).map(([uid, x]) => ({ uid, name: S.users[uid].name || '?', nation: (S.docs['nations/' + uid] || {}).name || '', lv: x.lv, t: x.t, by: x.by })), jailed: Object.entries(S.hc || {}).filter(([, h]) => h && h.jail).map(([uid, h]) => ({ uid, name: (S.users[uid] || {}).name || '?', nation: ((S.docs['nations/' + uid]) || {}).name || '', t: h.jail.t, why: h.jail.why })), t: Date.now() });
     case '/api/admin/cheatreview': { // your decision on a player after reviewing the evidence (only admins see it)
       if (!u) return send(res, 404, { error: 'Unknown player.' }); const d = ['cheat', 'clean', 'watch'].includes(b.d) ? b.d : null;
