@@ -5543,7 +5543,13 @@ function Core(PD, CARDS) {
       case 'offerno': return answerOffer(W, u, String(c.id), false);
       case 'offercancel': return cancelOffer(W, u, String(c.id));
       case 'flag': return setFlag(W, u, c.flag, c.motto);
-      case 'look': { const n = W.A[u]; if (!n) fail('Found a nation first.'); const pt = Math.floor(+c.port), an = Math.floor(+c.anthem); if (pt >= 0 && pt <= 8) n.port = pt; if (an >= 0 && an <= 6) n.anthem = an; touch(W, u); return { msg: 'Portrait and anthem saved.' }; } // Dec 5: a leader portrait style and a short national theme, shown on the profile
+      case 'look': { const n = W.A[u]; if (!n) fail('Found a nation first.'); const pt = Math.floor(+c.port), an = Math.floor(+c.anthem); if (pt >= 0 && pt <= 8) n.port = pt;
+        /* Dec 16 (owner): a tune the nation writes itself in the anthem composer. Stored as up to 32 notes of text (a few hundred bytes), played in each browser, so it costs the server nothing. Anthem 7 = the composed tune. */
+        if (c.anthC !== undefined) { if (c.anthC === null) { delete n.anthC; if (n.anthem === 7) n.anthem = 0; } else { const a = c.anthC || {}, toks = String(a.m || '').trim().split(/\s+/).slice(0, 33);
+          if (toks.length < 2 || toks.length > 32 || !toks.every(t => /^(?:[A-G][45]|C6|-)$/.test(t)) || toks.every(t => t === '-')) fail('Write at least two notes (up to 32).');
+          const b = [.17, .24, .32].includes(+a.b) ? +a.b : .24, w = ['square', 'sine', 'triangle', 'sawtooth'].includes(a.w) ? a.w : 'triangle', ti = String(a.ti || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+          n.anthC = { m: toks.join(' '), b, w, ti: ti || 'National anthem' }; } }
+        if (an >= 0 && an <= 6) n.anthem = an; else if (an === 7 && n.anthC) n.anthem = 7; touch(W, u); return { msg: 'Portrait and anthem saved.' }; } // Dec 5: a leader portrait style and a short national theme, shown on the profile
       case 'dirty': return dirtyBomb(W, u, c.v, rng);
       case 'heavy': return heavy(W, u, String(c.v), String(c.k), rng, c.h, c.mode ? String(c.mode) : '');
       case 'office': return buildOffice(W, u);
