@@ -80,7 +80,18 @@
   /* ---------- traffic: freighters, tankers, fishing boats, schooners and ferries on the lanes ---------- */
   const NPC_K = [['freighter', 8.5, 150], ['tanker', 7, 170], ['fishing', 4.5, 22], ['schooner', 7.5, 34], ['ferry', 10, 60]];
   const npcs = []; laneGeo.forEach((l, li) => { const n = l.a === 0 ? 5 : 3; for (let j = 0; j < n; j++) { const r = R(), k = r < .32 ? 0 : r < .52 ? 1 : r < .7 ? 2 : r < .86 ? 3 : 4; npcs.push({ i: npcs.length, lane: li, k: NPC_K[k][0], v: NPC_K[k][1] * (.9 + R() * .2), L: NPC_K[k][2], ph: R(), col: Math.floor(R() * 6) }); } });
-  function npcAt(n, t) { const l = laneGeo[n.lane], len = l.L, s = ((t / 1000 * n.v / len + n.ph * 2) % 2 + 2) % 2, fwd = s < 1, u = fwd ? s : 2 - s, side = fwd ? 1 : -1, off = 70;
+  /* Dec 16 (owner): far more traffic, of every kind. These use their own random stream, so nothing else in the world moves.
+     On the lanes: container ships, bulk carriers, supertankers, gas carriers, cruise liners, car carriers, ferries, trawlers, tugs with barges,
+     motor yachts, sailing boats, speedboats and coastguard cutters, next to the old sailing ships. Off the lanes: fishing fleets working the
+     fishing grounds and small boats pottering around each harbour. Rarely: a battleship with two destroyers crosses a lane, or a submarine runs on the surface. */
+  const NPC_X = [['container', 10.5, 260, 10], ['bulk', 7.5, 190, 7], ['tankerm', 7, 250, 6], ['lng', 8.5, 230, 3], ['cruise', 10, 280, 4], ['roro', 9, 180, 4], ['chem', 8, 150, 4], ['cattle', 7, 140, 2], ['ferrym', 11, 90, 5], ['trawler', 5, 32, 11], ['tug', 4.2, 28, 5], ['yacht', 9, 42, 7],
+    ['sloop', 4, 11, 12], ['speedboat', 15, 8, 5], ['cutter', 11, 50, 3], ['fishing', 4.5, 22, 7], ['schooner', 7.5, 34, 6], ['ferry', 9, 60, 5]], NPC_XW = NPC_X.reduce((a, k) => a + k[3], 0);
+  const NAV_SLOT = 20 * 60e3, GONE = { x: 1e7, z: 1e7, yaw: 0, v: 0 };
+  function npcAt(n, t) {
+    if (n.orb) { const o = n.orb, a = n.ph * TAU + t / 1000 * n.v / o.r * o.d; return { x: o.x + Math.cos(a) * o.r, z: o.z + Math.sin(a) * o.r, yaw: Math.atan2(Math.sin(a) * o.d, -Math.cos(a) * o.d), v: n.v }; }
+    if (n.nav) { const q = n.nav, slot = Math.floor(t / NAV_SLOT); if (hash(slot, q.salt) > q.p) return GONE; const l = laneGeo[Math.floor(hash(slot, q.salt + 1) * laneGeo.length) % laneGeo.length], side = hash(slot, q.salt + 2) < .5 ? 1 : -1, u0 = (t - slot * NAV_SLOT) / NAV_SLOT - q.lag / l.L; if (u0 < 0 || u0 > 1) return GONE;
+      const u = side > 0 ? u0 : 1 - u0; return { x: lerp(l.ax, l.bx, u) - l.dz * q.lat * side, z: lerp(l.az, l.bz, u) + l.dx * q.lat * side, yaw: Math.atan2(-(l.dx * side), -(l.dz * side)), v: l.L / (NAV_SLOT / 1000) }; }
+    const l = laneGeo[n.lane], len = l.L, s = ((t / 1000 * n.v / len + n.ph * 2) % 2 + 2) % 2, fwd = s < 1, u = fwd ? s : 2 - s, side = fwd ? 1 : -1, off = n.off || 70;
     // slow down near the harbours, as if coming in to dock
     const x = lerp(l.ax, l.bx, u) + -l.dz * off * side, z = lerp(l.az, l.bz, u) + l.dx * off * side, yaw = Math.atan2(-(l.dx * side), -(l.dz * side));
     return { x, z, yaw, v: n.v * sst(0, .02, Math.min(u, 1 - u)) }; }
@@ -107,6 +118,15 @@
   // fishing grounds: richer water where the catches are better
   const grounds = []; for (let i = 0; i < 10; i++) { const [x, z] = freeSpot(R, 300, 300); grounds.push({ x, z, r: 500 + R() * 400 }); }
   const groundAt = (x, z) => grounds.some(g => dist(x, z, g.x, g.z) < g.r);
+  { const TR = rng(SEED + 7717), pick = () => { let r = TR() * NPC_XW; for (const k of NPC_X) { r -= k[3]; if (r <= 0) return k; } return NPC_X[0]; };
+    laneGeo.forEach((l, li) => { const n = l.a === 0 ? 10 : 8; for (let j = 0; j < n; j++) { const k = pick(); npcs.push({ i: npcs.length, lane: li, k: k[0], v: k[1] * (.85 + TR() * .3), L: k[2], ph: TR(), col: Math.floor(TR() * 6), sc: .86 + TR() * .3, off: 70 + Math.floor(TR() * 3) * 55 }); } });
+    // fishing fleets on the fishing grounds: slow circles, a few boats each
+    const ring = (cx, cz, r0, r1, kinds, n) => { for (let j = 0; j < n; j++) { for (let tr = 0; tr < 8; tr++) { const a = TR() * TAU, d = TR() * r1 * .5, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, r = r0 + TR() * (r1 - r0); let ok = true; for (let q = 0; q < 12 && ok; q++) { const b = q / 12 * TAU; if (landAt(x + Math.cos(b) * r, z + Math.sin(b) * r, 60)) ok = false; }
+      if (!ok) continue; const k = kinds[Math.floor(TR() * kinds.length)]; npcs.push({ i: npcs.length, k: k[0], v: k[1] * (.7 + TR() * .6), L: k[2], ph: TR(), col: Math.floor(TR() * 6), sc: .86 + TR() * .3, orb: { x, z, r, d: TR() < .5 ? 1 : -1 } }); break; } } };
+    for (const g of grounds) ring(g.x, g.z, 90, 330, [['dinghy', .9, 5], ['dinghy', .7, 5], ['trawler', 2.2, 32], ['fishing', 2, 22], ['trawler', 1.8, 32]], 6);
+    for (const p of ports) ring(p.x, p.z, p.r + 260, p.r + 620, [['sloop', 3.2, 11], ['dinghy', .8, 5], ['yacht', 4, 42], ['speedboat', 11, 8], ['sloop', 2.6, 11]], 4);
+    // the navy: 20-minute slots; in about a quarter of them a battleship and two destroyers cross one lane from end to end
+    for (const [k, L, lat, lag, salt, p] of [['battleship', 250, 190, 0, 911, .26], ['destroyer', 150, 320, 260, 911, .26], ['destroyer', 150, 60, 300, 911, .26], ['submarine', 110, 240, 0, 4242, .14]]) npcs.push({ i: npcs.length, k, v: 8, L, ph: 0, col: 0, nav: { lat, lag, salt, p } }); }
   // treasure chests: one floats near each wreck every hour
   function chests(slot) { const r = rng(SEED + slot * 4271 + 7); return wrecks.map((w, i) => { const a = r() * TAU, d = 60 + r() * 90; return { id: 'c' + slot + '_' + i, x: w.x + Math.cos(a) * d, z: w.z + Math.sin(a) * d, f: Math.floor(r() * 1e6) }; }); }
 
