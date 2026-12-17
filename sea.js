@@ -237,10 +237,10 @@ module.exports = function makeSea(H) {
   const OWC = new Map(); let owK = 0; const owByK = new Map(); // uid -> connection; short id -> connection
   const OW_NEAR = 2600, OW_FAR = 9000, OW_MAXV = 34, PHRASES = ['Ahoy! 👋', 'Fair winds! ⛵', 'Race you! 🏁', 'Follow me!', 'Nice ship!', 'Stay back! ⚠️', 'Truce? 🏳️', 'Where are you headed?', 'Storm ahead! ⛈', 'Look over there! 👀', 'GG 🤝', 'Ha! 😂'];
   const owOn = () => !!(S.config.sea && S.config.sea.ow);
-  const OW_FISH = [{ n: 'Old boot', e: '🥾', w: 6 }, { n: 'Tangle of seaweed', e: '🌿', w: 7 }, { n: 'Mackerel', e: '🐟', w: 22, kg: [.3, 1.4] }, { n: 'Sea bass', e: '🐟', w: 16, kg: [1, 6] }, { n: 'Cod', e: '🐟', w: 14, kg: [2, 12] },
-    { n: 'Red snapper', e: '🐠', w: 9, kg: [1, 9] }, { n: 'Octopus', e: '🐙', w: 6, kg: [1, 7] }, { n: 'Lobster', e: '🦞', w: 5, kg: [.5, 4], rare: 1 }, { n: 'Tuna', e: '🐟', w: 4, kg: [20, 220], rare: 1 }, { n: 'Swordfish', e: '🗡️', w: 2.5, kg: [40, 300], rare: 1 },
-    { n: 'Lantern fish', e: '🏮', w: 5, kg: [.1, .4], night: 1 }, { n: 'Giant squid', e: '🦑', w: .8, kg: [60, 280], night: 1, rare: 1 }, { n: 'Golden carp', e: '✨', w: .4, kg: [3, 9], rich: 1, rare: 1 }];
+  const OW_FISH = SW.FISH; // Dec 16: the fish table lives in the shared sea world now (what bites depends on depth, region, shore and time of day)
   const owLog = u => S.seaw.log[u] || (S.seaw.log[u] = { d: [], b: 0, rw: 0, rl: 0, esc: 0, met: 0, mu: [], h: 0, nm: 0, bl: [] });
+  function owLand(c, L, pick, kg) { L.fish = (L.fish || 0) + 1; const best = !L.fb || kg > L.fb[1]; if (best) L.fb = [pick.n, kg, pick.e]; L.sp = L.sp || []; const isNew = !L.sp.includes(pick.n); if (isNew) L.sp.push(pick.n); L.hold = L.hold || []; const full = L.hold.length >= HOLD_MAX; if (!full) L.hold.push([pick.n, pick.e, kg, pick.val || 1]); persist();
+    owSend(c, ['fish', pick.n, kg, pick.e, best ? 1 : 0, L.fish, full ? -1 : L.hold.length, L.sp.length, OW_FISH.filter(f => f.kg).length, isNew ? 1 : 0]); }
   const owRank = u => { const r = S.sea.r[u]; return r ? rankOf(r.elo) : 'Deckhand'; };
   const owBloc = u => { const d = S.docs['nations/' + u]; const b = d && d.bloc && S.blocs && S.blocs[d.bloc]; return b ? String(b.name || '').slice(0, 30) : ''; };
   const owWho = c => ['who', c.k, c.uid, c.name, c.col, c.cls, c.cos, owRank(c.uid), owBloc(c.uid), c.flot || ''];
@@ -252,7 +252,7 @@ module.exports = function makeSea(H) {
   const PIR_SALV = [['a pirate cutlass', '⚔️', 1], ['a keg of gunpowder', '🛢️', 1], ['a chest of stolen doubloons', '💰', 2], ["the pirate captain's hat", '🎩', 1]];
   const seaBase = u => Math.max(1e8, day(u)), dayKey = () => new Date().toISOString().slice(0, 10);
   const fishVal = f => (.0015 + Math.sqrt(f[2] || 0) * .0006) * (f[3] || 1); // share of a day's income
-  const portMul = (i, t) => { const h = Math.floor(t / 3600e3), r = SW.rng(5100 + i * 37 + h * 101); return { fish: Math.round((.8 + r() * .5) * 100) / 100, salv: Math.round((.8 + r() * .5) * 100) / 100, want: OW_FISH.filter(f => f.kg)[Math.floor(r() * 11)].n }; };
+  const portMul = (i, t) => { const h = Math.floor(t / 3600e3), r = SW.rng(5100 + i * 37 + h * 101); return { fish: Math.round((.8 + r() * .5) * 100) / 100, salv: Math.round((.8 + r() * .5) * 100) / 100, want: (K => K[Math.floor(r() * K.length)].n)(OW_FISH.filter(f => f.kg)) }; };
   const owPortAt = (c, extra) => SW.ports.find(p => Math.hypot(p.x - c.x, p.z - c.z) < p.r + (extra || 450)) || null;
   function seaEarn(u, pct, why) { const L = owLog(u), k = dayKey(); if (!L.earn || L.earn.d !== k) L.earn = { d: k, v: 0 }; const base = seaBase(u), cap = base * SEA_CAP, want = Math.round(base * pct / 1e4) * 1e4, got = Math.max(0, Math.min(want, cap - L.earn.v));
     if (got > 0) { pay(u, got); L.earn.v += got; L.cash = (L.cash || 0) + got; persist(); } return { got, want, cap, used: L.earn.v }; }
@@ -317,6 +317,12 @@ module.exports = function makeSea(H) {
     if (t - c.act < 700 && op !== 'd') return; c.act = t;
     if (op === 'h') { const o = owTarget(c, a[1], 1500), i = a[2] | 0; if (!PHRASES[i]) return; const key = o ? o.k : 0; if (t - (c.hailAt[key] || 0) < 3500) return; c.hailAt[key] = t; owLog(c.uid).h++;
       for (const w of OWC.values()) if (w === c || owDist(w, c) < 1500) owSend(w, ['ev', 'hail', c.k, i, o ? o.k : 0]); return; }
+    /* Dec 16 (owner): camera drones are seen by other sailors. While you fly, your browser reports the drone about 5 times a second; the server checks it
+       (within 5.2 km of your anchored ship, no higher than 1,600 m, no faster than a drone can fly) and passes it to every captain within 2.5 km of the drone.
+       Nothing is stored: a drone that stops reporting fades from other screens after two seconds. */
+    if (op === 'dr') { const x = +a[1], y = +a[2], z = +a[3], yaw = +a[4]; if (![x, y, z, yaw].every(Number.isFinite) || t - (c.drAt || 0) < 150) return; if (Math.abs(c.v) > 3 || y < 0 || y > 1600 || Math.hypot(x - c.x, z - c.z) > 5200) return;
+      if (c.dr && t - c.drAt < 3000 && Math.hypot(x - c.dr[0], z - c.dr[1]) > 320 * Math.max(.2, (t - c.drAt) / 1000) + 60) return; c.dr = [x, z]; c.drAt = t; const m = ['dr', c.k, Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(z * 10) / 10, Math.round(yaw * 100) / 100];
+      for (const w of OWC.values()) if (w !== c && Math.hypot(w.x - x, w.z - z) < 2500) owSend(w, m); return; }
     if (op === 's') { if (t - c.salAt < 15e3) return owNote(c, 'Your gunners are reloading the fireworks.'); c.salAt = t; for (const w of OWC.values()) if (w === c || owDist(w, c) < OW_NEAR) owSend(w, ['ev', 'salute', c.k]); return; }
     if (op === 'f' || op === 'r') { const o = owTarget(c, a[1], op === 'f' ? 1500 : 1200); if (!o) return owNote(c, 'They are too far away.'); if (o.st & 1) return owNote(c, `${o.name}'s captain is below deck at the laptop.`);
       if (op === 'f') { if (c.flot && o.flot === c.flot) return owNote(c, 'You already sail together.'); const f = c.flot && flots.get(c.flot); if (f && f.size >= 6) return owNote(c, 'A flotilla holds up to 6 ships.'); }
@@ -346,10 +352,14 @@ module.exports = function makeSea(H) {
       ch.st = 'chase'; ch.ends = t + 45e3; for (const m of [c, B]) if (m) owSend(m, ['ev', 'chase', ch.id, m === c ? (B || {}).k : c.k, 45, m === c ? 'hunt' : 'flee', 'refused']); return; }
     if (op === 'ax') { const ch = chases.get(String(a[1] || '')); if (!ch || ch.a !== c.uid) return; chases.delete(ch.id); const B = OWC.get(ch.b); if (B) owSend(B, ['ev', 'chasex', ch.id, 'off']); owSend(c, ['ev', 'chasex', ch.id, 'off']); return; }
     /* Dec 15: fishing, the ship's horn and pirates. The server checks where you are, so nothing can be faked from the browser */
-    if (op === 'fi') { const L = owLog(c.uid); if (Math.abs(c.v) > 1.6) return owNote(c, 'Slow down or drop anchor to fish.'); if (t - (c.fishAt || 0) < 40e3) return owNote(c, 'The line is still out. Give it a moment.'); if (SW.landAt(c.x, c.z, 15)) return; c.fishAt = t;
-      const rich = SW.groundAt(c.x, c.z), night = SW.day(t).night > .5, r = Math.random(); const pool = OW_FISH.filter(f => (!f.night || night) && (!f.rich || rich)); let w = pool.reduce((a, f) => a + f.w * (rich && f.rare ? 3 : 1), 0) * r, pick = pool[0];
-      for (const f of pool) { w -= f.w * (rich && f.rare ? 3 : 1); if (w <= 0) { pick = f; break; } } if (!pick.kg) { L.fx = (L.fx || 0) + 1; owSend(c, ['fish', pick.n, 0, pick.e, 0]); return; }
-      const kg = Math.round((pick.kg[0] + Math.random() ** 2 * (pick.kg[1] - pick.kg[0])) * 10) / 10; L.fish = (L.fish || 0) + 1; const best = !L.fb || kg > L.fb[1]; if (best) L.fb = [pick.n, kg, pick.e]; L.hold = L.hold || []; const full = L.hold.length >= HOLD_MAX; if (!full) L.hold.push([pick.n, pick.e, kg, pick.n === 'Golden carp' ? 5 : pick.n === 'Lobster' ? 2 : 1]); persist(); owSend(c, ['fish', pick.n, kg, pick.e, best ? 1 : 0, L.fish, full ? -1 : L.hold.length]); return; }
+    if (op === 'fi') { const L = owLog(c.uid), nw = a.length > 1; /* Dec 16: ['fi', depth] is the new deck fishing: the server picks the fish for that depth and place and says what is on the hook; the catch counts when the fight is won (['fw', 1]). A bare ['fi'] still works the old way. */
+      if (Math.abs(c.v) > 1.6) return owNote(c, 'Slow down or drop anchor to fish.'); if (t - (c.fishAt || 0) < (nw ? 22e3 : 40e3)) return owNote(c, 'The line is still out. Give it a moment.'); if (SW.landAt(c.x, c.z, 15)) return; c.fishAt = t; c.hook = null;
+      const info = SW.fishInfo(c.x, c.z, t, nw ? a[1] : 1), pool = info.pool.length ? info.pool : [[OW_FISH[1], 1]]; let w = pool.reduce((s_, p) => s_ + p[1], 0) * Math.random(), pick = pool[0][0]; for (const p of pool) { w -= p[1]; if (w <= 0) { pick = p[0]; break; } }
+      if (!pick.kg) { L.fx = (L.fx || 0) + 1; owSend(c, ['fish', pick.n, 0, pick.e, 0]); return; }
+      const kg = Math.round((pick.kg[0] + Math.random() ** 2 * (pick.kg[1] - pick.kg[0])) * 10) / 10;
+      if (nw) { c.hook = { pick, kg, t }; owSend(c, ['bite', pick.n, pick.e, kg, Math.max(1, Math.min(5, Math.round(1 + Math.log10(Math.max(1, kg)) * 1.7)))]); return; }
+      owLand(c, L, pick, kg); return; }
+    if (op === 'fw') { const h = c.hook; c.hook = null; if (!h || !a[1] || t - h.t < 2500 || t - h.t > 150e3) return; owLand(c, owLog(c.uid), h.pick, h.kg); return; }
     /* Dec 15 (owner): CHAT AT SEA. 'n' = ships within hailing range (2.6 km), 'a' = everyone on the open sea. Filtered like the main chat; muted players cannot post */
     if (op === 'c') { const ch = a[2] === 'a' ? 'a' : a[2] === 'f' ? 'f' : a[2] === 'p' ? 'p' : 'n'; const tp = ch === 'p' ? owPortAt(c, 1500) : null; if (ch === 'p' && !tp) return owNote(c, 'Sail into a harbour to talk in its tavern.'); if (ch === 'f' && !c.flot) return owNote(c, 'You are not sailing in a fleet.'); if (isMuted && isMuted(c.uid)) return owNote(c, 'You are muted by the administrators and cannot post right now.'); if (t - (c.chatAt || 0) < 2500) return owNote(c, 'Slow down a little.'); let x = String(a[1] || '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140); if (MOD && MOD.cleanChat) x = MOD.cleanChat(x); if (!x) return; c.chatAt = t;
       const m = ['ch', c.k, c.name, x, ch === 'p' ? 'p' + tp.i : ch, t, c.uid]; if (ch === 'p') { for (const w of OWC.values()) if (Math.hypot(w.x - tp.x, w.z - tp.z) < tp.r + 1500) owSend(w, m); const pc = PORT_CHAT[tp.i] || (PORT_CHAT[tp.i] = []); pc.push(m); if (pc.length > 20) pc.shift(); }

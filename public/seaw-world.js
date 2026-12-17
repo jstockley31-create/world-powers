@@ -118,6 +118,24 @@
   // fishing grounds: richer water where the catches are better
   const grounds = []; for (let i = 0; i < 10; i++) { const [x, z] = freeSpot(R, 300, 300); grounds.push({ x, z, r: 500 + R() * 400 }); }
   const groundAt = (x, z) => grounds.some(g => dist(x, z, g.x, g.z) < g.r);
+  /* Dec 16 (owner): what lives where. The sea gets deeper away from land (a few metres on the reefs, 320 m in open water). Your lure hangs at the depth
+     its weight takes it to: near the surface, mid-water (20 m), deep (70 m) or on the sea bed. Each fish has the depths it feeds at (s, m, d, b), and
+     some only live in the cold north, the warm south, near shore, far out, or only bite at night. Shared so the game can tell you what is likely here. */
+  const FISH_D = [3, 20, 70, 9999], FISH_W = ['Float (no weight)', 'Light weight', 'Heavy weight', 'Sinker'], NORTH_Z = -8000, SOUTH_Z = 7000;
+  const FISH = [{ n: 'Old boot', e: '🥾', w: 1.5, bw: 4, b: 'mdb' }, { n: 'Tangle of seaweed', e: '🌿', w: 4, bw: 4, b: 'smdb' },
+    { n: 'Mackerel', e: '🐟', w: 22, kg: [.3, 1.4], b: 'sm' }, { n: 'Herring', e: '🐟', w: 16, kg: [.2, .6], b: 'sm', reg: 'n' }, { n: 'Sardine', e: '🐟', w: 15, kg: [.05, .2], b: 's', reg: 's' }, { n: 'Garfish', e: '🐟', w: 8, kg: [.3, 1.2], b: 's' },
+    { n: 'Flying fish', e: '🐟', w: 8, kg: [.3, .9], b: 's', reg: 's', min: 80 }, { n: 'Sea bass', e: '🐟', w: 14, kg: [1, 6], b: 'sm', max: 90 }, { n: 'Salmon', e: '🐟', w: 7, kg: [2, 14], b: 'sm', reg: 'n' }, { n: 'Mahi-mahi', e: '🐠', w: 6, kg: [5, 18], b: 's', reg: 's', min: 100 },
+    { n: 'Sailfish', e: '🗡️', w: 1.5, kg: [25, 90], b: 's', reg: 's', min: 150, rare: 1 }, { n: 'Squid', e: '🦑', w: 9, kg: [.2, 1.5], b: 'sm', night: 1 }, { n: 'Blue shark', e: '🦈', w: 1.5, kg: [40, 180], b: 'sm', min: 150, rare: 1 },
+    { n: 'Red snapper', e: '🐠', w: 9, kg: [1, 9], b: 'md', reg: 's' }, { n: 'Cod', e: '🐟', w: 14, kg: [2, 12], b: 'mdb', reg: 't' }, { n: 'Pollock', e: '🐟', w: 10, kg: [1, 8], b: 'm', reg: 'n' }, { n: 'Barracuda', e: '🐟', w: 6, kg: [2, 16], b: 'm', reg: 's', max: 130 },
+    { n: 'Bonito', e: '🐟', w: 8, kg: [2, 7], b: 'm' }, { n: 'Amberjack', e: '🐟', w: 5, kg: [5, 40], b: 'md', reg: 's' }, { n: 'Tuna', e: '🐟', w: 4, kg: [20, 220], b: 'md', min: 150, rare: 1 },
+    { n: 'Hake', e: '🐟', w: 9, kg: [1, 6], b: 'd' }, { n: 'Conger eel', e: '🐍', w: 5, kg: [3, 30], b: 'db' }, { n: 'Grouper', e: '🐠', w: 5, kg: [4, 60], b: 'db', reg: 's', max: 160 }, { n: 'Swordfish', e: '🗡️', w: 2.5, kg: [40, 300], b: 'd', min: 200, rare: 1 },
+    { n: 'Lantern fish', e: '🏮', w: 6, kg: [.1, .4], b: 'd', night: 1 }, { n: 'Octopus', e: '🐙', w: 6, kg: [1, 7], b: 'db' }, { n: 'Halibut', e: '🐟', w: 4, kg: [5, 120], b: 'db', reg: 'n', rare: 1 },
+    { n: 'Lobster', e: '🦞', w: 5, kg: [.5, 4], b: 'b', max: 90, rare: 1, val: 2 }, { n: 'Crab', e: '🦀', w: 8, kg: [.4, 2.5], b: 'b', max: 130 }, { n: 'Flounder', e: '🐟', w: 10, kg: [.4, 3], b: 'b' }, { n: 'Monkfish', e: '🐟', w: 4, kg: [3, 25], b: 'b', min: 60 },
+    { n: 'Giant squid', e: '🦑', w: .8, kg: [60, 280], b: 'db', night: 1, min: 250, rare: 1 }, { n: 'Greenland shark', e: '🦈', w: .6, kg: [150, 400], b: 'b', reg: 'n', min: 200, rare: 1 }, { n: 'Golden carp', e: '✨', w: .4, kg: [3, 9], b: 'smdb', rich: 1, rare: 1, val: 5 }];
+  function depthAt(x, z) { let d = 1e9; for (const s of islandsNear(x, z, 1700)) d = Math.min(d, dist(x, z, s.x, s.z) - s.r); for (const p of ports) d = Math.min(d, dist(x, z, p.x, p.z) - p.r); return Math.round(clamp(8 + Math.max(0, d) * .2, 6, 320)); }
+  function fishInfo(x, z, t, di) { di = clamp(di | 0, 0, 3); const sea = depthAt(x, z), lure = Math.min(FISH_D[di], sea), bottom = lure >= sea, band = bottom ? 'b' : lure < 10 ? 's' : lure < 45 ? 'm' : 'd', north = z < NORTH_Z, south = z > SOUTH_Z, night = day(t).night > .5, rich = groundAt(x, z);
+    const pool = FISH.filter(f => f.b.includes(band) && (!f.night || night) && (!f.rich || rich) && (!f.reg || (f.reg === 'n' ? north : f.reg === 's' ? south : !south)) && sea >= (f.min || 0) && sea <= (f.max || 1e9)).map(f => [f, ((band === 'b' && f.bw) || f.w) * (rich && f.rare ? 3 : 1)]);
+    return { sea, lure, bottom, band, north, south, night, rich, pool }; }
   { const TR = rng(SEED + 7717), pick = () => { let r = TR() * NPC_XW; for (const k of NPC_X) { r -= k[3]; if (r <= 0) return k; } return NPC_X[0]; };
     laneGeo.forEach((l, li) => { const n = l.a === 0 ? 10 : 8; for (let j = 0; j < n; j++) { const k = pick(); npcs.push({ i: npcs.length, lane: li, k: k[0], v: k[1] * (.85 + TR() * .3), L: k[2], ph: TR(), col: Math.floor(TR() * 6), sc: .86 + TR() * .3, off: 70 + Math.floor(TR() * 3) * 55 }); } });
     // fishing fleets on the fishing grounds: slow circles, a few boats each
@@ -181,5 +199,5 @@
     if (m.k === 'chase') { const d = Math.min(m.len, s * m.v), w = Math.sin(d / 260) * 90, ca = Math.cos(m.a), sa = Math.sin(m.a), x = m.sx + ca * d - sa * w, z = m.sz + sa * d + ca * w, dw = Math.cos(d / 260) * 90 / 260, fx = ca - sa * dw, fz = sa + ca * dw; return { x, z, yaw: Math.atan2(-fx, -fz), p: d / m.len }; }
     return { x: m.x, z: m.z, yaw: (m.x + m.z) % 6, p: 0 }; }
   return { serpents, sunken, pirates, grounds, groundAt, chests, H, SEED, DAY_MS, SLOT, ports, lanes: laneGeo, islands, islandsNear, landAt, wrecks, pools, glows, volcanoes, ruins, statue, krakens, ghost, whales, erupting, bottles, bottleAt, FORTUNES,
-    npcs, npcAt, missions, misPos, MIS_SLOT, stormList, fogList, weatherAt, day, DISC, discWhere, canClaim, nearestPort, portSpawn, hash, rng, clamp, lerp, sst, dist };
+    FISH, FISH_D, FISH_W, depthAt, fishInfo, npcs, npcAt, missions, misPos, MIS_SLOT, stormList, fogList, weatherAt, day, DISC, discWhere, canClaim, nearestPort, portSpawn, hash, rng, clamp, lerp, sst, dist };
 });
