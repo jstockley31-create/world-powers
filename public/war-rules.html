@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>War rules — World Powers</title><link rel="icon" href="/icon.svg">
+<meta name="description" content="Exactly how battles are decided in World Powers: the same rules and the same luck for both sides, checkable on the Fair play page.">
+<link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/fonts/fonts.css">
+<style>
+body{margin:0;background:#06090d;color:#e6edf3;font:16px/1.7 Inter,system-ui,sans-serif}
+.w{max-width:820px;margin:0 auto;padding:34px 20px 90px}a{color:#d4a64a}
+h1{font-size:34px;margin:26px 0 4px}h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:#d4a64a;margin:38px 0 10px}
+.mu{color:#8b98a5}.top{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.22em;font-size:14px;color:#e6edf3;text-decoration:none}
+.top i{width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#4c7ca5,#0d2236 70%)}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.play{background:#d4a64a;color:#111;padding:9px 18px;border-radius:8px;font-weight:600;text-decoration:none;font-size:14px}
+input{width:100%;box-sizing:border-box;background:#0f161e;border:1px solid #2a3542;border-radius:8px;color:#e6edf3;padding:12px 14px;font:inherit;margin:18px 0 6px}
+input:focus{outline:none;border-color:#d4a64a}
+.toc{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}.toc a{font-size:13px;text-decoration:none;border:1px solid #2a3542;border-radius:20px;padding:3px 12px;color:#c5ced8}.toc a:hover{border-color:#d4a64a;color:#fff}
+details{border:1px solid #1e2833;border-radius:10px;background:#0c1218;margin:8px 0}
+summary{cursor:pointer;padding:13px 16px;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:12px}
+summary::-webkit-details-marker{display:none}summary:after{content:'+';color:#d4a64a;font-weight:700;font-size:18px;line-height:1}
+details[open] summary:after{content:'−'}details[open]{border-color:#2f3b48}
+details>div{padding:0 16px 14px;color:#c5ced8}details>div p{margin:6px 0}details ul{margin:6px 0;padding-left:20px}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}td,th{border-bottom:1px solid #1e2833;padding:6px 8px;text-align:left}th{color:#8b98a5;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.none{display:none;color:#8b98a5;padding:12px 0}
+</style></head>
+<body><div class="w">
+<div class="bar"><a class="top" href="/"><svg viewBox="0 0 64 64" width="24" height="24" fill="none" aria-hidden="true" style="flex:none;vertical-align:middle;margin-right:8px"><path d="M32 4 L56 12 V30 C56 45 46 55 32 60 C18 55 8 45 8 30 V12 Z" stroke="#d4a64a" stroke-width="3.6" stroke-linejoin="round"/><circle cx="32" cy="31" r="13" stroke="#d4a64a" stroke-width="2.6"/><ellipse cx="32" cy="31" rx="5.5" ry="13" stroke="#d4a64a" stroke-width="2.2"/><path d="M19 31 H45 M21 24.5 Q32 26.3 43 24.5 M21 37.5 Q32 35.7 43 37.5" stroke="#d4a64a" stroke-width="2"/></svg>WORLD POWERS</a><a class="play" href="/play">Play now</a></div>
+<h1>War rules</h1>
+<p class="mu">Exactly how every battle is decided. Both sides use the same rules and the same luck, and every battle report shows each number below.</p>
+
+<h2>Before the first shot</h2>
+<ul>
+<li><b>Declare war first.</b> Once you are at war you can invade and strike straight away: there is no waiting period.</li>
+<li><b>Capitals fall last.</b> A capital can only be besieged once every other province of that nation is gone.</li>
+<li>New nations are protected for their first hours, and nations on vacation cannot be attacked.</li>
+</ul>
+
+<h2>Invading a province</h2>
+<p><b>Attack</b> = troops sent (plus air support) × tech and equipment × route × battle plan × luck.</p>
+<ul>
+<li><b>Route:</b> a province next to yours counts in full. Across a short strait, troops travel by warship. Overseas, you need warships to carry them and must win a sea battle against the defender's navy first. Once you hold a province on a landmass, the rest of that landmass counts as next door (a beachhead).</li>
+<li><b>Battle plan:</b> your plan against their defensive stance, like rock, paper, scissors. It is shown before you attack.</li>
+</ul>
+<p><b>Defence</b> = the troops in that province (plus air support and allies) × tech and equipment × defence bonuses × capital × weakening × luck.</p>
+<ul>
+<li><b>Army spread:</b> an army defends all of a nation's land, so each province holds its share. The capital counts 6 times, provinces facing the enemy 3 times and the rest once, plus a small reserve that reaches anywhere. A nation of about 8 provinces or fewer defends every province with its whole army.</li>
+<li><b>Defence bonuses</b> (forts, rank, outposts, development, how long you have held the province, terrain, generals and elite units) multiply together but count <b>at most ×5</b>. The capital bonus (×1.5, ×2 more for a nuclear power) comes on top.</li>
+<li><b>Weakening:</b> strikes batter a province: each hit takes 15% off its defence for 6 hours, up to 75%. Soften a front, then invade.</li>
+</ul>
+
+<h2>Luck</h2>
+<p>Both sides get the same luck: each side's strength is multiplied by a number between <b>0.88 and 1.12</b>. The stronger side wins. The war planner shows your chance before you attack, worked out with exactly these numbers.</p>
+<p>The luck comes from your <b>provably fair seed</b>, the same one the casino uses. Each attack uses the next bet number, and the battle report shows it. Reveal your seed on the <a href="/fair">Fair play page</a> and choose “Battle (war luck)” to check any battle.</p>
+
+<h2>Losses</h2>
+<ul>
+<li>The attacker loses up to 60% of the troops it sent; the defender loses up to 60% of the troops that defended that province. The closer the battle, the more both sides lose.</li>
+<li>Tech counts once, for both sides: a more advanced army fights better, attacking or defending, and there is no extra bonus on top.</li>
+</ul>
+
+<h2>Strikes</h2>
+<ul>
+<li><b>Air strikes</b> kill according to the planes that get through, never more than 30% of the troops in the province they hit. Air defences shoot planes down and blunt each strike.</li>
+<li><b>Heavy weapons</b> (missiles, bombing, artillery and the rest) hit the troops in the province they land on, not the whole army.</li>
+<li>Strikes from a more advanced nation do more, up to ×1.5, and from a less advanced one less, down to ×0.67.</li>
+</ul>
+
+<h2>Aggression</h2>
+<p>Every attack raises your aggression, and at 75 the world declares you a rogue state and embargoes you. In a war you declared openly, attacks on that enemy raise it at a quarter of the usual rate and stop at 60, so fighting a declared war does not make you a rogue state on its own. Nuclear and dirty bombs always count in full.</p>
+
+<h2>Nuclear weapons</h2>
+<p>A nation that is nuked fires back automatically if it has a warhead, but the fire-back is <b>never stronger than the strike it answers</b>: it kills no more troops or people than the first strike did.</p>
+
+<h2>Defending while you are away</h2>
+<p>Build <b>air defences</b> and set <b>standing orders</b> on the Military page (Home defence): your nation can counter-strike, call up reserves, fly fighter patrols and hire mercenaries by itself. Allies can send <b>reinforcements</b> that fight under your flag for 24 hours.</p>
+
+<p class="mu" style="margin-top:40px">The game's owner can add a mobilising wait or a last stand for capitals in the game settings. Any change is listed on the <a href="/fair">Fair play page</a>. More questions: <a href="/faq">FAQ</a>.</p>
+</div></body></html>

@@ -59,6 +59,7 @@ if (!S.migChatMove1) { S.migChatMove1 = 1; try { const idOf = nm => { const k = 
   const A = a && S.docs['chat/' + a]; if (A && b && Array.isArray(A.m)) { const i = A.m.findIndex(x => x && typeof x.x === 'string' && /removing all fee/i.test(x.x) && x.t >= Date.parse('2026-11-29T16:00:00Z') && x.t <= Date.parse('2026-11-29T16:45:00Z')); if (i >= 0) { const [msg] = A.m.splice(i, 1); const Bd = S.docs['chat/' + b] = S.docs['chat/' + b] || { m: [] }; Bd.m = Array.isArray(Bd.m) ? Bd.m : []; Bd.m.push(msg); Bd.m.sort((x, y) => (y.t || 0) - (x.t || 0)); Bd.m = Bd.m.slice(0, 40); } } } catch (e) {} }
 if (!S.migWBmsg) { const d = S.docs['chat/_system']; if (d && Array.isArray(d.m)) d.m = d.m.filter(x => !(x && typeof x.x === 'string' && /^🚢 World Bank: trade routes now pay/.test(x.x))); S.migWBmsg = true; } // owner's economy changes no longer post in chat; remove the one already posted
 if (!S.migLS24) { S.config.lastStandH = 24; S.migLS24 = true; } // the capital warning period became 24 hours
+if (!S.migFair1217) { S.config.fairWar = true; S.config.mobilizeH = 0; S.migFair1217 = true; } // Dec 17 (owner): fair battle maths on; no mobilising wait, and the last stand and weaker-player rule stay as they were (all can be changed in admin)
 for (const k of ['meta', 'mail', 'notes', 'push', 'stats', 'actlog', 'botsig']) S[k] = S[k] || {};
 const fallenPub = () => S.fallen.slice(0, 30).map(({ msg, leader, ...f }) => f); // the public fallen list never carries the conqueror's last message (that is only for the fallen player)
 const LASTWORDS_MIN = 30, LASTWORDS_MAX = 200; // the conqueror's last message: how long they have to send it, and its length
@@ -339,7 +340,7 @@ setTimeout(slowZip, 3000).unref();
 function loadFile(file, type, cache) { const buf = fs.readFileSync(path.join(__dirname, 'public', file)); const packed = PACKED.test(type); const o = { type, buf, gz: packed ? null : zlib.gzipSync(buf, { level: 6 }), br: packed ? null : zlib.brotliCompressSync(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: buf.length } }), etag: '"' + crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16) + '"', cache }; if (!packed) SLOWZ.push(o); return o; }
 const HTML = 'text/html; charset=utf-8', JS = 'text/javascript; charset=utf-8';
 const GAME = loadFile('index.html', HTML, 'no-cache'), LANDING = loadFile('landing.html', HTML, 'no-cache');
-STATIC['/hof'] = loadFile('hof.html', HTML, 'no-cache'); STATIC['/donate'] = loadFile('donate.html', HTML, 'no-cache'); STATIC['/updates'] = loadFile('updates.html', HTML, 'no-cache'); STATIC['/dev'] = loadFile('dev.html', HTML, 'no-cache'); STATIC['/play'] = GAME; STATIC['/terms'] = loadFile('terms.html', HTML, 'no-cache'); STATIC['/privacy'] = loadFile('privacy.html', HTML, 'no-cache'); STATIC['/fair'] = loadFile('fair.html', HTML, 'no-cache'); STATIC['/faq'] = loadFile('faq.html', HTML, 'no-cache'); STATIC['/reserve'] = loadFile('reserve.html', HTML, 'no-cache');
+STATIC['/hof'] = loadFile('hof.html', HTML, 'no-cache'); STATIC['/donate'] = loadFile('donate.html', HTML, 'no-cache'); STATIC['/updates'] = loadFile('updates.html', HTML, 'no-cache'); STATIC['/dev'] = loadFile('dev.html', HTML, 'no-cache'); STATIC['/play'] = GAME; STATIC['/terms'] = loadFile('terms.html', HTML, 'no-cache'); STATIC['/privacy'] = loadFile('privacy.html', HTML, 'no-cache'); STATIC['/fair'] = loadFile('fair.html', HTML, 'no-cache'); STATIC['/faq'] = loadFile('faq.html', HTML, 'no-cache'); STATIC['/war-rules'] = loadFile('war-rules.html', HTML, 'no-cache'); STATIC['/reserve'] = loadFile('reserve.html', HTML, 'no-cache');
 STATIC['/vendor/d3.min.js'] = loadFile('vendor/d3.min.js', JS, 'public, max-age=604800');
 STATIC['/vendor/three-170.min.js'] = loadFile('vendor/three-170.min.js', JS, 'public, max-age=31536000, immutable');
 STATIC['/vendor/three-addons-170.min.js'] = loadFile('vendor/three-addons-170.min.js', JS, 'public, max-age=31536000, immutable'); // Dec 14: the 3D engine for the world boss battle, only downloaded when someone opens the battle
@@ -5576,8 +5577,9 @@ async function adminRoute(p, req, res, me) {
       for (const k of ['cd', 'income', 'xp']) if (c[k] != null && isFinite(+c[k])) nc[k] = Math.max(0.1, Math.min(10, +c[k]));
       if (c.protectH != null && isFinite(+c.protectH)) nc.protectH = Math.max(0, Math.min(720, +c.protectH));
       if (c.electionH != null && isFinite(+c.electionH)) nc.electionH = Math.max(6, Math.min(720, +c.electionH));
-      for (const k of ['war', 'signups', 'botRetire', 'eventsOn', 'conquest', 'weakRule', 'nukeTest', 'councilAuto', 'aiBoss', 'supply', 'acAuto', 'soften', 'joint', 'storeCaps', 'sats', 'moon']) if (c[k] != null) nc[k] = !!c[k];
+      for (const k of ['war', 'signups', 'botRetire', 'eventsOn', 'conquest', 'weakRule', 'fairWar', 'nukeTest', 'councilAuto', 'aiBoss', 'supply', 'acAuto', 'soften', 'joint', 'storeCaps', 'sats', 'moon']) if (c[k] != null) nc[k] = !!c[k];
       if (c.lastStandH != null && isFinite(+c.lastStandH)) nc.lastStandH = Math.max(0, Math.min(168, +c.lastStandH));
+      if (c.mobilizeH != null && c.mobilizeH !== '' && isFinite(+c.mobilizeH)) nc.mobilizeH = Math.max(0, Math.min(48, +c.mobilizeH));
       if (c.motd != null) nc.motd = String(c.motd).slice(0, 1000);
       if (c.donateUrl != null) { const d = String(c.donateUrl).trim(); if (d && !/^https:\/\/[^\s"'<>]+$/i.test(d)) return send(res, 400, { error: 'The donation link must start with https://' }); nc.donateUrl = d || WP.DEFCFG.donateUrl; }
       if (c.bots != null && isFinite(+c.bots)) nc.bots = Math.max(0, Math.min(30, Math.round(+c.bots)));
@@ -5757,7 +5759,7 @@ async function handle(req, res) {
       res.writeHead(200, hdr); return res.end(zlib.gunzipSync(gz));
     }
     if (req.method === 'GET' && p === '/api/fairplay') {
-      const c = effCfg(), keys = ['cd', 'income', 'xp', 'protectH', 'lastStandH', 'war', 'conquest', 'weakRule', 'councilAuto', 'nukeTest', 'aiBoss', 'bots', 'botWar', 'electionH', 'eventsOn', 'signups'];
+      const c = effCfg(), keys = ['cd', 'income', 'xp', 'protectH', 'lastStandH', 'fairWar', 'mobilizeH', 'war', 'conquest', 'weakRule', 'councilAuto', 'nukeTest', 'aiBoss', 'bots', 'botWar', 'electionH', 'eventsOn', 'signups'];
       return send(res, 200, { fingerprint: FINGERPRINT, files: CODE, live: START, releases: S.releases.slice(0, 50), log: S.fairlog.slice(0, 500).map(e => e.target ? { ...e, target: privTarget(e.target) } : e), logTotal: S.fairlog.length,
         settings: Object.fromEntries(keys.map(k => [k, c[k]])), defaults: Object.fromEntries(keys.map(k => [k, WP.DEFCFG[k]])), boost: c.boost || null, council: S.council.active, event: S.event, finance: S.finance.slice(0, 500),
         world: { nations: Object.keys(S.docs).filter(k => k.startsWith('nations/')).length, players: Object.keys(S.users).length } }, { 'Cache-Control': 'no-store' });
@@ -6086,12 +6088,13 @@ async function handle(req, res) {
       if (b.c === 'offer' && b.v && S.users[b.v] && sharesNetwork(me.id, b.v)) flag(me.id, `Sent a trade offer to ${(S.users[b.v] || {}).name || 'a player'}, who uses the same network (possible second account)`);
       let r;
       let fair = null, useRng = rng; if (b.c === 'casino') { fair = fairOf(me.id); W.fairNonce = fair.nonce; W.fairHash = sha256(fair.seed); W.fairAt = nz => fairRng({ seed: fair.seed, client: fair.client, nonce: nz }); useRng = fairRng(fair); }
+      else if (b.c === 'attack' && S.config.fairWar) { fair = fairOf(me.id); const fr = fairRng(fair); W._fwr = [fr(), fr(), fr(), fr()]; W._fwf = { nonce: fair.nonce, hash: sha256(fair.seed) }; } // Dec 17: battle luck comes from the same provably fair seed as the casino
       const readyAt = b.c === 'act' && W.A[me.id] ? +((W.A[me.id].cd || {})[String(b.k)] || 0) : 0;
       const preOwn = b.c === 'attack' && W.OWN[+b.h] ? W.OWN[+b.h].u : null;
       try { r = core.exec(W, me.id, b, useRng); }
-      catch (e) { if (e.user) { actLog(me.id, W, b, false, e.message); return send(res, 400, { error: e.message }); } throw e; }
+      catch (e) { W._fwr = null; W._fwf = null; if (e.user) { actLog(me.id, W, b, false, e.message); return send(res, 400, { error: e.message }); } throw e; }
       try { useMark(me.id, b); } catch (e) {}
-      if (fair) { if (r.casino) r.casino.fair = { nonce: fair.nonce, hash: W.fairHash }; fair.nonce++; }
+      if (fair) { if (r.casino) r.casino.fair = { nonce: fair.nonce, hash: W.fairHash }; if (r.casino || W._fwf) fair.nonce++; } W._fwr = null; W._fwf = null;
       if (preOwn && r && r.battle && r.battle.win) try { for (const m of (S.pm && S.pm.m) || []) if (m.k === 'war' && m.capOn && ((m.a === me.id && m.b === preOwn) || (m.b === me.id && m.a === preOwn))) { m.cap = m.cap || {}; m.cap[+b.h] = me.id; } } catch (e) {}
       if (b.c === 'dip' && b.kind === 'peace' && typeof b.v === 'string' && S.users[b.v] && !BOTS.isBot(b.v) && r.msg !== undefined && core.atWar(W, me.id, b.v)) { const seen = (S.meta[b.v] || {}).lastSeen || 0, on = [...clients].some(c => c.uid === b.v); if (!on && Date.now() - seen >= PEACE_IDLE.awayH * 36e5) r.msg = `Peace offered. They haven't played for over a day, so if they don't answer within ${PEACE_IDLE.waitH} hours, peace is signed for them automatically.`; }
       actLog(me.id, W, b, true, r.msg); try { botRecord(me.id, b, readyAt, req, b.c === 'act' && W.A[me.id] ? Math.max(0, +((W.A[me.id].cd || {})[String(b.k)] || 0) - Date.now()) : 0); } catch (e) {} pactCheck(W); if (W.crch || (b.c === 'attack' && S.crisis)) crisisCheck(W);
