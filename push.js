@@ -38,7 +38,7 @@ function send(vapid, sub, data, subject) {
     try {
       const url = new URL(sub.endpoint); if (url.protocol !== 'https:') return resolve(400);
       const body = encrypt(sub, JSON.stringify(data));
-      const req = https.request(url, { method: 'POST', timeout: 10000, headers: { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, TTL: '86400', Urgency: 'normal',
+      const req = https.request(url, { method: 'POST', timeout: 10000, headers: { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, TTL: '3600' /* Dec 17: an alert that cannot reach the phone within an hour is dropped, so nothing arrives a day late */, Urgency: 'normal',
         Authorization: `vapid t=${vapidJwt(vapid, url.origin, subject)}, k=${vapidPublic(vapid)}` } }, res => { res.resume(); resolve(res.statusCode); });
       req.on('error', () => resolve(0)); req.on('timeout', () => { req.destroy(); resolve(0); }); req.end(body);
     } catch (e) { resolve(0); }

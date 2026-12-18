@@ -689,6 +689,10 @@ const acOff = () => !!(S.config && S.config.humanCheck === false);
 /* a clean start: only what a player did AFTER the checks were last switched on (or after this fix was installed) is judged, so nobody is jailed the moment you turn it
    back on for something recorded while it was off, or for the false "clicked by code" marks that older pages sent */
 if (S.config && !S.config.acFix1217) { S.config.acFix1217 = 1; S.config.acFrom = Date.now(); }
+// Dec 17: grand projects no longer count toward the deficit (core.js). One time: take what is left of each running project's cost back out of the nation's spending total,
+// so a nation that had just bought one recovers at once. The total fades 0.7% every 10 minutes, so the same fade is applied to the amount removed.
+if (S.config && !S.config.gpInfl1217) { S.config.gpInfl1217 = 1; try { const now = Date.now(); for (const k of Object.keys(S.docs)) { if (!k.startsWith('nations/')) continue; const n = S.docs[k]; if (!n || !n.gp || !(n.spent > 0)) continue;
+  let off = 0; for (const g of Object.values(n.gp)) if (g && g.spent > 0 && g.t && now - g.t < 4 * 864e5) off += g.spent * Math.pow(.993, Math.max(0, (now - g.t) / 6e5)); if (off > 0) n.spent = Math.max(0, n.spent - off); } } catch (e) { console.error('gpInfl1217', e.message); } }
 const acRows = rows => { const f = (S.config && S.config.acFrom) || 0; return f ? rows.filter(r => r[0] >= f) : rows; };
 function autoJail(uid, why, script, hard) { if (hcExempt(uid)) return false; if (acOff()) { try { flag(uid, `Would have been jailed, but the checks are switched off: ${String(why).replace(/\d+/g, '#')}`); } catch (e) {} return false; } if (!hard && cleanPass(uid)) return false; /* you marked them Not cheating: only hard proof jails them */ const h = hcState(uid); if (h.jail && !h.jail.until) return true; const now = Date.now();
   h.jail = { t: now, why, script: script ? 1 : 0 }; h.pend = null; h.lock = 0; hcLog(uid, 'jailed', { why }); flag(uid, `Put in cheat jail automatically: ${why}`);
@@ -863,7 +867,7 @@ function addNote(uid, kind, text, url, quiet) { // quiet: bell only, never a pho
 // push, the same text is never pushed twice within 6 hours, and a player gets at most PQ.cap pushes an hour (the bell in the game still gets everything).
 const PQ = { win: 45e3, dupH: 6, cap: 8 }, PQS = new Map();
 async function pushRaw(uid, data) {
-  const subs = S.push[uid] || []; if (!subs.length) return;
+  const subs = S.push[uid] || []; if (!subs.length) return; data = { ...data, ts: Date.now() }; // ts: the phone hides an alert that reaches it hours late (sw.js)
   for (const sub of subs.slice()) { const code = await PUSH.send(S.vapid, sub, data, 'mailto:admin@world-powers.game'); health.pushes++; if (code === 404 || code === 410) { S.push[uid] = (S.push[uid] || []).filter(s => s.endpoint !== sub.endpoint); persist(); } }
 }
 function pushTo(uid, data, now_) {

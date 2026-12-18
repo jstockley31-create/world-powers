@@ -16,6 +16,10 @@ self.addEventListener('fetch', e => {
 });
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { body: e.data && e.data.text() }; }
+  // Dec 17 (player report: a day-old alert popped up as new): an alert that reaches the phone more than 2 hours after it was sent is out of date.
+  // Browsers require something to be shown for every push, so it is shown silently and removed at once.
+  if (d.ts && Date.now() - d.ts > 2 * 36e5) return e.waitUntil(self.registration.showNotification('World Powers', { body: '', tag: 'wp-stale', silent: true, icon: '/icon.svg' })
+    .then(() => self.registration.getNotifications({ tag: 'wp-stale' })).then(l => l.forEach(n => n.close())).catch(() => {}));
   // the same alert already on screen: replace it quietly instead of buzzing again
   e.waitUntil(self.registration.getNotifications().catch(() => []).then(list => { const same = list.find(n => n.body === (d.body || ''));
     const tag = same ? same.tag || d.tag : d.tag; return self.registration.showNotification(d.title || 'World Powers', { body: d.body || '', icon: '/icon.svg', badge: '/icon.svg', tag: tag || undefined, renotify: !!tag && !same, silent: !!same, data: { url: d.url || '/play' } }); }));

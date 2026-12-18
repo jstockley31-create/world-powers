@@ -4599,12 +4599,11 @@ function Core(PD, CARDS) {
   }
   // national animal (Dec 3): shown on the nation's card and profile. Free, change any time.
   function setAnimal(W, u, k) { const n = W.A[u]; if (!n) fail('Found a nation first.'); k = String(k || ''); if (k && !has(ANIMALS, k)) fail('Pick an animal from the list.'); /* has(): 'constructor' and friends are not animals */ if (k) n.animal = k; else delete n.animal; touch(W, u); return { msg: k ? `${ANIMALS[k][0]} The ${ANIMALS[k][1].toLowerCase()} is now your national animal.` : 'National animal cleared.' }; }
-  // map colour: change once a day
+  // map colour: Dec 17 (owner) no daily limit any more, change it as often as you like
   function setColor(W, u, col) {
     const n = W.A[u]; if (!n) fail('Found a nation first.'); const hcol = Object.entries(HONORS).find(([, H]) => H.color === col); if (hcol) { if (honorOf(n) !== hcol[0]) fail(`Only the ${hcol[1].n} can use this colour.`); } else if (CHAMP_COLORS.includes(col)) { if (!isChampion(n)) fail('Only past season champions can use this colour.'); } else if (!COLORS.includes(col)) fail('Pick a colour from the list.');
     if (col === n.color) fail('That is already your map colour.'); n.cd = n.cd || {}; const now = W.now || Date.now();
-    if (n.cd.color && now < n.cd.color) fail('You can change your map colour again in ' + Math.ceil((n.cd.color - now) / 36e5) + 'h.');
-    n.color = col; n.cd.color = now + 864e5; touch(W, u); return { msg: 'Map colour changed.' };
+    n.color = col; delete n.cd.color; touch(W, u); return { msg: 'Map colour changed.' };
   }
 
 
@@ -5479,7 +5478,7 @@ function Core(PD, CARDS) {
     if (Object.keys(n.gp).length) fail('Your scientists can run one grand project at a time.');
     { const rk_ = G.rk != null ? G.rk : GRANDC.rank; if (rankOf(n.xp) < rk_) fail(`The ${G.n} needs the rank of ${RANKS[rk_][1]}.`); }
     const cost = grandCost(n, k), cred = G.cost - cost; if (n.cash < cost) fail(`The ${G.n} costs ${money(cost)}.`);
-    n.cash -= cost; n.spent = (n.spent || 0) + cost; if (n.pcred) delete n.pcred['g:' + k]; const h = G.h * (NOADM ? .5 : 1); n.gp[k] = { until: W.now + tq(W, h * HOUR), spent: cost, t: W.now, p: grandP(n, k), full: G.cost };
+    n.cash -= cost; /* Dec 17: a grand project paid from cash is an investment, not a running cost, so it no longer counts toward the deficit that drives inflation */ if (n.pcred) delete n.pcred['g:' + k]; const h = G.h * (NOADM ? .5 : 1); n.gp[k] = { until: W.now + tq(W, h * HOUR), spent: cost, t: W.now, p: grandP(n, k), full: G.cost };
     news(W, u, `${G.ic} ${n.name} has started building the ${G.n}.`); gainXP(W, u, 40 * softX(G.fx)); touch(W, u);
     return { msg: `${G.ic} The ${G.n} is under way and will be finished in ${fmtT(h * HOUR)} (${Math.round(grandP(n, k) * 100)}% chance of success).${cred > 0 ? ` ${money(cred)} from earlier failed tries was taken off the price.` : ''}` };
   }
