@@ -3812,7 +3812,7 @@ function Core(PD, CARDS) {
         news(W, u, `💰 JACKPOT! ${n.name} just won the World Casino tables jackpot of ${moneyS(jp)} at ${GN}.`); note(W, u, 'economy', `💰 JACKPOT! You won the tables jackpot: ${moneyS(jp)} is in your treasury.`); } }
     const fr = !!(ex && ex.free), net0 = pay - bet; nz = nz || (W.fairNonce != null ? [W.fairNonce] : null); n.cash += net0; const net = fr ? pay : net0, bt = fr ? 0 : bet; cs.played++; cs.wagered += bt; cs.net += net; if (net > cs.best) cs.best = net; (W.casinoEv = W.casinoEv || []).push({ u, g: game, bet: bt, net, d: detail, t: W.now, m: ex && ex.m, jp: (ex && ex.jp) || 0, free: fr || undefined });
     cs.hist = [{ t: W.now, g: game, bet: bt, net, d: detail, nz: nz || undefined, fh: W.fairHash ? W.fairHash.slice(0, 16) : undefined }, ...(cs.hist || [])].slice(0, 12);
-    if (net >= 5e6 && (game === 'slots' || net >= 2e7)) news(W, u, `🎰 ${n.name} just won ${moneyS(net)} at the World Casino (${({ bj: 'blackjack', roulette: 'roulette', slots: 'slots', dice: 'high-low dice', bac: 'baccarat', vp: 'video poker', craps: 'craps', crash: 'crash' })[game]}).`);
+    if (net >= 5e6 && (game === 'slots' || net >= 2e7)) log(n, `🎰 ${n.name} just won ${moneyS(net)} at the World Casino (${({ bj: 'blackjack', roulette: 'roulette', slots: 'slots', dice: 'high-low dice', bac: 'baccarat', vp: 'video poker', craps: 'craps', crash: 'crash' })[game]}).`);
     touch(W, u); return net;
   }
   // the shared jackpot and the weekly tournament live with the server (W.czJ, W.czT); without them slots work exactly as before
