@@ -8,7 +8,7 @@ const crypto = require('crypto');
 
 module.exports = function makeSea(H) {
   const { MOD, isMuted, S, auth, sameOrigin, addNote, systemMessage, persist, audit, WP, logErr, sendTo, isOnline, limited } = H;
-  S.sea = S.sea || {}; for (const k of ['r', 'cos', 'cls', 'esc']) S.sea[k] = S.sea[k] || {}; S.sea.hist = S.sea.hist || [];
+  S.sea = S.sea || {}; for (const k of ['r', 'cos', 'cls', 'esc', 'pw']) S.sea[k] = S.sea[k] || {}; /* pw: 'motor' for captains who chose a motor boat on the Open Sea (Dec 18) */ S.sea.hist = S.sea.hist || [];
   const now_ = () => Date.now(), rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), nm = u => (S.docs['nations/' + u] || {}).name || 'Unknown';
   const DEF = { on: false, fee: .05, maxWagerDays: .5, duelPr: 3, clashPr: 3, ffaPr: [12, 8, 5], maxMatches: 6, spect: 40, wagers: true };
   const CFG = () => Object.assign({}, DEF, S.config.sea || {});
@@ -384,7 +384,7 @@ module.exports = function makeSea(H) {
     owSend(c, ['fish', pick.n, kg, pick.e, best ? 1 : 0, L.fish, full ? -1 : L.hold.length, L.sp.length, OW_FISH.filter(f => f.kg).length, isNew ? 1 : 0, c.lastPaid || 0, c.newRec ? 1 : 0, kg >= 3 ? 1 : 0]); c.newRec = 0; c.lastPaid = 0; try { tourCatch(c, pick, kg, now_()); } catch (e) {} }
   const owRank = u => { const r = S.sea.r[u]; return r ? rankOf(r.elo) : 'Deckhand'; };
   const owBloc = u => { const d = S.docs['nations/' + u]; const b = d && d.bloc && S.blocs && S.blocs[d.bloc]; return b ? String(b.name || '').slice(0, 30) : ''; };
-  const owWho = c => ['who', c.k, c.uid, c.name, c.col, c.cls, c.cos, owRank(c.uid), owBloc(c.uid), c.flot || ''];
+  const owWho = c => ['who', c.k, c.uid, c.name, c.col, c.cls, c.cos, owRank(c.uid), owBloc(c.uid), c.flot || '', c.pw || ''];
   const owSend = (c, a) => wsSend(c, JSON.stringify(a));
   /* Dec 15 (owner): HARBOURS, MISSIONS AND FLEETS. Dock at a harbour to sell your catch and salvage, chat in the tavern, repair at the shipyard and take
      missions. Money from the sea is a small share of a day's tax income, capped each day, so it is a nice extra and never a way to get rich. */
@@ -421,12 +421,12 @@ module.exports = function makeSea(H) {
     if (from && /^\d$/.test(from) && SW.ports[+from]) { const p = SW.portSpawn(+from, Math.floor(Math.random() * 1e6)); x = p.x; z = p.z; yaw = p.yaw; }
     else if (saved && !SW.landAt(saved[0], saved[1], 8)) { x = saved[0]; z = saved[1]; yaw = saved[2]; }
     else { const p = SW.portSpawn(0, Math.floor(Math.random() * 1e6)); x = p.x; z = p.z; yaw = p.yaw; }
-    const c = { ow: true, sock, open: true, buf: Buffer.alloc(0), uid: me.id, k: ++owK, name: nm(me.id), col: (d && d.color) || '#8b98a5', cls: S.sea.cls[me.id] || 'frigate', cos: cosOf(me.id),
+    const c = { ow: true, sock, open: true, buf: Buffer.alloc(0), uid: me.id, k: ++owK, name: nm(me.id), col: (d && d.color) || '#8b98a5', cls: S.sea.cls[me.id] || 'frigate', pw: S.sea.pw[me.id] === 'motor' ? 'motor' : '', cos: cosOf(me.id),
       x, z, yaw, v: 0, st: 0, t: now_(), seen: now_(), msgs: 0, win: now_(), out: 0, known: new Set(), met: new Set(), act: 0, salAt: 0, hailAt: {}, lastMv: now_(), flot: null, savedAt: now_(), disc: new Set([...owLog(me.id).d, ...(owLog(me.id).tl || [])]), joined: now_() };
     OWC.set(me.id, c); owByK.set(c.k, c);
     sock.on('data', dd => { c.buf = c.buf.length ? Buffer.concat([c.buf, dd]) : dd; if (c.buf.length > 16384) return wsClose(c); parse(c); }); sock.on('close', () => { c.open = false; onClose(c); }); sock.on('error', () => wsClose(c));
     const L = owLog(me.id); for (const [fid, f] of flots) if (f.has(me.id)) c.flot = fid;
-    owSend(c, ['init', { sailors: OWC.size, you: c.k, uid: me.id, now: now_(), x, z, yaw, cls: c.cls, cos: c.cos, name: c.name, phrases: PHRASES, battles: !!CFG().on, log: { d: L.d, b: L.b, bl: L.bl || [], rw: L.rw, rl: L.rl, esc: L.esc, met: L.met, nm: Math.round(L.nm * 10) / 10, fish: L.fish || 0, fb: L.fb || null, tr: L.tr || 0, tl: L.tl || [], pk: L.pk || 0, gw: L.gw || 0, gl: L.gl || 0, gd: L.gd || 0, aw: L.aw || 0, al: L.al || 0 }, flot: c.flot ? [...flots.get(c.flot)].map(x => (OWC.get(x) || {}).k).filter(Boolean) : [] }]); owHbsSend(c); owSend(c, tourOut(now_())); owSend(c, ['pots', owLog(c.uid).pots || []]);
+    owSend(c, ['init', { sailors: OWC.size, you: c.k, uid: me.id, now: now_(), x, z, yaw, cls: c.cls, pw: c.pw, cos: c.cos, name: c.name, phrases: PHRASES, battles: !!CFG().on, log: { d: L.d, b: L.b, bl: L.bl || [], rw: L.rw, rl: L.rl, esc: L.esc, met: L.met, nm: Math.round(L.nm * 10) / 10, fish: L.fish || 0, fb: L.fb || null, tr: L.tr || 0, tl: L.tl || [], pk: L.pk || 0, gw: L.gw || 0, gl: L.gl || 0, gd: L.gd || 0, aw: L.aw || 0, al: L.al || 0 }, flot: c.flot ? [...flots.get(c.flot)].map(x => (OWC.get(x) || {}).k).filter(Boolean) : [] }]); owHbsSend(c); owSend(c, tourOut(now_())); owSend(c, ['pots', owLog(c.uid).pots || []]);
     if (OW_CHAT.length) owSend(c, ['chh', OW_CHAT.slice(-25)]);
     if (head && head.length) { c.buf = head; parse(c); } return true; }
   function owSave(c) { S.seaw.pos[c.uid] = [Math.round(c.x), Math.round(c.z), Math.round(c.yaw * 100) / 100, now_()]; c.savedAt = now_(); }
@@ -538,7 +538,7 @@ module.exports = function makeSea(H) {
     if (op === 'rep') { const p = owPortAt(c); if (!p) return owNote(c, 'The shipyard is in the harbour.'); const hp = clamp(+a[1] || 0, 0, 100); if (hp >= 100) return owSend(c, ['rep', 0]); const d = S.docs['nations/' + c.uid]; const fee = Math.min(Math.max(0, Math.floor((d && d.cash) || 0)), Math.round(seaBase(c.uid) * .004 * (100 - hp) / 100 / 1e4) * 1e4); if (d && fee > 0) d.cash -= fee; persist(); owSend(c, ['rep', fee]); return; }
     if (op === 'mis') { const p = owPortAt(c); if (!p) return owNote(c, 'Missions are posted in the harbours.'); if (c.mis) return owNote(c, 'Finish or abandon your current mission first.'); const m = SW.missions(p.i, t).find(x => x.id === String(a[1] || '')); if (!m) return owNote(c, 'That job has been taken off the board. Check the new ones.');
       const L = owLog(c.uid); L.mtaken = L.mtaken || {}; if (L.mtaken[m.id]) return owNote(c, 'You have already done that job. New ones are posted every 15 minutes.'); L.mtaken[m.id] = t; for (const k of Object.keys(L.mtaken)) if (t - L.mtaken[k] > 3 * 3600e3) delete L.mtaken[k];
-      const spd = ({ sloop: 19, frigate: 15, galleon: 11 })[c.cls] || 15; const M = Object.assign({}, m, { t0: t + 3000, away: 0 }); if (m.k === 'escort') { M.v = Math.min(11, spd * .7); M.end = M.t0 + m.len / M.v * 1000 + 5000; } else if (m.k === 'chase') { M.v = spd * .6; M.end = M.t0 + 7 * 60e3; } else { M.end = t + 12 * 60e3; }
+      const spd = c.pw === 'motor' ? 30 : ({ sloop: 19, frigate: 15, galleon: 11 })[c.cls] || 15; const M = Object.assign({}, m, { t0: t + 3000, away: 0 }); if (m.k === 'escort') { M.v = Math.min(11, spd * .7); M.end = M.t0 + m.len / M.v * 1000 + 5000; } else if (m.k === 'chase') { M.v = spd * .6; M.end = M.t0 + 7 * 60e3; } else { M.end = t + 12 * 60e3; }
       c.mis = M; owSend(c, ['mis', misOut(M)]); return; }
     if (op === 'misq') { if (c.mis) misEnd(c, false, 'abandoned'); return; }
     if (op === 'hn') { if (t - (c.hornAt || 0) < 12e3) return; c.hornAt = t; for (const w of OWC.values()) if (w !== c && owDist(w, c) < OW_FAR) owSend(w, ['ev', 'horn', c.k, Math.round(owDist(w, c))]); return; }
@@ -559,6 +559,8 @@ module.exports = function makeSea(H) {
       const T = { id: 'g' + (++owSeq).toString(36), g: iv.g, p: [o.uid, c.uid], ks: [o.k, c.k], names: [o.name, c.name], turn: 0, t }; ENG[T.g].init(T); tables.set(T.id, T); o.tbl = c.tbl = T.id; tbSend(T); return; }
     if (op === 'gx') { tbLeave(c); return; }
     if (op === 'hbs') { owHbsSend(c); return; }
+    /* Dec 18 (owner): choose a sailing ship or a motor boat for the Open Sea. Free, changeable any time while stopped; sea battles still use the sailing classes. */
+    if (op === 'pw') { const pw = a[1] === 'motor' ? 'motor' : ''; if (Math.abs(c.v) > 2) return owNote(c, 'Stop the ship before you change boats.'); if (c.hook || c.fc) return owNote(c, 'Bring your line in first.'); if (pw) S.sea.pw[c.uid] = 'motor'; else delete S.sea.pw[c.uid]; c.pw = pw; persist(); owSend(c, ['pwd', pw]); for (const o of OWC.values()) if (o !== c && o.known && o.known.has(c.k)) owSend(o, owWho(c)); return; }
     /* Dec 18: chum, catch and release, and the galley */
     if (op === 'chum') { const L = owLog(c.uid); if (!(L.chum > 0)) return owNote(c, 'You have no chum. Bait shops in the harbours sell it.'); if (Math.abs(c.v) > 1.6) return owNote(c, 'Stop the ship before you throw chum.'); if (SW.landAt(c.x, c.z, 15)) return; const cur = chumAt(c.x, c.z, t); if (cur && cur[2] - t > 4 * 60e3) return owNote(c, 'There is already plenty of chum in the water here.');
       L.chum--; chums.push([c.x, c.z, t + 6 * 60e3, c.uid]); persist(); for (const m of OWC.values()) if (Math.hypot(m.x - c.x, m.z - c.z) < 160) owSend(m, ['chumd', 6 * 60e3, m === c ? '' : c.name, c.x, c.z]); owHbsSend(c); return; }
