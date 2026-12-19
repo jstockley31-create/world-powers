@@ -131,7 +131,7 @@ module.exports = function makeSupporters(ctx) {
       tier: k, tierName: TIERS[k].n, badge: TIERS[k].b, total: total(uid), tiers: TIERS.slice(1).map((t, i) => ({ ...t, k: i + 1 })),
       linked: !!payEmail(), sandbox: sandbox(),
       rush: { max: PERKS.rushDay[k], left: Math.max(0, PERKS.rushDay[k] - rushUsed) },
-      instant: { max: PERKS.instantDay[k], left: Math.max(0, PERKS.instantDay[k] - instUsed) },
+      instant: { max: PERKS.instantDay[k], left: Math.max(0, PERKS.instantDay[k] - instUsed) + (u.instGift || 0), gift: u.instGift || 0 }, // gift: extra redeployments an admin gave; they never expire and are used after the day's own
       chest: { amt: n ? chestAmt(k, n) : 0, next: k >= 2 ? Math.max(now, (u.chest || 0) + WEEK) : 0, ready: k >= 2 && now >= (u.chest || 0) + WEEK },
       name: u.name || null, nameNext: u.nameT ? u.nameT + WEEK : 0, forever: u.forever || null, nameCred: u.nameCred || 0, namePrice: sup().cfg.namePrice, chaosCred: u.chaosCred || 0, chaosPrice: sup().cfg.chaosPrice, chaosUsed: (u.chaosUsed || []).slice(-5), chaos: chaosInfo ? chaosInfo() : null,
       pending: u.pend || null,
@@ -192,7 +192,7 @@ module.exports = function makeSupporters(ctx) {
       return send(res, 200, { ok: true, msg: `“${name}” is reserved for you forever. Nobody else can ever found or rename a nation with it.`, sup: view(uid) }), true;
     }
     const n = nationOf(uid);
-    if (!k) return fail(res, 'Supporter perks unlock with a donation of $5 or more.'), true;
+    if (!k && !(p === '/api/supporter/instant' && (u.instGift || 0) > 0)) return fail(res, 'Supporter perks unlock with a donation of $5 or more.'), true;
     if (p === '/api/supporter/name') { // supporter levels no longer include a reserved name: it is the separate forever purchase now
       return fail(res, 'Reserving a name is now a separate one-time purchase: use “Reserve your nation name forever” on the Donate page.'), true;
       if (u.nameT && now - u.nameT < WEEK && u.name) return fail(res, `You can change your reserved name again in ${Math.ceil((u.nameT + WEEK - now) / DAY)} day(s).`), true;
@@ -217,13 +217,13 @@ module.exports = function makeSupporters(ctx) {
       return send(res, 200, { ok: true, msg: `${act.n} is ready now.`, sup: view(uid) }), true;
     }
     if (p === '/api/supporter/instant') {
-      if (k < 2) return fail(res, 'Rapid redeployment is a Patron perk.'), true;
-      const used = u.inst && u.inst.d === d ? u.inst.n : 0; if (used >= PERKS.instantDay[k]) return fail(res, 'No rapid redeployments left today. They refill at midnight UTC.'), true;
+      const gift = u.instGift || 0; if (k < 2 && !gift) return fail(res, 'Rapid redeployment is a Patron perk.'), true;
+      const used = u.inst && u.inst.d === d ? u.inst.n : 0, daily = used < PERKS.instantDay[k]; if (!daily && !gift) return fail(res, 'No rapid redeployments left today. They refill at midnight UTC.'), true;
       const cd = n.cd || {}, keys = ['attack', 'strike', 'covert'].filter(x => (cd[x] || 0) > now), reg = (n.regroup || 0) > now;
       if (!keys.length && !reg) return fail(res, 'Your forces are already ready: nothing to clear.'), true;
-      for (const x of keys) cd[x] = now; if (reg) n.regroup = 0; n.cd = cd; u.inst = { d, n: used + 1 };
+      for (const x of keys) cd[x] = now; if (reg) n.regroup = 0; n.cd = cd; if (daily) u.inst = { d, n: used + 1 }; else u.instGift = gift - 1;
       const what = [reg && 'army regrouping', keys.includes('attack') && 'attacks', keys.includes('strike') && 'strikes', keys.includes('covert') && 'spy operations'].filter(Boolean).join(', ');
-      logLine(n, `🚀 Rapid redeployment (supporter perk): cleared ${what}.`); setDoc('nations', uid, n); persist();
+      logLine(n, `🚀 Rapid redeployment${daily ? ' (supporter perk)' : ''}: cleared ${what}.`); setDoc('nations', uid, n); persist();
       return send(res, 200, { ok: true, msg: `Rapid redeployment: ${what} cleared.`, sup: view(uid) }), true;
     }
     if (p === '/api/supporter/chest') {
@@ -237,13 +237,16 @@ module.exports = function makeSupporters(ctx) {
 
   // ---- admin ----
   function adminView() {
-    const users = Object.entries(sup().users).filter(([, u]) => Object.keys(u.tx || {}).length || u.pend || u.forever || u.nameCred || u.chaosCred || (u.chaosUsed || []).length).map(([uid, u]) => ({ u: uid, who: userName(uid), nation: (nationOf(uid) || {}).name || null, total: total(uid), tier: tierOf(uid), name: u.name || null, forever: u.forever || null, nameCred: u.nameCred || 0, chaosCred: u.chaosCred || 0, chaosUsed: (u.chaosUsed || []).length, ctx: Object.entries(u.ctx || {}).map(([id, x]) => ({ id, ...x })), tx: Object.entries(u.tx || {}).map(([id, x]) => ({ id, ...x })).sort((a, b) => (b.t || 0) - (a.t || 0)), pend: u.pend || null })).sort((a, b) => b.total - a.total);
+    const users = Object.entries(sup().users).filter(([, u]) => Object.keys(u.tx || {}).length || u.pend || u.forever || u.nameCred || u.chaosCred || u.instGift || (u.chaosUsed || []).length).map(([uid, u]) => ({ instGift: u.instGift || 0, u: uid, who: userName(uid), nation: (nationOf(uid) || {}).name || null, total: total(uid), tier: tierOf(uid), name: u.name || null, forever: u.forever || null, nameCred: u.nameCred || 0, chaosCred: u.chaosCred || 0, chaosUsed: (u.chaosUsed || []).length, ctx: Object.entries(u.ctx || {}).map(([id, x]) => ({ id, ...x })), tx: Object.entries(u.tx || {}).map(([id, x]) => ({ id, ...x })).sort((a, b) => (b.t || 0) - (a.t || 0)), pend: u.pend || null })).sort((a, b) => b.total - a.total);
     return { cfg: { email: payEmail(), fromEnv: !!process.env.PAYPAL_EMAIL, sandbox: sandbox(), namePrice: sup().cfg.namePrice, chaosPrice: sup().cfg.chaosPrice }, ipnUrl: '/api/paypal/ipn', tiers: TIERS.slice(1), perks: PERKS, users, claims: sup().claims.slice(0, 200).map(c => ({ ...c, who: c.u ? userName(c.u) : null })), log: sup().ipn.slice(0, 200) };
   }
   const findU0 = s => { s = String(s || '').trim().toLowerCase(); if (S.users[s]) return s; for (const [id, x] of Object.entries(S.users)) if ((x.name || '').toLowerCase() === s || (x.email || '').toLowerCase() === s) return id; for (const [key, x] of Object.entries(S.docs)) if (key.startsWith('nations/') && x && (x.name || '').toLowerCase() === s) return key.slice(8); return null; };
   function adminAct(b, adminName) {
     if (b.op === 'price') { const v = Math.round((+b.namePrice || 0) * 100) / 100; if (!(v >= 1 && v <= 1000)) return { error: 'Enter a price between $1 and $1,000.' }; sup().cfg.namePrice = v; persist(); return { ok: true, msg: `Forever name reservations now cost $${v.toFixed(2)}.` }; }
     if (b.op === 'chaosprice') { const v = Math.round((+b.price || 0) * 100) / 100; if (!(v >= 1 && v <= 1000)) return { error: 'Enter a price between $1 and $1,000.' }; sup().cfg.chaosPrice = v; persist(); return { ok: true, msg: `A Chaos world now costs $${v.toFixed(2)}.` }; }
+    /* Dec 18 (owner): give any player extra rapid redeployments. They sit in a bank that never expires and are used after a supporter's own daily ones. */
+    if (b.op === 'instgift') { const uid = findU0(b.u); if (!uid) return { error: 'No player found with that leader name, nation name or email.' }; const u = U(uid), d = Math.round(+b.n || 0); if (!d || Math.abs(d) > 50) return { error: 'Enter how many to give, up to 50 (or a negative number to take away).' }; u.instGift = Math.max(0, (u.instGift || 0) + d); persist(); try { sendTo(uid, 'supme', view(uid)); } catch (e) {}
+      if (d > 0) addNote(uid, 'rank', `🚀 An admin gave you ${d} rapid redeployment${d > 1 ? 's' : ''}. Use ${d > 1 ? 'one' : 'it'} on the Military page while an attack, strike or spy timer is counting down: it clears them at once.`); if (auditLog) try { auditLog('supporter', `${adminName} gave ${userName(uid)} ${d} rapid redeployment${Math.abs(d) === 1 ? '' : 's'} (now ${u.instGift} banked).`); } catch (e) {} return { ok: true, msg: `${userName(uid)} now has ${u.instGift} gifted rapid redeployment${u.instGift === 1 ? '' : 's'} banked.`, view: adminView() }; }
     if (b.op === 'chaoscred') { const uid = findU0(b.u); if (!uid) return { error: 'No player found with that leader name, nation name or email.' }; const u = U(uid), d = Math.round(+b.n || 0); if (!d || Math.abs(d) > 10) return { error: 'Enter how many to add (or a negative number to take away).' }; u.chaosCred = Math.max(0, (u.chaosCred || 0) + d); persist(); try { sendTo(uid, 'supme', view(uid)); } catch (e) {} if (d > 0) addNote(uid, 'rank', `💥 An admin gave you ${d} Chaos world${d > 1 ? 's' : ''}: open the Donate page to start ${d > 1 ? 'one' : 'it'}.`); return { ok: true, msg: `${userName(uid)} now has ${u.chaosCred} Chaos world${u.chaosCred === 1 ? '' : 's'} to start.` }; }
     if (b.op === 'cfg') { const e = String(b.email || '').trim().toLowerCase(); if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return { error: 'Enter the email address of your PayPal account.' }; sup().cfg.email = e; sup().cfg.sandbox = !!b.sandbox; persist(); return { ok: true, msg: e ? 'PayPal address saved. Donations will now be verified and linked automatically.' : 'PayPal address cleared. Donations go to your old donate link and must be added by hand.' }; }
     const findU = s => { s = String(s || '').trim().toLowerCase(); if (S.users[s]) return s; for (const [id, x] of Object.entries(S.users)) if ((x.name || '').toLowerCase() === s || (x.email || '').toLowerCase() === s) return id; for (const [key, x] of Object.entries(S.docs)) if (key.startsWith('nations/') && x && (x.name || '').toLowerCase() === s) return key.slice(8); return null; };
