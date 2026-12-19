@@ -136,6 +136,17 @@
   const TOUR_EVERY = 3 * 3600e3, TOUR_LEN = 15 * 60e3; function tourAt(t) { const slot = Math.floor(t / TOUR_EVERY), start = slot * TOUR_EVERY, on = t - start < TOUR_LEN; return { slot, on, kind: slot % 2 ? 'species' : 'big', start, end: start + TOUR_LEN, next: start + TOUR_EVERY }; }
   // where you can dive: on a wreck, over the sunken city, or on any reef (water up to 40 m deep)
   function diveSite(x, z) { for (const w of wrecks) if (dist(x, z, w.x, w.z) < 170) return { id: w.id, kind: 'wreck', x: w.x, z: w.z }; if (dist(x, z, sunken.x, sunken.z) < sunken.r + 80) return { id: sunken.id, kind: 'city', x: sunken.x, z: sunken.z }; const d = depthAt(x, z); if (d <= 40 && !landAt(x, z, 12)) return { id: 'r' + Math.floor(x / 300) + '_' + Math.floor(z / 300), kind: 'reef', x, z }; return null; }
+  /* Dec 18 (owner): tides, the moon and drifting schools of fish. A day at sea is 48 minutes, so the tide turns every 12 minutes (two high tides a day) and the moon
+     goes round in 30 sea days (one real day). Fish bite best while the tide is moving, around the full moon and, a little, at the new moon. Shared, so the game can forecast it. */
+  const TIDE_MS = DAY_MS / 2, MOON_MS = DAY_MS * 30;
+  function bite(t) { const ph = (t % TIDE_MS) / TIDE_MS * TAU, level = Math.sin(ph), flow = Math.abs(Math.cos(ph)), mp = (t % MOON_MS) / MOON_MS, full = clamp(1 - Math.abs(mp - .5) / .07, 0, 1), dark = clamp(1 - Math.min(mp, 1 - mp) / .05, 0, 1), d = day(t);
+    return { level, flow, rising: Math.cos(ph) > 0, moon: mp, full, dark, dusk: d.dusk, f: (flow - .5) * .16 + full * .09 + dark * .04 }; }
+  const moonName = mp => ['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'][Math.round(mp * 8) % 8];
+  // schools: 40 shoals, each wandering slowly round its own loop in open water. Birds circle above them.
+  const SCHOOLS = (() => { const r = rng(SEED + 7717), L = []; for (let i = 0; i < 40; i++) L.push({ i, cx: (r() - .5) * 26000, cz: (r() - .5) * 26000, rx: 500 + r() * 1400, rz: 500 + r() * 1400, sp: (.5 + r()) * TAU / (40 * 60e3) * (r() < .5 ? 1 : -1), ph: r() * TAU }); return L; })();
+  const schoolPos = (s, t) => { const a = s.ph + t * s.sp; return [s.cx + Math.cos(a) * s.rx, s.cz + Math.sin(a * 1.3) * s.rz]; };
+  function schoolsNear(x, z, t, rad) { const out = []; for (const s of SCHOOLS) { if (Math.abs(s.cx - x) > rad + 2000 || Math.abs(s.cz - z) > rad + 2000) continue; const p = schoolPos(s, t), d = dist(x, z, p[0], p[1]); if (d <= rad && !landAt(p[0], p[1], 60)) out.push({ i: s.i, x: p[0], z: p[1], d }); } return out.sort((a, b) => a.d - b.d); }
+  const SCHOOL_R = 260;
   function depthAt(x, z) { let d = 1e9; for (const s of islandsNear(x, z, 1700)) d = Math.min(d, dist(x, z, s.x, s.z) - s.r); for (const p of ports) d = Math.min(d, dist(x, z, p.x, p.z) - p.r); return Math.round(clamp(8 + Math.max(0, d) * .2, 6, 320)); }
   function fishInfo(x, z, t, di) { di = clamp(di | 0, 0, 3); const sea = depthAt(x, z), lure = Math.min(FISH_D[di], sea), bottom = lure >= sea, band = bottom ? 'b' : lure < 10 ? 's' : lure < 45 ? 'm' : 'd', north = z < NORTH_Z, south = z > SOUTH_Z, night = day(t).night > .5, rich = groundAt(x, z);
     const pool = FISH.filter(f => f.b.includes(band) && (!f.night || night) && (!f.rich || rich) && (!f.reg || (f.reg === 'n' ? north : f.reg === 's' ? south : !south)) && sea >= (f.min || 0) && sea <= (f.max || 1e9)).map(f => [f, ((band === 'b' && f.bw) || f.w) * (rich && f.rare ? 3 : 1)]);
@@ -203,5 +214,5 @@
     if (m.k === 'chase') { const d = Math.min(m.len, s * m.v), w = Math.sin(d / 260) * 90, ca = Math.cos(m.a), sa = Math.sin(m.a), x = m.sx + ca * d - sa * w, z = m.sz + sa * d + ca * w, dw = Math.cos(d / 260) * 90 / 260, fx = ca - sa * dw, fz = sa + ca * dw; return { x, z, yaw: Math.atan2(-fx, -fz), p: d / m.len }; }
     return { x: m.x, z: m.z, yaw: (m.x + m.z) % 6, p: 0 }; }
   return { serpents, sunken, pirates, grounds, groundAt, chests, H, SEED, DAY_MS, SLOT, ports, lanes: laneGeo, islands, islandsNear, landAt, wrecks, pools, glows, volcanoes, ruins, statue, krakens, ghost, whales, erupting, bottles, bottleAt, FORTUNES,
-    FISH, FISH_D, FISH_W, depthAt, fishInfo, tourAt, TOUR_EVERY, TOUR_LEN, diveSite, npcs, npcAt, missions, misPos, MIS_SLOT, stormList, fogList, weatherAt, day, DISC, discWhere, canClaim, nearestPort, portSpawn, hash, rng, clamp, lerp, sst, dist };
+    bite, moonName, TIDE_MS, MOON_MS, SCHOOLS, schoolPos, schoolsNear, SCHOOL_R, FISH, FISH_D, FISH_W, depthAt, fishInfo, tourAt, TOUR_EVERY, TOUR_LEN, diveSite, npcs, npcAt, missions, misPos, MIS_SLOT, stormList, fogList, weatherAt, day, DISC, discWhere, canClaim, nearestPort, portSpawn, hash, rng, clamp, lerp, sst, dist };
 });
